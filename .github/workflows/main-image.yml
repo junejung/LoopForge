@@ -1,0 +1,166 @@
+name: main-image
+
+# Publish a rolling image of main once the platform CI has passed on a push to
+# main: ghcr.io/<owner>/<repo>:main and :sha-<commit>, plus the browser sidecar
+# that image points to. Version tags (v*.*.*) still publish through release.yml.
+# Run it by hand from main to retry a failed publish; it checks the CI first.
+on:
+  workflow_run:
+    workflows: [platform]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+# Queue instead of cancelling, so every green commit gets its sha image.
+concurrency:
+  group: main-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # workflow_run runs on the default branch tip; build the commit the CI tested.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Resolve the commit and image names
+        id: main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROWSER_ASSETS_HASH: ${{ hashFiles('internal/runtime/browser_assets/**') }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          if [[ "${GITHUB_EVENT_NAME}" == workflow_dispatch ]]; then
+            if [[ "${GITHUB_REF}" != refs/heads/main ]]; then
+              echo "Run this workflow from main (got ${GITHUB_REF})" >&2
+              exit 1
+            fi
+            ci="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow platform.yml --commit "${sha}" \
+              --json event,conclusion --jq '[.[] | select(.event == "push")][0].conclusion // ""')"
+            if [[ "${ci}" != success ]]; then
+              echo "The platform workflow has not succeeded on ${sha} (status: ${ci:-not run})" >&2
+              exit 1
+            fi
+          fi
+          # Only the current tip of main moves :main, so a queued older run
+          # cannot roll it back.
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "sha=${sha}"
+            echo "image=${image}"
+            echo "tip=$([[ "${tip}" == "${sha}" ]] && echo true || echo false)"
+            echo "build_date=$(date -u +%F)"
+            # Named by content, so the sidecar gets a new tag only when its assets change.
+            echo "browser=${image}:browser-${BROWSER_ASSETS_HASH:0:16}"
+          } >> "$GITHUB_OUTPUT"
+
+      # arm64 lets Apple silicon and arm servers pull the image; only the final
+      # stage runs under emulation, the Go and chatbot builds cross-compile.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: metadata
+        with:
+          # Labels follow the checked-out commit, not the workflow_run event sha.
+          context: git
+          images: ${{ steps.main.outputs.image }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=main,enable=${{ steps.main.outputs.tip }}
+            type=raw,value=sha-${{ steps.main.outputs.sha }}
+
+      - name: Publish the browser sidecar
+        uses: docker/build-push-action@v7
+        id: browser
+        with:
+          context: internal/runtime/browser_assets
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.main.outputs.browser }}
+          build-args: NPM_REGISTRY=https://registry.npmjs.org
+          cache-from: type=gha,scope=browser-main
+          cache-to: type=gha,scope=browser-main,mode=max
+
+      # LOOPFORGE_RELEASE_VERSION stays empty: main images are not releases.
+      - uses: docker/build-push-action@v7
+        id: push
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            LOOPFORGE_COMMIT=${{ steps.main.outputs.sha }}
+            LOOPFORGE_BUILD_DATE=${{ steps.main.outputs.build_date }}
+            LOOPFORGE_BROWSER_RELEASE_IMAGE=${{ steps.main.outputs.browser }}
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha,scope=main-image
+          cache-to: type=gha,scope=main-image,mode=max
+
+      - name: Smoke-test the pushed image by digest
+        env:
+          LOOPFORGE_IMAGE: ${{ steps.main.outputs.image }}@${{ steps.push.outputs.digest }}
+          BROWSER_IMAGE: ${{ steps.main.outputs.image }}@${{ steps.browser.outputs.digest }}
+          EXPECTED_COMMIT: ${{ steps.main.outputs.sha }}
+          # Pull straight from ghcr.io; skip the mirror timing.
+          MIRROR: ghcr.io
+        run: |
+          ./start.sh -d
+          curl -fsS http://127.0.0.1:8090/api/health
+          stamped="$(docker run --rm --entrypoint cat "$LOOPFORGE_IMAGE" /app/loopforge-commit)"
+          if [[ "$stamped" != "$EXPECTED_COMMIT" ]]; then
+            echo "Image is stamped with ${stamped:-no commit}, expected $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          docker run --rm --entrypoint chromium "$BROWSER_IMAGE" --version
+
+      - if: failure()
+        run: docker compose logs platform | tail -200
+
+      - name: Summarize the published images
+        env:
+          IMAGE: ${{ steps.main.outputs.image }}
+          SHA: ${{ steps.main.outputs.sha }}
+          TIP: ${{ steps.main.outputs.tip }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          BROWSER: ${{ steps.main.outputs.browser }}
+          BROWSER_DIGEST: ${{ steps.browser.outputs.digest }}
+        run: |
+          {
+            echo "## Published"
+            echo
+            echo "- Platform: \`${IMAGE}:sha-${SHA}\` (\`${IMAGE}@${DIGEST}\`)"
+            if [[ "${TIP}" == true ]]; then
+              echo "- Moved \`${IMAGE}:main\` to this commit"
+            else
+              echo "- \`${IMAGE}:main\` left alone: main has moved past this commit"
+            fi
+            echo "- Browser sidecar: \`${BROWSER}\` (\`${IMAGE}@${BROWSER_DIGEST}\`)"
+            echo
+            echo "Run it with \`LOOPFORGE_IMAGE=${IMAGE}:main ./start.sh\`."
+          } >> "$GITHUB_STEP_SUMMARY"
