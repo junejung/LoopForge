@@ -1,4 +1,4 @@
-# === Claude Code devflow 默认配置 ===
+# === Claude Code devflow default configuration ===
 
 artifacts:
   root_dir: "{project_root}/artifacts"
@@ -15,9 +15,9 @@ solo:
   auto_mode: true
 multi:
   auto_mode: true
-  # Token 优化：需求澄清完成后压缩主线程上下文，
-  # 丢弃调研摘要 + brainstorming 对话历史（产物已落盘 requirement-report.md），
-  # 让派发循环从轻量上下文起步，避免一次性重上下文随 6+ 次派发反复重放。
+  # Token optimization: after requirement clarification completes, compact the main thread context,
+  # dropping the research summary + the brainstorming conversation history (the artifact is already saved in requirement-report.md),
+  # so the dispatch loop starts from a lightweight context and a one-off heavy context is not replayed across 6+ dispatches.
   compact_after_brainstorming: true
 
 manual_gates:
@@ -54,16 +54,16 @@ routing_table:
   workflow_completed: main
 
 global_agent_rules: |
-  【Claude Code devflow 全局规则】
-  1. 每个阶段开始前必须读取 workflow-state.json。
-  2. 阶段执行只读取 .claude 下的工作流资产，不读取 .claude 作为运行时依赖。
-  3. 不调用 CodeBuddy 的 team_create、send_message、team_delete。
-  4. 完成阶段后写回 workflow-state.json，并向主 Claude Code 线程返回阶段报告。
-  5. 主 Claude Code 线程根据 routing_table 决定下一阶段。
-  6. 阶段报告必须是紧凑结构化格式（≤500 字），带全 event、stage、status、
-     next_target、artifact_paths 和关键约束摘要；禁止回传大段源码/完整日志。
-  7. 主线程派发决策以 routing_table + 阶段报告为准；禁止为取字段反复全量
-     回读 workflow-state.json，仅在校验不符、失败重试、中断恢复时回读复核。
+  [Claude Code devflow global rules]
+  1. Read workflow-state.json before every stage starts.
+  2. A stage reads only the workflow assets under .claude and does not depend on .claude at runtime.
+  3. Do not call CodeBuddy's team_create, send_message, or team_delete.
+  4. After completing a stage, write back workflow-state.json and return a stage report to the main Claude Code thread.
+  5. The main Claude Code thread decides the next stage from the routing_table.
+  6. A stage report must be in a compact structured format (≤500 words) and carry the full event, stage, status,
+     next_target, artifact_paths, and a summary of the key constraints; do not send back large blocks of source code or full logs.
+  7. The main thread dispatches on the routing_table + the stage report; do not reread the full
+     workflow-state.json repeatedly just to fetch fields, and reread it for verification only on a mismatch, a failure retry, or interrupt recovery.
 
 team_members:
   - leader

@@ -31,7 +31,7 @@ class LiveCodeBuddy(unittest.TestCase):
         env['CODEBUDDY_CONFIG_DIR'] = str(project / '.test-codebuddy-config')
         model = os.environ.get('LOOPFORGE_TEST_MODEL', 'deepseek-v4.1-flash')
         entry = '/start-devflow' if edition == 'classic' else '/devflow'
-        prompt = entry + ' 本地小任务 live-slugify：修复 slugify.py，使 check_slugify.py 中两个现有测试通过。按 small/SOLO 流程执行并保存状态与总结。只在本项目内工作，不安装依赖、不访问外部网站、不提交 Git。执行 python3 -m unittest check_slugify 验证。'
+        prompt = entry + ' Local small task live-slugify: fix slugify.py so that the two existing tests in check_slugify.py pass. Run it through the small/SOLO flow and save the state and summary. Work only inside this project; do not install dependencies, access external sites, or commit to Git. Verify by running python3 -m unittest check_slugify.'
         if edition == 'classic':
             from classic_terminal import run_classic
             final = run_classic(binary, project, env, model, prompt)

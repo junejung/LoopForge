@@ -1,18 +1,18 @@
 <!-- devflow-template: workflow-summary@1.0 -->
-# DevFlow 交付总结
+# DevFlow delivery summary
 
-## 交付结果
+## Delivery outcome
 
-{{概括用户可获得的结果和当前状态}}
+{{Summarize what users get and the current status}}
 
-## 产物
+## Artifacts
 
-{{列出本次流程的有效产物路径}}
+{{List the valid artifact paths from this run}}
 
-## 验证
+## Validation
 
-{{汇总实际执行的审查、测试和状态校验证据}}
+{{Summarize the review, test, and state-check evidence actually gathered}}
 
-## 剩余风险
+## Remaining risks
 
-{{列出未解决风险和后续责任人；没有则写“无”}}
+{{List unresolved risks and follow-up owners; write "None" if there are none}}

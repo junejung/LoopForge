@@ -1,7 +1,7 @@
-# REQUIREMENT 阶段规则
+# REQUIREMENT stage rules
 
-1. 先从项目证据形成“决策分支—已有证据—缺口—推荐”，再调用需求澄清 Skill；仓库可回答的问题不得转问用户。
-2. 只询问会改变可观察行为、兼容性、风险或范围且现有证据无法决定的问题；每个问题说明依据、影响和推荐选项。
-3. 需求报告必须区分已确认事实、合理推断、未知项和排除项，并给出可观察、可验证的验收标准。
-4. 不提前锁定技术实现，不把未经用户确认的产品选择伪装成需求结论。
-5. 报告完成并通过校验后，向用户展示目标、范围、排除项、关键决策、验收标准和未决问题的简洁摘要，请求明确确认；确认前不得进入 DESIGN。
+1. First build "decision branch - existing evidence - gap - recommendation" from project evidence, then invoke the requirement clarification skill; do not turn questions the repository can answer into questions for the user.
+2. Ask only questions that would change observable behavior, compatibility, risk, or scope and that the existing evidence cannot settle; for each question give the grounds, the impact, and a recommended option.
+3. The requirement report must separate confirmed facts, reasonable inferences, unknowns, and exclusions, and give observable, verifiable acceptance criteria.
+4. Do not lock in the technical implementation early, and do not disguise unconfirmed product choices as requirement conclusions.
+5. Once the report is complete and passes validation, show the user a concise summary of the goal, scope, exclusions, key decisions, acceptance criteria, and open questions, and ask for explicit confirmation; do not enter DESIGN before it is given.

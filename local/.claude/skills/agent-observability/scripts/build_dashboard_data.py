@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""把 `logs/metrics.ndjson` + `artifacts/*/workflow-state.json` + `.state.json` +
-`hooks/logs/auto-dispatch.log` 聚合成看板需要的一份 `dashboard-data.json` 快照。
+"""Aggregate `logs/metrics.ndjson` + `artifacts/*/workflow-state.json` + `.state.json` +
+`hooks/logs/auto-dispatch.log` into the single `dashboard-data.json` snapshot the dashboard needs.
 
-这是本地看板的数据源，不是 hook 链路的一部分——hook 只管往 metrics.ndjson 追加事件，
-这个脚本单独、按需运行（比如每次想看一眼看板之前手动跑一次，或者配合文件监听器）。
-复用 core.devflow 的 stage_snapshot 做 workflow-state.json 的 schema 归一化，
-不在这里重新实现一遍 Classic/Portable 的字段差异。
+This is the data source of the local dashboard and not part of the hook chain: the hook only appends events to metrics.ndjson,
+and this script runs separately, on demand (for example, run it by hand before looking at the dashboard, or pair it with a file watcher).
+It reuses stage_snapshot from core.devflow to normalize the workflow-state.json schema,
+and does not reimplement the Classic/Portable field differences here.
 
-用法：
-    python3 build_dashboard_data.py --project-root <项目根目录> --out dashboard/dashboard-data.json
+Usage:
+    python3 build_dashboard_data.py --project-root <project root> --out dashboard/dashboard-data.json
     python3 build_dashboard_data.py --metrics-path ~/other/metrics.ndjson --state-path ~/other/.state.json
     python3 build_dashboard_data.py --top-slow 5
 
-不传 --metrics-path / --state-path 时，仍从 <skill_root>/logs/ 下的默认文件读取；
-两者均支持 ~ 展开，输出 source 会如实反映实际读取路径。
+Without --metrics-path / --state-path, it still reads the default files under <skill_root>/logs/;
+both support ~ expansion, and the output source reports the paths actually read.
 
---top-slow N 默认不开启，开启后只在终端额外打印耗时最长的 N 次 tool 事件，
-不写入 dashboard-data.json（输出结构与不开时完全一致）。
+--top-slow N is off by default; when on, it only prints the N slowest tool events to the terminal
+and does not write to dashboard-data.json (the output structure is identical to the default).
 
-没有任何真实数据时（hook 刚接上、还没跑过 session），会输出一份全空但结构合法的快照，
-不会报错、也不会伪造数据。
+When there is no real data at all (the hook was just wired in and no session has run yet), it emits an all-empty but structurally valid snapshot,
+without raising an error and without fabricating data.
 """
 from __future__ import annotations
 
@@ -36,33 +36,33 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core import devflow as dv  # type: ignore
 
-try:  # emitter 只在"未定价模型"统计里用到，导入失败只让这一项退化为 []
+try:  # emitter is only used for the "unpriced models" statistic; an import failure only degrades that item to []
     from core import emitter as em  # type: ignore
-except Exception:  # pragma: no cover - 目标机缺依赖时的兜底
+except Exception:  # pragma: no cover - fallback when a dependency is missing on the target machine
     em = None  # type: ignore
 
-# devflow 两套 schema 的 stage 名 -> 展示用 (label, name)。取不到的 stage 用 key 本身兜底。
+# Stage names of the two devflow schemas -> display (label, name). A stage not found falls back to its key itself.
 STAGE_META: dict[str, tuple[str, str]] = {
-    "PHASE-0": ("P0", "初始化 + 判定大小"),
-    "SOLO": ("SOLO", "单 agent 全流程"),
-    "TASK-01": ("T01", "需求分析 + 澄清"),
-    "REQUIREMENT": ("REQ", "需求分析 + 澄清"),
-    "TASK-02": ("T02", "技术方案"),
-    "DESIGN": ("DES", "技术方案"),
-    "TASK-03": ("T03", "代码实现"),
-    "IMPLEMENT": ("IMPL", "代码实现"),
-    "CODE-REVIEW": ("CR", "代码审查"),
-    "REVIEW": ("REV", "代码审查"),
-    "TASK-04": ("T04", "E2E 测试"),
-    "TEST": ("TEST", "E2E 测试"),
-    "TASK-05": ("T05", "知识沉淀"),
-    "KNOWLEDGE": ("KNOW", "知识沉淀"),
-    "SUMMARY": ("汇总", "最终汇总"),
+    "PHASE-0": ("P0", "Initialize + size classification"),
+    "SOLO": ("SOLO", "Single-agent end-to-end flow"),
+    "TASK-01": ("T01", "Requirement analysis + clarification"),
+    "REQUIREMENT": ("REQ", "Requirement analysis + clarification"),
+    "TASK-02": ("T02", "Technical design"),
+    "DESIGN": ("DES", "Technical design"),
+    "TASK-03": ("T03", "Code implementation"),
+    "IMPLEMENT": ("IMPL", "Code implementation"),
+    "CODE-REVIEW": ("CR", "Code review"),
+    "REVIEW": ("REV", "Code review"),
+    "TASK-04": ("T04", "Testing"),
+    "TEST": ("TEST", "Testing"),
+    "TASK-05": ("T05", "Knowledge distillation"),
+    "KNOWLEDGE": ("KNOW", "Knowledge distillation"),
+    "SUMMARY": ("SUM", "Final summary"),
 }
-# 两套 schema 各自的阶段顺序，用来按正确顺序渲染 stepper（不能直接遍历 dict，顺序不保证）。
+# The stage order of each schema, used to render the stepper in the right order (a dict cannot be iterated directly; its order is not guaranteed).
 CLASSIC_ORDER = ["PHASE-0", "TASK-01", "TASK-02", "TASK-03", "CODE-REVIEW", "TASK-04", "TASK-05"]
-# SOLO 完成后，small 任务会由 solo-developer 合并执行 TASK-05 知识沉淀（真实运行验证过，
-# 不是理论上可选的分支）；stepper 顺序必须把它列进去，否则会把已完成的阶段悄悄漏掉。
+# After SOLO completes, a small task has solo-developer also run TASK-05 knowledge distillation (verified in real runs,
+# not a merely theoretical branch); the stepper order must include it, or a completed stage is silently dropped.
 CLASSIC_SOLO_ORDER = ["PHASE-0", "SOLO", "TASK-05"]
 PORTABLE_ORDER = ["PHASE-0", "REQUIREMENT", "DESIGN", "IMPLEMENT", "REVIEW", "TEST", "KNOWLEDGE", "SUMMARY"]
 PORTABLE_SOLO_ORDER = ["PHASE-0", "SOLO", "SUMMARY"]
@@ -99,15 +99,15 @@ def day_of(ts: float) -> str:
 
 
 def tool_call_failed(raw_response: Any) -> bool:
-    """判断一次工具调用是否失败。
+    """Decide whether a tool call failed.
 
-    真实 CodeBuddy CLI 的 transcript（`function_call_result.providerData.toolResult.
-    rawResponse`）里从来没有 `is_error` 这个布尔字段——实际信号是 `exitCode`（非 0
-    即失败）和/或 `tool_error_code`（非 "0"/空即失败）。之前只认 `is_error`，导致
-    失败统计在这个宿主上永远是 0，不管命令是否真的失败（复合命令比如
-    `cmd; echo ...` 会把失败进一步掩盖成 exitCode=0，那种情况下这里也如实判定为
-    未失败——判断整条工具调用本身有没有失败，不追究命令内部的子步骤）。
-    仍然保留 `is_error` 判断，兼容其它可能真的写这个字段的宿主。
+    The real CodeBuddy CLI transcript (`function_call_result.providerData.toolResult.
+    rawResponse`) never has a boolean `is_error` field; the actual signal is `exitCode` (non-zero
+    means failure) and/or `tool_error_code` (anything other than "0"/empty means failure). It used to recognize only `is_error`, so
+    the failure count on this host was always 0 no matter whether the command really failed (a compound command such as
+    `cmd; echo ...` masks the failure further as exitCode=0; in that case this function also faithfully reports
+    "not failed": it judges whether the whole tool call itself failed, not the sub-steps inside the command).
+    The `is_error` check is kept for other hosts that may really write that field.
     """
     if not isinstance(raw_response, dict):
         return False
@@ -126,10 +126,10 @@ def build_daily_and_sessions(events: list[dict[str, Any]]) -> tuple[list[dict[st
     by_day: dict[str, dict[str, Any]] = {}
     by_sid: dict[str, dict[str, Any]] = {}
     by_sid_turn: dict[tuple[str, str], dict[str, Any]] = {}
-    # tool/usage 事件自身不带 turn_id，只有 user_prompt_submit 事件
-    # 携带真实 turn_id（见 emitter.build_prompt_submit_event）。按 ts 排序后，
-    # 把它当作 turn 边界，让后续没有自带 turn_id 的 tool/usage 事件归入"当前 sid
-    # 最近一次打开的 turn"，而不是全部塌缩进同一个 "?" 占位桶。
+    # tool/usage events carry no turn_id themselves; only user_prompt_submit events
+    # carry a real turn_id (see emitter.build_prompt_submit_event). After sorting by ts,
+    # treat it as the turn boundary so later tool/usage events without their own turn_id go into "the most recently
+    # opened turn of the current sid" instead of all collapsing into one "?" placeholder bucket.
     current_turn_by_sid: dict[str, str] = {}
 
     def day_bucket(iso: str) -> dict[str, Any]:
@@ -155,11 +155,11 @@ def build_daily_and_sessions(events: list[dict[str, Any]]) -> tuple[list[dict[st
         iso = day_of(ts)
         sess = sess_bucket(sid)
         sess["_seen_day"] = iso
-        # 不管事件类型，只要这天有这个 sid 的任何事件就算一次"当日活跃会话"。
-        # 之前只在 tool/usage 分支里 add，纯对话（只有 user_prompt_submit，没有
-        # 触发任何工具调用也没有 usage）的会话永远不会被计入任何一天的
-        # sessionCount——总览页的"会话数"会比"会话浏览"tab 里实际展开的会话数少
-        # （真实数据复现过：5 个 session 只统计出 4 个 sessionCount）。
+        # Whatever the event type, any event of this sid on this day counts as one "active session of the day".
+        # It used to add only in the tool/usage branch, so a conversation-only session (just user_prompt_submit, with no
+        # tool call and no usage) was never counted in any day's
+        # sessionCount, and the overview page's "sessions" count came out lower than the number of sessions actually listed in the "Sessions" tab
+        # (reproduced with real data: 5 sessions yielded only 4 sessionCount).
         day_bucket(iso)["_sids"].add(sid)
         if sess["first_ts"] is None or ts < sess["first_ts"]:
             sess["first_ts"] = ts
@@ -172,9 +172,9 @@ def build_daily_and_sessions(events: list[dict[str, Any]]) -> tuple[list[dict[st
         raw_turn_id = rec.get("turn_id")
         if event == "user_prompt_submit" and raw_turn_id:
             current_turn_by_sid[sid] = str(raw_turn_id)
-            # 提前建桶——纯对话轮次（没有触发任何工具调用，只有 usage 都没有）
-            # 之前只在 tool/usage 分支里 setdefault，这种轮次永远不会出现在
-            # timeline 里，导致 turns 计数和时间线展开的分组数对不上。
+            # Create the bucket early: a conversation-only turn (no tool call and not even a usage event)
+            # used to be created only in the tool/usage branch via setdefault, so such a turn never appeared in the
+            # timeline, and the turns count did not match the number of groups expanded in the timeline.
             by_sid_turn.setdefault(
                 (sid, str(raw_turn_id)),
                 {"turn": raw_turn_id, "agent": agent or "main", "events": []},
@@ -274,13 +274,13 @@ def build_model_costs(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def build_unpriced_models(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """聚合"完全没命中价格表"的模型（D4：`emitter.is_unpriced(model)` 为 True）。
+    """Aggregate the models that "matched nothing in the price table" (D4: `emitter.is_unpriced(model)` is True).
 
-    只**统计**不重算：`cost_usd` 在 hook 期就写进事件了，这里不会（也不该）回头
-    按新价格补算历史事件（D3：覆盖只对新事件生效）。判定入口复用 emitter，
-    不在本文件里重写一套模型名匹配逻辑，避免与 hook 期的口径分叉。
+    Only **counts**, never recomputes: `cost_usd` was already written into the event at hook time, and this function does not (and should not) go back and
+    recompute historical events at the new price (D3: overrides apply only to new events). The check reuses emitter
+    and does not reimplement model-name matching in this file, to avoid diverging from the hook-time definition.
 
-    模型名缺失/为空的 usage 事件无法归因到某个模型，直接跳过不计数。
+    A usage event whose model name is missing/empty cannot be attributed to a model and is skipped without being counted.
     """
     if em is None:
         return []
@@ -298,7 +298,7 @@ def build_unpriced_models(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         except Exception:
             continue
     rows = [{"name": name, "usageEvents": count} for name, count in counts.items()]
-    # 按 (-事件数, 名字) 排序：避免看板顺序抖动，两次生成的快照可直接逐字节比对。
+    # Sort by (-event count, name): avoids dashboard order jitter, so two generated snapshots can be compared byte for byte.
     rows.sort(key=lambda r: (-r["usageEvents"], r["name"]))
     return rows
 
@@ -329,11 +329,11 @@ def build_failures(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def build_top_slow(events: list[dict[str, Any]], limit: int | None = None) -> list[dict[str, Any]]:
-    """取耗时最长的 N 次 tool 事件，按 ms 降序。
+    """Take the N slowest tool events, sorted by ms descending.
 
-    只做"读"：不改动 events，也不参与 dashboard-data.json 的任何字段——调用方拿
-    结果去打印即可。`ms` 的兜底口径与 build_daily_and_sessions 保持一致（缺失或
-    非数字按 0 计），否则同一份日志会得出两个互相矛盾的工具耗时视图。
+    Read-only: it does not modify events and does not feed any field of dashboard-data.json; the caller just
+    prints the result. The fallback for `ms` matches build_daily_and_sessions (missing or
+    non-numeric counts as 0); otherwise the same log would give two contradictory views of tool latency.
     """
     if not isinstance(limit, int) or limit <= 0:
         return []
@@ -350,8 +350,8 @@ def build_top_slow(events: list[dict[str, Any]], limit: int | None = None) -> li
 
 
 def format_top_slow(rows: list[dict[str, Any]]) -> str:
-    """把 top-slow 结果渲染成终端文本；没有可展示的行时返回空串（由调用方决定
-    是否打印，避免没有任何 tool 事件时空打一个表头）。"""
+    """Render the top-slow result as terminal text; return an empty string when there are no rows to show (the caller decides
+    whether to print, so an empty header is not printed when there are no tool events at all)."""
     if not rows:
         return ""
     width = max(len(str(r["tool"])) for r in rows)
@@ -374,19 +374,19 @@ def build_skills(state: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict
         for name, rec in (sess.get("rules") or {}).items():
             if not isinstance(rec, dict) or int(rec.get("count") or 0) > 0:
                 continue
-            never_used[name] = {"name": name, "reason": "no_paths", "detail": "从未被路径推断或 active-rule 命中"}
+            never_used[name] = {"name": name, "reason": "no_paths", "detail": "never hit by path inference or an active rule"}
     for name, count in totals.items():
         if count == 0:
-            never_used.setdefault(name, {"name": name, "reason": "no_paths", "detail": "静态扫描到，但从未被任何工具调用命中"})
+            never_used.setdefault(name, {"name": name, "reason": "no_paths", "detail": "found by the static scan, but never hit by any tool call"})
     skill_rows = [{"name": name, "count": count} for name, count in totals.items() if count > 0]
     skill_rows.sort(key=lambda r: r["count"], reverse=True)
     return skill_rows, sorted(never_used.values(), key=lambda r: r["name"])
 
 
 
-# "team-lead" 是 CodeBuddy 原生 team 基础设施里 lead/orchestrator session 自己的
-# mailbox 名字，语义上就是 main（core/agent_identity.py::normalize_role_name 把它
-# 和 "main" 归为同一类）；不是一个真实存在的子 agent，不应出现在"派发目标"里。
+# "team-lead" is the mailbox name of the lead/orchestrator session itself in CodeBuddy's native team
+# infrastructure; semantically it is main (core/agent_identity.py::normalize_role_name groups it
+# with "main"). It is not a real sub-agent and must not appear among the "dispatch targets".
 _DISPATCH_EXCLUDE_AGENTS = {"main", "team-lead"}
 
 
@@ -402,11 +402,11 @@ def build_dispatch(state: dict[str, Any]) -> list[dict[str, Any]]:
             agent = entry.get("agent")
             if not agent or agent in _DISPATCH_EXCLUDE_AGENTS:
                 continue
-            # 只统计真正代表"新派发"的证据：工具调用直接触发的 dispatch@，
-            # 或 inbox 扫描独立确认的 "main 派给了谁"（inbox@dispatch:*）。
-            # 排除 inbox@report:*／inbox@handoff:*——那是子 agent 上报/移交，
-            # 不是 main 发起的新派发，计进来会把"派发次数"虚高（同一次真实
-            # 派发经常先触发 dispatch@，随后又在 inbox 里被自己的上报回声一次）。
+            # Count only the evidence that really represents a "new dispatch": a dispatch@ triggered directly by a tool call,
+            # or a "who main dispatched to" confirmed independently by the inbox scan (inbox@dispatch:*).
+            # Exclude inbox@report:* and inbox@handoff:*: those are sub-agent reports/handoffs,
+            # not new dispatches initiated by main, and counting them would inflate the dispatch count (one real
+            # dispatch often triggers dispatch@ first and then echoes once more in the inbox as the agent's own report).
             is_dispatch = evidence.startswith("dispatch@") or evidence.startswith("inbox@dispatch:")
             if is_dispatch:
                 totals[str(agent)] += 1
@@ -440,9 +440,9 @@ def build_auto_dispatch_stats(project_root: Path) -> dict[str, int]:
 
 
 def build_cost_by_task_slug(events: list[dict[str, Any]]) -> dict[str, float]:
-    """按 task_slug 汇总 usage/stop 事件的 cost_usd——workflow-state.json 自己不知道成本，
-    这是唯一能把 devflow 运行和真实花费对上的地方（需要 emitter 已经把 task_slug 挂到事件上，
-    见 core/runtime.py 的 devflow 接入）。"""
+    """Sum the cost_usd of usage/stop events by task_slug. workflow-state.json itself does not know the cost,
+    so this is the only place that ties a devflow run to its real spend (it requires emitter to have attached task_slug to the events;
+    see the devflow wiring in core/runtime.py)."""
     totals: dict[str, float] = defaultdict(float)
     for rec in events:
         if rec.get("event") not in {"usage", "stop"}:
@@ -467,10 +467,10 @@ def build_devflow_runs(project_root: Path, cost_by_slug: dict[str, float] | None
             continue
         snap = dv.stage_snapshot(raw)
         size_class = str(snap.get("size_class") or "medium")
-        # medium/large 的 workflow-state.json 也会带着 SOLO key（模板固定写入，
-        # 状态停在 "pending" 或 "skipped"，从未被真正执行）——不能只看 key 存不存在，
-        # 必须看 SOLO 阶段是不是真的跑过，否则每个 medium/large 任务都会被误判成
-        # solo 路径，阶段视图漏掉 TASK-01/02/03/CODE-REVIEW/TASK-04。
+        # The workflow-state.json of medium/large also carries a SOLO key (always written by the template,
+        # with its status stuck at "pending" or "skipped" and never actually executed). Do not just check whether the key exists;
+        # check whether the SOLO stage really ran, otherwise every medium/large task is misjudged as the
+        # solo path and the stage view drops TASK-01/02/03/CODE-REVIEW/TASK-04.
         solo_info = snap["stages"].get("SOLO")
         solo_status = str(solo_info.get("status") or "") if isinstance(solo_info, dict) else ""
         solo_actually_ran = solo_status not in {"", "pending", "skipped"}
@@ -487,9 +487,9 @@ def build_devflow_runs(project_root: Path, cost_by_slug: dict[str, float] | None
         for key in order:
             info = snap["stages"].get(key)
             if info is None:
-                # PHASE-0 在两套 schema 里都不会出现在 stages{} 里（它是隐式完成的：
-                # workflow-state.json 一旦存在，就说明 Phase 0 已经跑完了），
-                # 不能用"没有条目"直接兜底成 pending，那样会把已完成的阶段显示错。
+                # PHASE-0 never appears in stages{} in either schema (it completes implicitly:
+                # once workflow-state.json exists, Phase 0 has already finished),
+                # so "no entry" must not fall back to pending, which would show a completed stage wrongly.
                 info = {"status": "completed", "retry_count": 0, "executor": None} if key == "PHASE-0" \
                     else {"status": "pending", "retry_count": 0, "executor": None}
             label, name = STAGE_META.get(key, (key[:4], key))
@@ -521,15 +521,15 @@ def build_devflow_runs(project_root: Path, cost_by_slug: dict[str, float] | None
                 "exec": info.get("executor") or "-", "status": status,
                 "retry_count": retry_count, "duration": duration,
             })
-        # 只有所有阶段都已完成或跳过时才算“已完成”；停在两个阶段之间（等待审批、
-        # 下一阶段尚未派发）的运行仍是进行中，不能因为没有 in_progress 就显示完成。
+        # A run counts as "completed" only when every stage is completed or skipped; a run stopped between two stages (waiting for approval,
+        # the next stage not yet dispatched) is still in progress and must not show as completed just because nothing is in_progress.
         if overall == "completed" and any(
             stage["status"] not in {"completed", "skipped"} for stage in stages_out
         ):
             overall = "running"
-        # 按真实起止时间跨度算总时长（而不是逐阶段 duration 相加）——阶段之间可能
-        # 有重叠（比如 TASK-05 的 started_at 早于 SOLO 的 completed_at），相加会
-        # 把重叠部分重复计入，虚高于源数据本身反映的运行时长。
+        # Compute the total duration from the real start-to-end span (not by summing per-stage durations): stages may
+        # overlap (for example TASK-05's started_at is earlier than SOLO's completed_at), and summing would
+        # count the overlap twice, inflating the run time above what the source data itself reflects.
         total_duration = int((run_end - run_start).total_seconds()) if run_start and run_end else 0
         runs.append({
             "slug": child.name, "size": size_class, "stages": stages_out,
@@ -544,13 +544,13 @@ def resolve_input_paths(
     metrics_path: str | None = None,
     state_path: str | None = None,
 ) -> tuple[Path, Path]:
-    """解析 metrics.ndjson 与 .state.json 的实际读取路径。
+    """Resolve the paths actually read for metrics.ndjson and .state.json.
 
-    任一参数为 None 时回退到 ``<skill_root>/logs/`` 下的默认路径，保证未传参时
-    行为与旧版本完全一致（向后兼容，不会破坏现有看板数据源）。
+    When either argument is None, fall back to the default path under ``<skill_root>/logs/``, so that with no arguments
+    behavior is exactly the same as the old version (backward compatible; existing dashboard data sources keep working).
 
-    非 None 时按用户给定路径（支持 ``~`` 展开）取绝对路径，便于看板从非默认
-    位置（如其它会话/项目的日志目录）聚合数据。
+    When not None, take the absolute path of the user-given path (``~`` expansion supported), so the dashboard can aggregate data from a non-default
+    location (such as the log directory of another session/project).
     """
     default_metrics = skill_root / "logs" / "metrics.ndjson"
     default_state = skill_root / "logs" / ".state.json"
@@ -567,19 +567,19 @@ def resolve_input_paths(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project-root", default=".", help="devflow 项目根目录（含 .codebuddy/ 和 artifacts/）")
-    parser.add_argument("--out", default=None, help="输出路径，默认 <skill_root>/scripts/dashboard/dashboard-data.json")
-    parser.add_argument("--metrics-path", default=None, help="覆盖 metrics.ndjson 的读取路径（默认 <skill_root>/logs/metrics.ndjson，支持 ~ 展开）")
-    parser.add_argument("--state-path", default=None, help="覆盖 .state.json 的读取路径（默认 <skill_root>/logs/.state.json，支持 ~ 展开）")
-    parser.add_argument("--top-slow", type=int, default=None, help="额外在终端打印耗时最长的 N 次 tool 事件（工具名 + 耗时 ms），默认不打印；只打印不写入 dashboard-data.json")
+    parser.add_argument("--project-root", default=".", help="devflow project root (containing .codebuddy/ and artifacts/)")
+    parser.add_argument("--out", default=None, help="output path; defaults to <skill_root>/scripts/dashboard/dashboard-data.json")
+    parser.add_argument("--metrics-path", default=None, help="override the read path of metrics.ndjson (default <skill_root>/logs/metrics.ndjson; ~ expansion supported)")
+    parser.add_argument("--state-path", default=None, help="override the read path of .state.json (default <skill_root>/logs/.state.json; ~ expansion supported)")
+    parser.add_argument("--top-slow", type=int, default=None, help="additionally print the N slowest tool events (tool name + latency in ms) to the terminal; off by default; print only, never written to dashboard-data.json")
     args = parser.parse_args()
 
     project_root = Path(args.project_root).expanduser().resolve()
     skill_root = SCRIPTS_DIR.parent
     log_path, state_path = resolve_input_paths(skill_root, args.metrics_path, args.state_path)
 
-    # 价格表带 lru_cache：本脚本可能长期驻留（配合文件监听器），单测也会同进程多次
-    # 调 main()，每次都先清一次缓存，保证覆盖文件的改动当场生效。
+    # The price table is lru_cached: this script may stay resident for a long time (paired with a file watcher), and unit tests also call
+    # main() several times in the same process, so clear the cache first each time to make changes to the override file take effect immediately.
     if em is not None:
         try:
             em.clear_price_cache()
@@ -618,7 +618,7 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out_data, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"wrote {out_path} ({len(events)} events, {len(sessions)} sessions, {len(devflow_runs)} devflow runs)")
-    # top-slow 放在原输出之后：先保证不传参时的终端输出与 JSON 行为完全不变。
+    # top-slow comes after the original output, so that without the flag the terminal output and JSON behavior stay exactly unchanged.
     top_slow_block = format_top_slow(build_top_slow(events, args.top_slow))
     if top_slow_block:
         print(top_slow_block)

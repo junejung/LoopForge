@@ -1,38 +1,38 @@
-# 执行上下文模型
+# Execution context model
 
-## 必需拓扑
+## Required topology
 
-medium/large 默认使用 `isolated`：REQUIREMENT 由协调上下文完成；DESIGN、IMPLEMENT、REVIEW、TEST 每阶段即时创建新的独立执行上下文。TEST 后先做知识价值门禁，只有存在新增可复用知识时才创建 KNOWLEDGE Agent；SUMMARY 由协调者完成。协调者不得亲自生成中间 isolated 阶段产物，也不得用同一个 Agent 连续承担多个阶段。small 默认使用 `single-context`。
+medium/large default to `isolated`: REQUIREMENT is done in the coordinator context; DESIGN, IMPLEMENT, REVIEW, and TEST each create a fresh, independent execution context just in time. After TEST, run the knowledge-value gate first, and create a KNOWLEDGE agent only when there is new reusable knowledge; SUMMARY is done by the coordinator. The coordinator must not produce intermediate isolated-stage artifacts itself, and must not have one agent take on several stages in a row. small defaults to `single-context`.
 
-| 阶段 | 必需角色 | 职责边界 |
+| Stage | Required role | Responsibility boundary |
 |---|---|---|
-| REQUIREMENT | `devflow-requirement-owner` | 协调者调研必要证据、调用 `$devflow-clarify-requirements` 完成交互并写需求报告；不创建阶段 Agent |
-| DESIGN | `devflow-architect` | 根据需求报告设计方案和计划 |
-| IMPLEMENT | `devflow-developer` | 仅实现计划内改动并写 change report |
-| REVIEW | `devflow-code-reviewer` | 仅审查已完成的实现和实际 diff |
-| TEST | `devflow-test-engineer` | 独立补齐必要测试并执行风险分层验证；只写测试，不改生产代码 |
-| KNOWLEDGE | `devflow-knowledge-engineer` | 条件执行：从最终证据提炼新增且跨任务可复用的知识 |
-| SUMMARY | `devflow-summarizer` | 协调者承担该逻辑角色，汇总已验证产物并完成最终门禁；不创建 leader/summarizer Agent |
+| REQUIREMENT | `devflow-requirement-owner` | The coordinator researches the necessary evidence, invokes `$devflow-clarify-requirements` to run the interaction, and writes the requirement report; no stage agent is created |
+| DESIGN | `devflow-architect` | Designs the approach and plan from the requirement report |
+| IMPLEMENT | `devflow-developer` | Implements only in-plan changes and writes the change report |
+| REVIEW | `devflow-code-reviewer` | Reviews only the completed implementation and the actual diff |
+| TEST | `devflow-test-engineer` | Independently adds the necessary tests and runs risk-tiered validation; writes tests only and does not change production code |
+| KNOWLEDGE | `devflow-knowledge-engineer` | Conditional: distills new, cross-task reusable knowledge from the final evidence |
+| SUMMARY | `devflow-summarizer` | The coordinator plays this logical role, compiles the validated artifacts, and completes the final gate; no leader/summarizer agent is created |
 
-表中名称是工作流的逻辑角色，不要求宿主存在同名 Agent 定义。REQUIREMENT 的逻辑角色绑定协调者；adapter 应使用少量通用宿主执行器，并通过 `build_stage_prompt.py` 向其他阶段注入逻辑角色。DESIGN 及后续阶段仍须按需创建全新实例，不在初始化时预建未进入阶段的角色。CodeBuddy 实例必须是同一工作流 Team 中带 `team_name` 的独立 member，不得使用普通 task subagent。
+The names in the table are the workflow's logical roles and do not require the host to have an agent definition with the same name. The REQUIREMENT logical role is bound to the coordinator; adapters should use a small number of generic host executors and inject the logical role into the other stages through `build_stage_prompt.py`. DESIGN and later stages must still create fresh instances on demand, and must not pre-create roles for stages not yet entered during initialization. A CodeBuddy instance must be an independent member of the same workflow team, carrying `team_name`, and must not be an ordinary task subagent.
 
-协调者阶段执行：`prepare --emit-prompt` → `start` → 协调者填写产物 → `finish`。其他 isolated 阶段执行：`prepare --emit-prompt` → 通过 adapter 创建 Agent → 用宿主真实 ID 和执行器类型 `assign` → `start` → 等待产物 → `finish`。阶段 Agent 必须先运行提示中的自检命令并自行修正产物；不得把模板或格式修复交给协调者。不得手写、猜测或跨阶段复用 ID。
+Coordinator stage execution: `prepare --emit-prompt` → `start` → the coordinator fills in the artifacts → `finish`. Other isolated stage execution: `prepare --emit-prompt` → create the agent through the adapter → `assign` with the real host ID and executor type → `start` → wait for the artifacts → `finish`. A stage agent must first run the self-check command in the prompt and fix its own artifacts; it must not hand template or format repairs to the coordinator. Never hand-write, guess, or reuse IDs across stages.
 
-宿主明确不支持独立 Agent 时，medium/large 才能使用 `single-context`，初始化必须提供具体 `--fallback-reason` 并向用户说明隔离已降级；不得静默退化。IMPLEMENT 最多并行 3 个文件集合互不重叠的任务，存在共享文件、顺序依赖或迁移依赖时串行。
+Only when the host explicitly does not support independent agents may medium/large use `single-context`; initialization must supply a specific `--fallback-reason` and tell the user that isolation has been downgraded; never degrade silently. IMPLEMENT runs at most 3 tasks in parallel whose file sets do not overlap, and runs serially when there are shared files, ordering dependencies, or migration dependencies.
 
-## 检索助手
+## Research helpers
 
-阶段执行者或协调者可以为有边界的只读调研启动辅助 Agent，但只能登记为：
+A stage executor or the coordinator may start a helper agent for bounded read-only research, but it may be registered only as:
 
-- `devflow-code-explorer`：定位代码、调用链、数据结构、API 和测试；不做审查结论，不修改代码，不写阶段主产物。
-- `devflow-knowledge-retriever`：检索项目文档、历史决策和知识库；不修改代码，不写阶段主产物。
+- `devflow-code-explorer`: locates code, call chains, data structures, APIs, and tests; gives no review verdict, does not modify code, and does not write the main stage artifact.
+- `devflow-knowledge-retriever`: searches project documents, past decisions, and the knowledge base; does not modify code and does not write the main stage artifact.
 
-使用 adapter 的通用只读执行器创建新实例，并以 `devflow-code-explorer` 或 `devflow-knowledge-retriever` 作为审计角色登记；不要为每个逻辑 helper 复制宿主定义，也不要改用阶段角色顶替。
+Create a new instance with the adapter's generic read-only executor, and register it with `devflow-code-explorer` or `devflow-knowledge-retriever` as the audit role; do not copy a host definition for every logical helper, and do not substitute a stage role instead.
 
-简单的 `rg`、单文件读取或当前 Agent 已能回答的问题不启动 helper。需要隔离大量检索上下文时，先把同一范围的相关问题合并给一个 helper；只有两个范围确实互不重叠且并行有收益时才启第二个。使用 `scripts/build_helper_prompt.py --role ... --purpose ... [--scope ...]` 生成含范围和停止条件的提示。任何 REVIEW 前的调研都禁止使用 `devflow-code-reviewer`。
+Do not start a helper for a simple `rg`, a single-file read, or a question the current agent can already answer. When a large body of research context needs isolating, first merge the related questions of the same scope into one helper; start a second only when the two scopes truly do not overlap and parallelism helps. Use `scripts/build_helper_prompt.py --role ... --purpose ... [--scope ...]` to generate a prompt with the scope and stop conditions. Never use `devflow-code-reviewer` for any research before REVIEW.
 
-## 上下文交接
+## Context handoff
 
-上游输入由 `agents/manifest.json` 的精确产物清单定义。提示生成器只抽取当前角色需要的章节作为精简交接，下游默认不再打开完整报告；SUMMARY 只接收最终交付、审查、测试和可选知识证据。只额外传当前阶段必需的代码、diff 或 helper 事实摘要，不传完整对话、完整工具日志和无关推理。
+Upstream inputs are defined by the exact artifact list in `agents/manifest.json`. The prompt generator extracts only the sections the current role needs as a compact handoff, and downstream stages do not reopen the full reports by default; SUMMARY receives only the final delivery, review, test, and optional knowledge evidence. Pass only the code, diff, or helper fact summaries the current stage strictly needs, and not the full conversation, full tool logs, or unrelated reasoning.
 
-`workflow-state.json` 中的 `executor_role`、`executor_type`、`executor_id`、`executor_topology`、`team_name` 和 `helpers` 是隔离审计证据。字段缺失、逻辑角色、宿主类型或拓扑不匹配、Team 名称不一致、同一 executor ID 跨阶段复用时，isolated 状态不得开始或通过。
+`executor_role`, `executor_type`, `executor_id`, `executor_topology`, `team_name`, and `helpers` in `workflow-state.json` are the isolation audit evidence. When a field is missing, the logical role, host type, or topology does not match, the team name is inconsistent, or the same executor ID is reused across stages, the isolated state must not start or pass.

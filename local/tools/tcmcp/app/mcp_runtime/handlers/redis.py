@@ -20,7 +20,7 @@ def handle_detail(args, data, selection):
     resp = client.DescribeInstances(req)
     items = resp.InstanceSet or []
     if not items:
-        return fail(f"找不到实例 {item.id}")
+        return fail(f"instance not found: {item.id}")
     inst = items[0]
     return ok(
         {

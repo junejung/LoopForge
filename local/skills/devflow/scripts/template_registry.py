@@ -13,44 +13,44 @@ MANIFEST_PATH = TEMPLATE_ROOT / "manifest.json"
 def load_manifest() -> dict:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     if not isinstance(data.get("version"), str) or not data["version"]:
-        raise ValueError("模板清单缺少 version")
+        raise ValueError("template manifest is missing version")
     artifacts = data.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
-        raise ValueError("模板清单 artifacts 必须是非空数组")
+        raise ValueError("template manifest artifacts must be a non-empty array")
     seen = set()
     for item in artifacts:
         required = {"path", "stage", "template", "template_version", "content_concepts"}
         if not isinstance(item, dict) or not required.issubset(item):
-            raise ValueError("模板清单存在不完整的产物定义")
+            raise ValueError("template manifest has an incomplete artifact definition")
         relative = item["path"]
         if relative in seen or Path(relative).is_absolute() or ".." in Path(relative).parts:
-            raise ValueError(f"模板清单包含不安全或重复路径: {relative}")
+            raise ValueError(f"template manifest has an unsafe or duplicate path: {relative}")
         seen.add(relative)
         template = TEMPLATE_ROOT / item["template"]
         if not template.is_file():
-            raise ValueError(f"模板文件不存在: {item['template']}")
+            raise ValueError(f"template file not found: {item['template']}")
         if item.get("condition") not in {None, "requires_design_artifacts"}:
-            raise ValueError(f"模板清单包含不支持的条件: {item.get('condition')}")
+            raise ValueError(f"template manifest has an unsupported condition: {item.get('condition')}")
     blueprint_ids = set()
     for blueprint in data.get("blueprints", []):
         required = {"id", "target_pattern", "template", "template_version"}
         if not isinstance(blueprint, dict) or not required.issubset(blueprint):
-            raise ValueError("模板清单存在不完整的蓝图定义")
+            raise ValueError("template manifest has an incomplete blueprint definition")
         if blueprint["id"] in blueprint_ids:
-            raise ValueError(f"蓝图 ID 重复: {blueprint['id']}")
+            raise ValueError(f"duplicate blueprint ID: {blueprint['id']}")
         blueprint_ids.add(blueprint["id"])
         if not (TEMPLATE_ROOT / blueprint["template"]).is_file():
-            raise ValueError(f"蓝图模板不存在: {blueprint['template']}")
+            raise ValueError(f"blueprint template not found: {blueprint['template']}")
     system_ids = set()
     for template in data.get("system_templates", []):
         required = {"id", "template", "template_version"}
         if not isinstance(template, dict) or not required.issubset(template):
-            raise ValueError("模板清单存在不完整的系统模板定义")
+            raise ValueError("template manifest has an incomplete system template definition")
         if template["id"] in system_ids:
-            raise ValueError(f"系统模板 ID 重复: {template['id']}")
+            raise ValueError(f"duplicate system template ID: {template['id']}")
         system_ids.add(template["id"])
         if not (TEMPLATE_ROOT / template["template"]).is_file():
-            raise ValueError(f"系统模板不存在: {template['template']}")
+            raise ValueError(f"system template not found: {template['template']}")
     return data
 
 

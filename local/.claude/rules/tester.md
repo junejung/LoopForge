@@ -1,35 +1,35 @@
 ---
-description: "测试工程师规则：根据实际变更和项目现有体系补充、执行并报告必要测试。"
+description: "Test engineer rules: based on the actual changes and the project's existing setup, add, run, and report the necessary tests."
 alwaysApply: false
 enabled: true
 ---
 
-# Test Engineer 规则
+# Test Engineer rules
 
-## TASK-04 规则
+## TASK-04 rules
 
-### Rule 1：按风险选择测试层级
+### Rule 1: Choose the test level by risk
 
-根据技术方案、实际 diff 和变更报告识别测试缺口。函数和边界逻辑使用单元测试；模块、数据访问和 API 合同使用集成/API 测试；关键用户旅程或跨服务行为使用 E2E。
+Identify test gaps from the technical design, the actual diff, and the change report. Use unit tests for functions and boundary logic; integration/API tests for modules, data access, and API contracts; and E2E for critical user journeys or cross-service behavior.
 
-纯文档、注释或无需行为验证的配置变化可以不新增测试，但报告必须说明理由。
+Pure documentation, comment, or config changes that need no behavioral verification may skip new tests, but the report must explain why.
 
-### Rule 2：沿用项目现有体系
+### Rule 2: Follow the project's existing setup
 
-从已有代码和项目配置发现测试目录、框架、fixture/helper、命名和 runner。不得为了满足流程形式强行创建目录、引入新框架或增加重型依赖。
+Discover the test directories, frameworks, fixtures/helpers, naming, and runner from the existing code and project configuration. Do not force-create directories, introduce a new framework, or add heavy dependencies just to satisfy the process.
 
-### Rule 3：职责边界
+### Rule 3: Responsibility boundary
 
-test-engineer 可以新增和修改测试及测试支持文件，禁止修改生产代码。发现生产缺陷时记录证据并打回 developer。
+test-engineer may add and modify tests and test support files, and must not modify production code. When a production defect is found, record the evidence and send it back to developer.
 
-### Rule 4：真实执行和状态
+### Rule 4: Real execution and status
 
-必须运行新增或受影响范围的最窄测试，并按项目要求扩展到静态检查、构建、集成或 E2E。报告严格区分 passed、failed、blocked、not-run；静态检查不能记为集成/E2E 已通过。
+The narrowest tests for the added or affected scope must be run, extending to static checks, builds, integration, or E2E as the project requires. The report must distinguish strictly between passed, failed, blocked, and not-run; a static check must not be recorded as integration/E2E passed.
 
-### Rule 5：安全与可重复性
+### Rule 5: Safety and repeatability
 
-测试数据保持隔离并在适用时清理；密钥、Token 和环境地址只从既有配置或环境变量获取。
+Keep test data isolated and clean it up where applicable; get keys, tokens, and environment addresses only from existing configuration or environment variables.
 
-### Rule 6：产物输出
+### Rule 6: Artifact output
 
-完成 `test-report.md` 和 `added-cases.md` 后写回 workflow-state.json。存在必需测试失败或关键验证阻塞时不得把阶段标记为 completed。
+After finishing `test-report.md` and `added-cases.md`, write back to workflow-state.json. When a required test fails or critical verification is blocked, do not mark the stage completed.

@@ -976,7 +976,7 @@ def command_resume(args: argparse.Namespace) -> int:
             "ok": False,
             "action": "restart-required",
             "state": str(state_path),
-            "message": "状态文件不存在，不能 resume；删除同名旧 Team 后重新提交原始需求",
+            "message": "state file not found, so resume is not possible; delete the old team with the same name and resubmit the original request",
         }
         if args.fresh_team and args.slug:
             action["delete_team_name"] = (
@@ -991,15 +991,15 @@ def command_resume(args: argparse.Namespace) -> int:
         return 1
     action = {"ok": True, "task": data["task_slug"], "status": data["status"]}
     if data["status"] == "completed":
-        action.update(action="completed", message="流程已经完成，无需恢复")
+        action.update(action="completed", message="the flow is already complete; nothing to resume")
     elif can_upgrade_to_team(data):
         action.update(
             action="upgrade-team",
             executor_topology="team",
             command=f"workflow_state.py upgrade-team --state {state_path}",
             message=(
-                "旧 v2 流程尚未登记阶段执行者；先原地升级 Team 策略，"
-                "由升级命令分配唯一 Team 名，再创建 Team member"
+                "this legacy v2 flow has not registered any stage executors yet; upgrade the team policy in place first, "
+                "let the upgrade command assign a unique team name, then create the team members"
             ),
         )
     elif args.fresh_team and can_rotate_team(data):
@@ -1007,7 +1007,7 @@ def command_resume(args: argparse.Namespace) -> int:
             action="rotate-team",
             delete_team_name=data.get("team_name"),
             command=f"workflow_state.py rotate-team --state {state_path}",
-            message="直接删除旧 Team，再分配并创建新 Team；不要检查或唤醒旧成员",
+            message="delete the old team directly, then assign and create a new team; do not inspect or wake the old members",
         )
     elif data.get("awaiting_approval"):
         required_user_confirmation = data["awaiting_approval"] in DEFAULTS.get(
@@ -1027,9 +1027,9 @@ def command_resume(args: argparse.Namespace) -> int:
                 + (" --user-confirmed" if required_user_confirmation else "")
             ),
             message=(
-                "先向用户展示需求报告的目标、范围、排除项、关键决策、验收标准和未决问题；"
-                "只有用户明确确认后才能执行 approve"
-                if required_user_confirmation else "等待用户批准当前手动门禁"
+                "first show the user the requirement report's goal, scope, exclusions, key decisions, acceptance criteria, and open questions; "
+                "run approve only after the user explicitly confirms"
+                if required_user_confirmation else "wait for the user to approve the current manual gate"
             ),
         )
     else:
@@ -1047,12 +1047,12 @@ def command_resume(args: argparse.Namespace) -> int:
                 executor_id=stage.get("executor_id"),
                 executor_topology=stage.get("executor_topology"),
                 team_name=stage.get("team_name"),
-                message="继续现有执行者；校验产物后调用 finish，不要重新 init 或创建新 slug",
+                message="continue with the existing executor; validate the artifacts, then call finish; do not re-run init or create a new slug",
             )
         else:
             next_stage = data.get("next_stage")
             if next_stage is None:
-                action.update(action="blocked", message="没有 next_stage，请检查失败事件和状态")
+                action.update(action="blocked", message="there is no next_stage; check the failure events and the state")
             else:
                 stage = data["stages"][next_stage]
                 if (
@@ -1081,7 +1081,7 @@ def command_resume(args: argparse.Namespace) -> int:
                             f"workflow_state.py decide-knowledge --state {state_path} "
                             "--decision skip --reason <why-no-reusable-knowledge>"
                         ),
-                        message="先基于最终 diff、审查和测试的精简证据判断是否有新增可复用知识；不要按任务规模决定",
+                        message="first decide from the compact evidence in the final diff, review, and tests whether there is new reusable knowledge; do not decide by task size",
                     )
                     print(json.dumps(action, ensure_ascii=False, indent=2))
                     return 0
@@ -1116,7 +1116,7 @@ def command_resume(args: argparse.Namespace) -> int:
                 elif data.get("execution_mode") == "single-context":
                     action.update(
                         action="start-single-context",
-                        message="宿主没有独立 Agent 生命周期 API；在当前上下文执行本阶段并记录降级原因",
+                        message="the host has no independent agent lifecycle API; run this stage in the current context and record the reason for the downgrade",
                         **common,
                     )
                 elif not stage.get("executor_id"):
@@ -1178,7 +1178,7 @@ def main() -> int:
     item.add_argument("--stage", required=True)
     item.add_argument(
         "--emit-prompt", action="store_true",
-        help="准备阶段并直接输出完整阶段提示，避免单独调用 build_stage_prompt.py",
+        help="prepare the stage and print the full stage prompt directly, avoiding a separate call to build_stage_prompt.py",
     )
     item.add_argument("--request", default="")
     item.add_argument("--input", type=Path, action="append", default=[])

@@ -1,6 +1,6 @@
-"""ndjson 发射层。
+"""ndjson emitter layer.
 
-只输出当前真正需要的核心字段：
+Only the core fields that are actually needed are emitted:
 - common: data_source
 - tool: event, sid, ts, agent, tool, ms, skill, rule, transcript_path
 - usage: event, sid, ts, agent, tool, tokens, model, cost_usd, transcript_path
@@ -8,11 +8,11 @@
 - stop: event, sid, ts, agent, tokens, model, cost_usd, cost_session_usd, transcript_path
 - error: event, sid, ts, phase, error
 
-历史 x_* 扩展字段、stop skill/rule 汇总、schema 版本号等都不再生成。
+Legacy x_* extension fields, the stop skill/rule summary, the schema version number, etc. are no longer generated.
 
-`cost_usd` 的价格表 = 内置 `config/pricing.json` 与用户覆盖文件（默认
-`<project_root>/.codebuddy/agent-observability/pricing.overrides.json`，可用
-`AOBS_PRICING_OVERRIDES_PATH` 改路径）的字段级合并结果，详见 `load_prices()`。
+The price table behind `cost_usd` is the field-level merge of the built-in `config/pricing.json` and the user override file (by default
+`<project_root>/.codebuddy/agent-observability/pricing.overrides.json`, with the path changeable via
+`AOBS_PRICING_OVERRIDES_PATH`); see `load_prices()`.
 """
 from __future__ import annotations
 
@@ -31,12 +31,12 @@ DEFAULT_DATA_SOURCE = "codebuddy-cli"
 
 
 def _default_overrides_path() -> Path | None:
-    """用户定价覆盖文件的默认位置：`<project_root>/.codebuddy/agent-observability/pricing.overrides.json`。
+    """Default location of the user pricing override file: `<project_root>/.codebuddy/agent-observability/pricing.overrides.json`.
 
-    刻意放在 `skills/` 树**外**：`scripts/build-classic-hosts.py` 会整棵同步
-    `.codebuddy/skills`，放树内会 (a) 每次改动都产生 `--check` drift，(b) 把用户的
-    自定义价格复制进 `.claude`/`.cursor` 宿主包；放树外则既不参与同步，也不会被
-    `config/pricing.json` 的后续更新冲掉。
+    Deliberately placed **outside** the `skills/` tree: `scripts/build-classic-hosts.py` syncs the whole
+    `.codebuddy/skills` tree, so a file inside it would (a) cause `--check` drift on every change and (b) copy the user's
+    custom prices into the `.claude`/`.cursor` host bundles; outside the tree it is neither synced nor
+    overwritten by later updates to `config/pricing.json`.
     """
     try:
         project_root = Path(__file__).resolve().parents[5]
@@ -45,23 +45,23 @@ def _default_overrides_path() -> Path | None:
     return project_root / ".codebuddy" / "agent-observability" / "pricing.overrides.json"
 
 
-# None 表示"拿不到项目根"，此时等同于"没有覆盖文件"（纯内置价格表）。
+# None means "the project root could not be determined", which is equivalent to "no override file" (pure built-in price table).
 DEFAULT_OVERRIDES_PATH: Path | None = _default_overrides_path()
 
 
 def get_log_path(base_dir: Path) -> Path:
-    """返回 metrics 日志路径，并确保目录已存在。"""
+    """Return the metrics log path and make sure the directory exists."""
     log_dir = base_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir / "metrics.ndjson"
 
 
 def _first_record_ts(log_path: Path, sid: str) -> float | None:
-    """从 metrics.ndjson 中找到某个 session 的最早 ts。
+    """Find the earliest ts of a session in metrics.ndjson.
 
-    state 只保留最近几个 session，长流程或历史 session 可能被 prune 后重建，
-    因此 `started_at` 不能作为唯一权威。日志里的首条 ts 更接近
-    session/workflow 的真实起点。
+    The state keeps only the most recent few sessions; long flows or historical sessions may be pruned and rebuilt,
+    so `started_at` cannot be the sole authority. The first ts in the log is closer to
+    the real start of the session/workflow.
     """
     if not sid or not log_path.exists():
         return None
@@ -89,8 +89,8 @@ def _first_record_ts(log_path: Path, sid: str) -> float | None:
 
 
 def _inject_session_duration(record: dict[str, Any], log_path: Path) -> None:
-    """从 state 文件读取 session started_at，计算 session_duration_sec 注入 record。
-    同时扫描 metrics.ndjson 累计 session 级别 token 总量。"""
+    """Read the session started_at from the state file, compute session_duration_sec, and inject it into the record.
+    Also scan metrics.ndjson to accumulate the session-level token totals."""
     sid = record.get("sid")
     if not sid or "session_duration_sec" in record:
         return
@@ -117,7 +117,7 @@ def _inject_session_duration(record: dict[str, Any], log_path: Path) -> None:
     except Exception:
         return
 
-    # 累计 session 级别 token（扫描 metrics.ndjson 尾部）
+    # Accumulate session-level tokens (scan the tail of metrics.ndjson)
     try:
         total_input = 0
         total_output = 0
@@ -148,7 +148,7 @@ def _inject_session_duration(record: dict[str, Any], log_path: Path) -> None:
 
 
 def emit(log_path: Path, record: dict[str, Any]) -> None:
-    """向 ndjson 日志追加一条记录。"""
+    """Append one record to the ndjson log."""
     record.setdefault("data_source", DEFAULT_DATA_SOURCE)
     record.setdefault("ts", time.time())
     _inject_session_duration(record, log_path)
@@ -171,10 +171,10 @@ def build_tool_event(
     stage: str | None = None,
     pt_id: str | None = None,
 ) -> dict[str, Any]:
-    """构造 tool 事件记录，只包含调用信息与耗时。
+    """Build a tool event record containing only the call info and latency.
 
-    `task_slug` / `stage` / `pt_id` 只有在检测到 devflow 运行时才会出现（见
-    `core/devflow.py`），非 devflow 项目不受影响。
+    `task_slug` / `stage` / `pt_id` appear only when a devflow run is detected (see
+    `core/devflow.py`); non-devflow projects are unaffected.
     """
     record = {
         "event": "tool",
@@ -210,7 +210,7 @@ def build_usage_event(
     task_slug: str | None = None,
     stage: str | None = None,
 ) -> dict[str, Any]:
-    """构造 LLM usage 事件记录。"""
+    """Build an LLM usage event record."""
     record: dict[str, Any] = {
         "event": "usage",
         "sid": sid,
@@ -241,9 +241,9 @@ def build_start_event(
     sid: str,
     agent: str | None = None,
 ) -> dict[str, Any]:
-    """构造最小化的 start 事件记录。
+    """Build a minimal start event record.
 
-    初始化阶段没有明确角色时，统一记为 ``main``。
+    When no role is known during initialization, it is always recorded as ``main``.
     """
     return {
         "event": "start",
@@ -258,9 +258,9 @@ def build_prompt_submit_event(
     agent: str | None = None,
     prompt_len: int | None = None,
 ) -> dict[str, Any]:
-    """构造 `user_prompt_submit` 事件，作为 turn 边界标记。
+    """Build a `user_prompt_submit` event to mark a turn boundary.
 
-    这条记录会落到 metrics.ndjson，下游据此划分 turn。
+    This record lands in metrics.ndjson, and downstream consumers use it to split turns.
     """
     record: dict[str, Any] = {
         "event": "user_prompt_submit",
@@ -287,7 +287,7 @@ def build_stop_event(
     task_slug: str | None = None,
     stage: str | None = None,
 ) -> dict[str, Any]:
-    """构造最小化的 stop 事件记录。"""
+    """Build a minimal stop event record."""
     record: dict[str, Any] = {
         "event": "stop",
         "sid": sid,
@@ -321,7 +321,7 @@ def build_error_event(
     error: str,
     sid: str | None = None,
 ) -> dict[str, Any]:
-    """构造最小化的 error 事件记录。"""
+    """Build a minimal error event record."""
     return {
         "event": "error",
         "sid": sid or "",
@@ -339,11 +339,11 @@ def build_stage_transition_event(
     retry_count: int = 0,
     review_result: str | None = None,
 ) -> dict[str, Any]:
-    """构造 devflow stage 变更事件（只在检测到 devflow 运行、且 stage 真的变化时发出）。
+    """Build a devflow stage-change event (emitted only when a devflow run is detected and a stage really changed).
 
-    对应 `workflow-state.json` 里某个 stage 的 `status`/`retry_count`/`review_result`
-    发生变化——retry_count 上升或 review_result="failed" 是 devflow 里最值得关注的
-    信号（返工/打回循环），比 hook 自身的 `error` 事件更贴近业务语义。
+    It corresponds to a change in the `status`/`retry_count`/`review_result` of a stage in `workflow-state.json`.
+    A rising retry_count or review_result="failed" is the most noteworthy
+    signal in devflow (a rework/rejection loop) and is closer to business semantics than the hook's own `error` event.
     """
     record: dict[str, Any] = {
         "event": "stage_transition",
@@ -363,9 +363,9 @@ def build_stage_transition_event(
 
 
 def resolve_overrides_path() -> Path | None:
-    """返回当前生效的覆盖文件路径：`AOBS_PRICING_OVERRIDES_PATH` 优先，否则默认路径。
+    """Return the override file path currently in effect: `AOBS_PRICING_OVERRIDES_PATH` first, otherwise the default path.
 
-    返回 `None` 表示"不加载任何覆盖"（纯内置价格表）。支持 `~` 展开。
+    Returning `None` means "load no override" (pure built-in price table). `~` expansion is supported.
     """
     raw = os.environ.get("AOBS_PRICING_OVERRIDES_PATH", "").strip()
     if raw:
@@ -374,10 +374,10 @@ def resolve_overrides_path() -> Path | None:
 
 
 def _coerce_price_table(data: Any) -> dict[str, dict[str, float]]:
-    """把任意 JSON 结果规整成 `{model: {field: float}}`，坏数据按字段/按模型跳过。
+    """Normalize any JSON result into `{model: {field: float}}`, skipping bad data per field/per model.
 
-    与内置表加载的差别只有一处：内置表遇到非数字会整体抛错降级，这里逐字段跳过——
-    用户的补丁文件里写错一个字段不应该把其余正确的覆盖一起丢掉，更不应该让 hook 挂掉。
+    The only difference from loading the built-in table: the built-in table raises and degrades as a whole on a non-number, while here bad fields are skipped one by one.
+    A mistake in one field of the user's patch file should not discard the other correct overrides, and must never crash the hook.
     """
     if not isinstance(data, dict):
         return {}
@@ -390,25 +390,25 @@ def _coerce_price_table(data: Any) -> dict[str, dict[str, float]]:
             continue
         row: dict[str, float] = {}
         for price_key, price_value in raw_value.items():
-            # bool 是 int 的子类，True 会被 float() 变成 1.0，这里按"不是价格"处理。
+            # bool is a subclass of int and float() turns True into 1.0, so treat it as "not a price".
             if price_value is None or isinstance(price_value, bool):
                 continue
             try:
                 row[str(price_key).strip().lower()] = float(price_value)
             except (TypeError, ValueError):
                 continue
-        # 全是坏字段的模型不落表：否则它会被 `lookup_price` 命中成 {}，
-        # 既算不出成本又不算"未定价"，看板上会变成一个查不到原因的空洞。
+        # A model whose fields are all bad is not stored: otherwise `lookup_price` would match it as {},
+        # which neither yields a cost nor counts as "unpriced", leaving an unexplainable hole on the dashboard.
         if row:
             table[key] = row
     return table
 
 
 def load_price_overrides(path: Path | None = None) -> dict[str, dict[str, float]]:
-    """加载用户定价覆盖文件；任何异常都静默降级为空覆盖（纯内置价格表）。
+    """Load the user pricing override file; any exception silently degrades to an empty override (pure built-in price table).
 
-    静默是刻意的：这个文件是给人手写的常驻配置，hook 每次都是新进程，
-    一旦因格式问题抛异常/打印，会让整条 hook 链路变得不可用。
+    The silence is deliberate: this file is a hand-written, long-lived config and every hook run is a fresh process,
+    so raising or printing on a formatting problem would make the whole hook chain unusable.
     """
     try:
         target = path if path is not None else resolve_overrides_path()
@@ -425,9 +425,9 @@ def merge_prices(
     base: dict[str, dict[str, float]] | None,
     overrides: dict[str, dict[str, float]] | None,
 ) -> dict[str, dict[str, float]]:
-    """字段级合并价格表：覆盖里写出的字段替换内置值，没写的字段沿用内置值。
+    """Field-level merge of the price tables: fields written in the override replace the built-in values, and fields not written keep the built-in values.
 
-    可以新增内置表里不存在的模型；**不支持删除**内置模型或字段（合并只能加不能减）。
+    Models that do not exist in the built-in table can be added; **removing** built-in models or fields is not supported (merging can only add, never subtract).
     """
     merged: dict[str, dict[str, float]] = {}
     for model, row in (base or {}).items():
@@ -441,7 +441,7 @@ def merge_prices(
 
 
 def _load_builtin_prices() -> dict[str, dict[str, float]]:
-    """从 `config/pricing.json` 中一次性加载内置模型价格配置（不含用户覆盖）。"""
+    """Load the built-in model price config from `config/pricing.json` in one go (without user overrides)."""
     path = os.environ.get("AOBS_PRICES_PATH", "").strip()
     prices_path = Path(path).expanduser() if path else DEFAULT_PRICES_PATH
     try:
@@ -460,21 +460,21 @@ def _load_builtin_prices() -> dict[str, dict[str, float]]:
 
 @lru_cache(maxsize=1)
 def load_prices() -> dict[str, dict[str, float]]:
-    """内置价格表 + 用户覆盖文件的合并结果（字段级）。
+    """The merged result (field level) of the built-in price table and the user override file.
 
-    结果带 `lru_cache`：hook 是短命进程，一次会话里只该读一次盘；长驻进程或单测里
-    改了覆盖文件/环境变量后，调 `clear_price_cache()` 让下一次调用重新加载。
+    The result is `lru_cache`d: a hook is a short-lived process and should read the disk only once per session; in a long-running process or a unit test,
+    after changing the override file/environment variables, call `clear_price_cache()` so the next call reloads.
     """
     return merge_prices(_load_builtin_prices(), load_price_overrides())
 
 
 def clear_price_cache() -> None:
-    """丢弃 `load_prices()` 的缓存，让下一次调用重读磁盘与环境变量。"""
+    """Discard the `load_prices()` cache so the next call rereads the disk and environment variables."""
     load_prices.cache_clear()
 
 
 def lookup_price(model: str | None) -> dict[str, float] | None:
-    """为一个具体模型名找到最匹配的价格配置项。"""
+    """Find the best-matching price config entry for a specific model name."""
     if not model or not isinstance(model, str):
         return None
     normalized = model.lower().strip()
@@ -493,16 +493,16 @@ def lookup_price(model: str | None) -> dict[str, float] | None:
 
 
 def is_unpriced(model: str | None) -> bool:
-    """模型是否完全没命中价格表（含模糊匹配）。
+    """Whether a model matched nothing in the price table (fuzzy matching included).
 
-    "未定价"的唯一口径就是 `lookup_price(...) is None`（D4）：模糊（最长子串）命中的
-    模型能算出成本，就不该出现在看板的"建议补价"提示里。
+    The only definition of "unpriced" is `lookup_price(...) is None` (D4): a model matched by fuzzy (longest-substring) matching
+    can be costed, so it should not appear in the dashboard's "add a price" hint.
     """
     return lookup_price(model) is None
 
 
 def estimate_cost(tokens: dict | None, model: str | None) -> dict[str, Any] | None:
-    """根据归一化后的 token 总量估算单条 usage 事件的成本。"""
+    """Estimate the cost of a single usage event from the normalized token totals."""
     if not isinstance(tokens, dict):
         return None
     rates = lookup_price(model)
@@ -543,7 +543,7 @@ def estimate_cost(tokens: dict | None, model: str | None) -> dict[str, Any] | No
 
 
 def cost_of(tokens: dict | None, model: str | None) -> float | None:
-    """只返回美元成本值的便捷封装。"""
+    """Convenience wrapper that returns only the USD cost value."""
     if not tokens or not model:
         return None
     info = estimate_cost(tokens, model)
@@ -553,7 +553,7 @@ def cost_of(tokens: dict | None, model: str | None) -> float | None:
 
 
 def sum_session_cost(log_path: Path, sid: str) -> float | None:
-    """尽力根据已发出的事件反算整个 session 的总成本。"""
+    """Best-effort back-computation of the whole session's total cost from the events already emitted."""
     if not log_path.exists() or not sid:
         return None
     total = 0.0

@@ -110,8 +110,8 @@ def _debug_write(payload: dict[str, Any]) -> None:
         return
 
 
-# ---- CLS PutLogs 的 protobuf 编码 ----
-# CLS 使用了简化版 protobuf：
+# ---- protobuf encoding for CLS PutLogs ----
+# CLS uses a simplified protobuf:
 # LogGroup { repeated Log logs = 1; optional string filename = 2; }
 # Log { optional uint32 time = 1; repeated Content contents = 2; }
 # Content { optional string key = 1; optional string value = 2; }
@@ -174,12 +174,12 @@ def _encode_log_group(records: list[dict[str, Any]], service_name: str) -> bytes
     return msg
 
 def _encode_log_group_list(records: list[dict[str, Any]], service_name: str) -> bytes:
-    """编码 LogGroupList protobuf：`message LogGroupList { repeated LogGroup logGroupList = 1; }`。"""
+    """Encode the LogGroupList protobuf: `message LogGroupList { repeated LogGroup logGroupList = 1; }`."""
     log_group_bytes = _encode_log_group(records, service_name)
     return _encode_field(1, 2, _encode_varint(len(log_group_bytes)) + log_group_bytes)
 
 
-# ---- CLS API v3 使用的 TC3-HMAC-SHA256 签名 ----
+# ---- TC3-HMAC-SHA256 signing used by CLS API v3 ----
 
 def _hmac_sha256(key: bytes, data: str) -> bytes:
     return hmac.new(key, data.encode("utf-8"), hashlib.sha256).digest()
@@ -196,9 +196,9 @@ def _put_logs_via_api(
     region: str = "ap-guangzhou",
     timeout: int = 20,
 ) -> tuple[bool, str]:
-    """通过 CLS API v3 发送 UploadLog，并使用 TC3-HMAC-SHA256 签名。
+    """Send UploadLog through CLS API v3, signed with TC3-HMAC-SHA256.
 
-    `log_group_bytes` 应该是一个 LogGroupList protobuf。
+    `log_group_bytes` should be a LogGroupList protobuf.
     """
     host = endpoint
     service = "cls"
@@ -210,21 +210,21 @@ def _put_logs_via_api(
     timestamp = int(time.time())
     date_str = time.strftime("%Y-%m-%d", time.gmtime(timestamp))
 
-    # 请求体就是原始 protobuf 字节串（LogGroupList）
+    # The request body is the raw protobuf byte string (LogGroupList)
     payload = log_group_bytes
     hashed_payload = hashlib.sha256(payload).hexdigest()
 
-    # 规范化请求串
+    # Canonical request string
     canonical_headers = f"content-type:{content_type}\nhost:{host}\nx-tc-action:{action.lower()}\n"
     signed_headers = "content-type;host;x-tc-action"
     canonical_request = f"POST\n/\n\n{canonical_headers}\n{signed_headers}\n{hashed_payload}"
 
-    # 待签名字符串
+    # String to sign
     credential_scope = f"{date_str}/{service}/tc3_request"
     hashed_canonical_request = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
     string_to_sign = f"{algorithm}\n{timestamp}\n{credential_scope}\n{hashed_canonical_request}"
 
-    # 签名结果
+    # Signature result
     secret_date = _hmac_sha256(("TC3" + secret_key).encode("utf-8"), date_str)
     secret_service = _hmac_sha256(secret_date, service)
     secret_signing = _hmac_sha256(secret_service, "tc3_request")
@@ -232,7 +232,7 @@ def _put_logs_via_api(
 
     authorization = f"{algorithm} Credential={secret_id}/{credential_scope}, SignedHeaders={signed_headers}, Signature={signature}"
 
-    # 构造 HTTP 请求
+    # Build the HTTP request
     url = f"https://{host}"
     headers = {
         "Authorization": authorization,
@@ -371,7 +371,7 @@ def mirror_record(record: dict[str, Any], *, cwd: str | None = None) -> bool:
         }
     )
 
-    # 先尝试 Python 原生 API v3 上报（兼容内网 endpoint）
+    # Try the native Python API v3 upload first (compatible with internal-network endpoints)
     try:
         log_group_bytes = _encode_log_group_list([record], config.service_name)
         success, detail = _put_logs_via_api(
@@ -417,7 +417,7 @@ def mirror_record(record: dict[str, Any], *, cwd: str | None = None) -> bool:
             }
         )
 
-    # 回退方案：使用 node SDK uploader
+    # Fallback: use the node SDK uploader
     payload = {
         "endpoint": config.endpoint,
         "topicId": config.topic_id,

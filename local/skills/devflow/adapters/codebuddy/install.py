@@ -23,7 +23,7 @@ def quote(value: str) -> str:
 def host_agents() -> List[dict]:
     agents = CONFIG.get("host_agents")
     if not isinstance(agents, list) or not agents:
-        raise ValueError("CodeBuddy 适配器缺少 host_agents")
+        raise ValueError("CodeBuddy adapter is missing host_agents")
     return agents
 
 
@@ -123,13 +123,13 @@ def install_command(project_root: Path, refresh_managed: bool) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="把 DevFlow CodeBuddy 适配器安装到项目")
+    parser = argparse.ArgumentParser(description="Install the DevFlow CodeBuddy adapter into a project")
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--refresh-managed", action="store_true")
     args = parser.parse_args()
     root = args.project_root.resolve()
     if not root.is_dir() or not (root / ".codebuddy").is_dir():
-        raise SystemExit("项目根目录必须包含 .codebuddy")
+        raise SystemExit("project root must contain .codebuddy")
     installed, preserved, removed = install_agents(root, args.refresh_managed)
     conflicts = legacy_conflicts(root)
     clarifier = install_clarifier(root)
@@ -141,7 +141,7 @@ def main() -> int:
     )
     if conflicts:
         print(
-            "WARNING: 发现旧版 DevFlow Agent，运行 /devflow 时不得派发给它们："
+            "WARNING: found legacy DevFlow agents; do not dispatch to them when running /devflow:"
             + ", ".join(conflicts)
         )
     return 0

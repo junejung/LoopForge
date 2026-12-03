@@ -1,4 +1,4 @@
 name = "devflow-leader"
-description = "DevFlow leader：生成最终汇总、整理风险和后续建议。"
+description = "DevFlow leader: produces the final summary and organizes risks and follow-up suggestions."
 instructions = ".codex/agents/leader.md"
 

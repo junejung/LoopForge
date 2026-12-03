@@ -1,37 +1,37 @@
 ---
-description: "[ARCHIVED] multi-agents-devflow SQL 编码规范。已归档，按需手动加载。"
+description: "[ARCHIVED] multi-agents-devflow SQL coding standard. Archived; load manually when needed."
 alwaysApply: false
 enabled: false
 ---
 
-# SQL 编码规范（已归档）
+# SQL Coding Standard (Archived)
 
-> 本文件已从活跃规则中移除。如需使用，手动复制到 `.codebuddy/rules/lang-sql/RULE.mdc`。
-> 原始内容参见 git 历史或 skills/multi-agents-devflow/references/rules/ 目录。
+> This file has been removed from the active rules. To use it, copy it manually to `.codebuddy/rules/lang-sql/RULE.mdc`.
+> For the original content, see the git history or the skills/multi-agents-devflow/references/rules/ directory.
 
-## 核心要点速查
+## Quick Reference
 
-### 防慢 SQL（Rule 0）
-- WHERE/JOIN ON/ORDER BY 字段必须有索引
-- 禁止索引列上用函数/表达式
-- 禁止 SELECT *，必须 LIMIT
-- JOIN ≤ 3 表，IN ≤ 1000 项
-- UPDATE/DELETE 必须命中索引
-- 大批量操作分批执行
-- 提交前 EXPLAIN 自检
+### Avoiding Slow SQL (Rule 0)
+- Columns in WHERE/JOIN ON/ORDER BY must be indexed
+- No functions or expressions on indexed columns
+- No SELECT *; always use LIMIT
+- At most 3 JOINed tables; at most 1000 items in an IN list
+- UPDATE/DELETE must hit an index
+- Run large batch operations in chunks
+- Self-check with EXPLAIN before committing
 
-### 命名
-- 全小写 + 下划线，禁止驼峰/保留字
-- 库名 ≤ 30 字符，表名 ≤ 50 字符，字段 ≤ 32 字符
+### Naming
+- Lowercase with underscores; no camelCase or reserved words
+- Database names ≤ 30 characters, table names ≤ 50 characters, column names ≤ 32 characters
 
-### 格式
-- 关键字大小写一致，行 ≤ 120 字符
-- 4 空格缩进，SELECT 字段每行一个
-- 注释头部含程序名/功能/创建人/日期
+### Formatting
+- Consistent keyword case; lines ≤ 120 characters
+- 4-space indentation; one SELECT column per line
+- Header comment with program name, purpose, author, and date
 
 ### DDL/DML
-- CREATE 每字段一行 + comment
-- INSERT 显式声明字段
-- 慎用 DROP
+- CREATE: one column per line, each with a comment
+- INSERT: declare columns explicitly
+- Use DROP with caution
 
-> 完整规范详见原始 devops-lang-sql/RULE.mdc（237 行）。
+> For the full standard, see the original devops-lang-sql/RULE.mdc (237 lines).

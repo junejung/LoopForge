@@ -1,12 +1,12 @@
 from __future__ import annotations
-"""项目 `.env` / `.env.local` 的轻量读取辅助。"""
+"""Lightweight helpers for reading the project `.env` / `.env.local`."""
 
 import os
 from pathlib import Path
 
 
 def project_root(cwd: str | None = None) -> Path:
-    """解析用于查找 `.env` 的项目根目录。"""
+    """Resolve the project root used to locate `.env`."""
     if cwd:
         return Path(cwd).expanduser().resolve()
     env_cwd = str(os.environ.get("CODEBUDDY_PROJECT_DIR") or "").strip()
@@ -16,7 +16,7 @@ def project_root(cwd: str | None = None) -> Path:
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """以轻量方式解析 shell 风格的 env 文件，不做 source。"""
+    """Parse a shell-style env file in a lightweight way, without sourcing it."""
     values: dict[str, str] = {}
     if not path.is_file():
         return values

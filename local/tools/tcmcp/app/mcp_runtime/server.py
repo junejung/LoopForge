@@ -45,7 +45,7 @@ class ScopedMCP(FastMCP):
     async def call_tool(self, name: str, arguments: dict):
         registered = {t["name"] for t in _preview()["tools"]}
         if name not in registered:
-            payload = {"error": f"工具未注册: {name}"}
+            payload = {"error": f"tool not registered: {name}"}
         else:
             try:
                 payload = call(name, arguments or {}, _STATE["data"], _STATE["selection"])

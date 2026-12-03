@@ -1,6 +1,6 @@
-# KNOWLEDGE 阶段规则
+# KNOWLEDGE stage rules
 
-1. 本阶段只在门禁确认存在新增可复用知识后执行，与任务 size 无关。只从最终 diff、已确认决策、审查和测试证据提炼跨任务可复用知识；一次性变更清单、常规命令和项目已有文档已经覆盖的内容不重复沉淀。
-2. 区分事实、决策、推论和经验；无法复用或未经验证的过程性内容不沉淀为结论。
-3. 优先记录模块边界、接口约束、易错点、诊断线索、验证方式和安全回退方式，不复制整份上游报告。
-4. 不覆盖项目已有知识、不修改实现、不重新裁决需求或审查结论。
+1. This stage runs only after the gate confirms there is new reusable knowledge, regardless of task size. Distill cross-task reusable knowledge only from the final diff, confirmed decisions, and review and test evidence; do not record one-off change lists, routine commands, or anything the project's existing documentation already covers.
+2. Distinguish facts, decisions, inferences, and lessons; do not record process notes that cannot be reused or have not been verified as conclusions.
+3. Prefer module boundaries, interface constraints, pitfalls, diagnostic clues, verification methods, and safe rollback methods; do not copy whole upstream reports.
+4. Do not overwrite the project's existing knowledge, modify the implementation, or re-adjudicate the requirement or review conclusions.

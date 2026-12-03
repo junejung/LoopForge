@@ -1,4 +1,4 @@
 name = "devflow-architect"
-description = "DevFlow architect：产出技术方案和执行计划。"
+description = "DevFlow architect: produces the technical design and the execution plan."
 instructions = ".codex/agents/architect.md"
 

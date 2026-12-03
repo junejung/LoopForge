@@ -1,6 +1,6 @@
-# SOLO 阶段规则
+# SOLO stage rules
 
-1. 仅处理单模块、预计不超过 3 个文件且不涉及接口、数据模型、迁移、架构或高风险发布的小型任务；发现超限立即报告 overflow。
-2. 在同一上下文中依次完成最小计划、实现、自审和针对性测试，不因合并阶段而跳过证据、边界检查或真实验证；涉及用户旅程或跨边界行为时运行现有集成/E2E，确实不适用时说明理由。
-3. 保护用户已有改动，只做目标所需的最小修改；最终报告列出实际文件、命令、结果、偏差和剩余风险。
-4. HTTP API 有新增、修改或删除时，从 `templates/api-docs.md` 生成并填写 `01-solo/api-docs.md`，在报告中写“已生成：`01-solo/api-docs.md`”。无接口变动时明确写“无接口变动”。
+1. Handle only small tasks: a single module, expected to touch no more than 3 files, with no interface, data model, migration, architecture, or high-risk release involved; report an overflow immediately if the limit is exceeded.
+2. In the same context, do the minimal plan, implementation, self-review, and targeted tests in turn; merging the stages is no reason to skip evidence, boundary checks, or real validation. When user journeys or cross-boundary behavior are involved, run the existing integration/E2E tests, and explain why if they truly do not apply.
+3. Protect the user's existing changes and make only the minimal modifications the goal requires; the final report lists the actual files, commands, results, deviations, and remaining risks.
+4. When an HTTP API is added, changed, or removed, generate and fill `01-solo/api-docs.md` from `templates/api-docs.md`, and write "Generated: `01-solo/api-docs.md`" in the report. When there are no API changes, write "No API changes" explicitly.

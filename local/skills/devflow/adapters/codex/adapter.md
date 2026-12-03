@@ -1,13 +1,13 @@
-# Codex 适配器
+# Codex adapter
 
-Codex 提供 `spawn_agent`、`send_message` 和 `wait_agent` 时使用。
+Use when Codex provides `spawn_agent`, `send_message`, and `wait_agent`.
 
-1. 确认 `devflow-clarify-requirements` 可发现；缺失时停止并报告，不自创替代访谈。
-2. REQUIREMENT 执行 `prepare --emit-prompt → start`，由主 Agent 调用 `devflow-clarify-requirements` 并填写需求报告，再校验和 `finish`；不得创建需求分析 Agent。
-3. route 中其他 Agent 阶段先用 `prepare --emit-prompt` 一次完成准备和提示生成，然后创建全新通用 Agent；逻辑角色由提示注入，不要求宿主存在同名 Agent 定义。
-4. 将 `spawn_agent` 返回的真实 ID 用 `assign --executor-type dynamic --dispatch-tool spawn_agent` 登记并调用 `start`，等待交接、校验后调用 `finish`。协调者不得代写。
-5. 不同阶段使用不同 ID；同阶段重试可复用原 Agent。REVIEW 前不得使用 `devflow-code-reviewer`。
+1. Confirm that `devflow-clarify-requirements` is discoverable; when it is missing, stop and report, and do not improvise a substitute interview.
+2. REQUIREMENT runs `prepare --emit-prompt → start`; the main agent invokes `devflow-clarify-requirements` and fills in the requirement report, then validates and runs `finish`; never create a requirement-analysis agent.
+3. For the other agent stages in the route, first use `prepare --emit-prompt` to prepare and generate the prompt in one step, then create a brand-new generic agent; the logical role is injected by the prompt, and the host is not required to have an agent definition with the same name.
+4. Register the real ID returned by `spawn_agent` with `assign --executor-type dynamic --dispatch-tool spawn_agent` and call `start`; after waiting for the handoff and validating, call `finish`. The coordinator must not write on its behalf.
+5. Use different IDs for different stages; a retry of the same stage may reuse the original agent. Never use `devflow-code-reviewer` before REVIEW.
 
-只读检索助手先生成有边界提示，再创建并通过 `helper --executor-type dynamic --dispatch-tool spawn_agent` 登记。
+For a read-only research helper, first generate a bounded prompt, then create it and register it with `helper --executor-type dynamic --dispatch-tool spawn_agent`.
 
-协作工具不可用时先报告限制；只有明确授权后才能降级为 `single-context`。
+When collaboration tools are unavailable, report the limitation first; only with explicit authorization may you downgrade to `single-context`.

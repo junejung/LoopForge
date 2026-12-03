@@ -7,11 +7,12 @@ from typing import Dict, List
 from validate_artifacts import find_section, sections, validate_file
 
 
+# i18n:zh-compat - Chinese heading aliases keep plans written by older runs valid
 HEADINGS: Dict[str, List[str]] = {
-    "scope": ["上下文与范围", "scope", "范围", "file scope", "文件范围"],
-    "tasks": ["执行任务", "tasks", "任务", "implementation", "实施步骤"],
-    "validation": ["验证与验收", "validation", "verification", "验证", "验收命令"],
-    "risks": ["风险、恢复与回滚", "risks", "rollback", "风险", "回滚"],
+    "scope": ["context and scope", "scope", "file scope", "上下文与范围", "范围", "文件范围"],
+    "tasks": ["tasks", "implementation", "执行任务", "任务", "实施步骤"],
+    "validation": ["validation and acceptance", "validation", "verification", "验证与验收", "验证", "验收命令"],  # i18n:zh-compat
+    "risks": ["risks, recovery, and rollback", "risks, recovery and rollback", "risks", "rollback", "风险、恢复与回滚", "风险", "回滚"],  # i18n:zh-compat
 }
 COMMAND_PREFIXES = {
     "npm", "npx", "pnpm", "yarn", "bun", "node", "python", "python3", "pytest",
@@ -41,43 +42,44 @@ def contains_command(text: str) -> bool:
 def validate_execution_plan(plan: Path, require_pending: bool = False) -> tuple:
     label = "02-design/execution-plan.md"
     if not plan.is_file():
-        return [f"计划不存在: {plan}"], {}
+        return [f"plan not found: {plan}"], {}
     text = plan.read_text(encoding="utf-8")
     artifact_errors = validate_file(plan, "02-design/execution-plan.md")
     items = sections(text)
     found = {key: find_section(items, aliases) for key, aliases in HEADINGS.items()}
     errors = list(artifact_errors)
-    errors.extend(f"{label}: 缺少计划必要内容：{key}" for key, value in found.items() if value is None)
+    errors.extend(f"{label}: missing required plan content: {key}" for key, value in found.items() if value is None)
     for key, value in found.items():
         if value is not None and not value[1].strip():
-            errors.append(f"{label}: 计划内容为空：{key}")
+            errors.append(f"{label}: plan content is empty: {key}")
 
     scope_body = found["scope"][1] if found["scope"] else ""
     if not re.findall(r"`([^`\n]+)`", scope_body):
-        errors.append(f"{label}: 上下文与范围中没有明确的目标文件或目录")
+        errors.append(f"{label}: the context and scope section names no target file or directory")
 
-    task_matches = list(re.finditer(r"^###\s+任务\s+[^\n]+$", text, re.MULTILINE))
+    # i18n:zh-compat - Chinese task heading and field names (任务/目标文件/状态) from older plans
+    task_matches = list(re.finditer(r"^###\s+(?:任务|[Tt]ask)\s+[^\n]+$", text, re.MULTILINE))
     tasks = []
     for index, match in enumerate(task_matches):
         end = task_matches[index + 1].start() if index + 1 < len(task_matches) else len(text)
         tasks.append((match.group(0), text[match.end():end]))
     if not tasks:
-        errors.append(f"{label}: 执行任务中没有符合模板的 `### 任务 <ID>：<名称>`")
+        errors.append(f"{label}: the tasks section has no block matching the template `### Task <ID>: <name>`")
     for title, body in tasks:
-        target = re.search(r"^-\s*目标文件：\s*`([^`\n]+)`", body, re.MULTILINE)
-        status = re.search(r"^-\s*状态：\s*`(pending|in_progress|completed|blocked)`", body, re.MULTILINE)
+        target = re.search(r"^-\s*(?:目标文件|[Tt]arget files?)\s*[:：]\s*`([^`\n]+)`", body, re.MULTILINE)  # i18n:zh-compat
+        status = re.search(r"^-\s*(?:状态|[Ss]tatus)\s*[:：]\s*`(pending|in_progress|completed|blocked)`", body, re.MULTILINE)  # i18n:zh-compat
         if not target:
-            errors.append(f"{label}: 任务没有 `- 目标文件：`：{title}")
+            errors.append(f"{label}: task has no `- Target files:` line: {title}")
         if not status:
-            errors.append(f"{label}: 任务没有有效 `- 状态：`：{title}")
-    pending = [title for title, body in tasks if re.search(r"^-\s*状态：\s*`pending`", body, re.MULTILINE)]
-    completed = [title for title, body in tasks if re.search(r"^-\s*状态：\s*`completed`", body, re.MULTILINE)]
+            errors.append(f"{label}: task has no valid `- Status:` line: {title}")
+    pending = [title for title, body in tasks if re.search(r"^-\s*(?:状态|[Ss]tatus)\s*[:：]\s*`pending`", body, re.MULTILINE)]  # i18n:zh-compat
+    completed = [title for title, body in tasks if re.search(r"^-\s*(?:状态|[Ss]tatus)\s*[:：]\s*`completed`", body, re.MULTILINE)]  # i18n:zh-compat
     if require_pending and not pending:
-        errors.append(f"{label}: 执行任务中没有状态为 `pending` 的任务")
+        errors.append(f"{label}: the tasks section has no task with status `pending`")
 
     validation_body = found["validation"][1] if found["validation"] else ""
     if not contains_command(validation_body):
-        errors.append(f"{label}: 验证与验收部分没有可执行命令")
+        errors.append(f"{label}: the validation and acceptance section has no runnable command")
 
     metrics = {
         "scope_targets": len(re.findall(r"`([^`]+)`", scope_body)),
@@ -88,7 +90,7 @@ def validate_execution_plan(plan: Path, require_pending: bool = False) -> tuple:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="校验 DevFlow 执行计划")
+    parser = argparse.ArgumentParser(description="Validate a DevFlow execution plan")
     parser.add_argument("plan", type=Path)
     parser.add_argument("--require-pending", action="store_true")
     args = parser.parse_args()

@@ -1,14 +1,14 @@
-# DevFlow 核心规则
+# DevFlow core rules
 
-版本：1.0
+Version: 1.0
 
-1. **证据优先**：先读项目规则、相关代码、测试、配置和直接上游产物，再提问、决策或修改。不得编造文件、接口、数据结构、现有行为、命令结果或用户意图。
-2. **事实可追溯**：重要事实记录来源路径或用户确认；推断明确标为推断；无法验证的内容明确写未知及影响。
-3. **先调研后澄清**：REQUIREMENT 先形成“决策分支—现有证据—缺口—建议”。仓库事实由检索解决，只有会改变可观察行为、兼容性、风险或范围且证据无法回答时才询问用户。
-4. **先调研后设计**：DESIGN 必须核对需求报告和受影响调用链。每个重要方案选择都要能关联到需求、代码/文档证据、用户决策或明确的低风险默认值；证据不足时不得假装确定。
-5. **问题有依据**：提问前说明为什么现有证据无法决定，并给出有依据的推荐；不问可从仓库直接查到的问题，不为凑数量提问。
-6. **最小必要范围**：只读取和修改当前阶段需要的内容，保护用户已有改动，不顺带重构，不把流程授权扩大为 commit、push、部署或外部写操作。
-7. **结果真实**：只报告实际执行的命令和观察到的结果；严格区分 passed、failed、blocked、not-run。没有证据不得宣布完成。
-8. **职责隔离**：REQUIREMENT 和 SUMMARY 由协调者完成且不得创建对应子 Agent；中间阶段 Agent 只完成自己的职责和产物并自行通过确定性自检；检索助手只返回事实；REVIEW 前不得使用审查角色；协调者不得代写或修补 isolated 阶段产物。
+1. **Evidence first**: Read the project rules, relevant code, tests, configuration, and direct upstream artifacts before asking questions, making decisions, or changing anything. Never invent files, interfaces, data structures, existing behavior, command results, or user intent.
+2. **Traceable facts**: Record the source path or user confirmation for every important fact; label inferences as inferences; state what cannot be verified as unknown, along with its impact.
+3. **Research before clarifying**: REQUIREMENT first builds "decision branch - existing evidence - gap - recommendation". Resolve repository facts by searching; ask the user only when the answer would change observable behavior, compatibility, risk, or scope and the evidence cannot settle it.
+4. **Research before designing**: DESIGN must check the requirement report and the affected call chain. Every significant design choice must trace to a requirement, code or documentation evidence, a user decision, or an explicit low-risk default; when evidence is insufficient, do not pretend to be certain.
+5. **Questions need grounds**: Before asking, explain why the existing evidence cannot decide and give a reasoned recommendation; do not ask what the repository can answer directly, and do not ask just to reach a quota.
+6. **Minimum necessary scope**: Read and modify only what the current stage needs, protect the user's existing changes, do not refactor on the side, and never stretch flow authorization into commit, push, deployment, or external write operations.
+7. **Truthful results**: Report only the commands actually run and the results actually observed; strictly distinguish passed, failed, blocked, and not-run. Do not declare completion without evidence.
+8. **Separation of duties**: REQUIREMENT and SUMMARY are done by the coordinator and must not create a sub-agent for them; intermediate-stage agents complete only their own responsibilities and artifacts and pass the deterministic self-check themselves; research helpers return facts only; do not use the review role before REVIEW; the coordinator must not write or patch isolated-stage artifacts on their behalf.
 
-始终遵循宿主规定的指令优先级；仅在同一优先级内按“用户明确要求 > 项目约定 > 本规则 > 阶段角色说明”处理，并记录会影响交付的冲突。
+Always follow the instruction priority set by the host; only within the same priority, resolve conflicts as "explicit user request > project conventions > these rules > stage role description", and record conflicts that affect delivery.

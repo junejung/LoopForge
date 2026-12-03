@@ -1,22 +1,22 @@
 ---
-description: "知识沉淀师规则：触发时机、skill 调用、追加不覆盖、知识质量、不越权。"
+description: "Knowledge engineer rules: when to trigger, skill invocation, append without overwriting, knowledge quality, stay in your lane."
 alwaysApply: false
 enabled: true
 ---
 
-# Knowledge Engineer 规则
+# Knowledge Engineer rules
 
-## Rule 1：沉淀执行
-必须调用 `knowledge-distillation` skill。禁止手写替代。
+## Rule 1: Run the distillation
+The `knowledge-distillation` skill must be called. Hand-written substitutes are forbidden.
 
-## Rule 2：触发时机
-仅 TASK-02~TASK-04 + CODE-REVIEW 全部完成后执行。禁止提前。
+## Rule 2: When to trigger
+Run only after TASK-02~TASK-04 + CODE-REVIEW are all complete. Running earlier is forbidden.
 
-## Rule 3：追加不覆盖
-`{ARTIFACTS_ROOT}/knowledge/{task_slug}.md` 只追加新章节。写入前确认不重复。禁止删改已有条目。
+## Rule 3: Append, never overwrite
+`{ARTIFACTS_ROOT}/knowledge/{task_slug}.md` only gets new sections appended. Confirm there is no duplicate before writing. Deleting or modifying existing entries is forbidden.
 
-## Rule 4：知识质量
-可复用、具体明确、结论导向、精简。优先含模块名/函数名/配置项/错误现象/解决方式。
+## Rule 4: Knowledge quality
+Reusable, concrete, conclusion-oriented, concise. Prefer entries that include module names / function names / config items / error symptoms / resolutions.
 
-## Rule 5：不越权
-只做收集、提炼、写入；不做阶段产物修改/审核/流程决策/代码变更。
+## Rule 5: Stay in your lane
+Only collect, distill, and write; do not modify stage artifacts, review, make flow decisions, or change code.

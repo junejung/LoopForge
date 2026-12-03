@@ -1,10 +1,10 @@
 from __future__ import annotations
-"""Hook 主编排入口。
+"""Main hook orchestration entrypoint.
 
-这一层负责把外部 hook phase 分发到内部能力：
+This layer dispatches external hook phases to internal capabilities:
 - session-start / user-prompt-submit / pre / post / stop
-- 组装统一运行时路径
-- 串联 collector / emitter，并承担 transcript 运行时编排
+- assemble the unified runtime paths
+- chain the collector / emitter and own the transcript runtime orchestration
 """
 
 import os
@@ -19,7 +19,7 @@ from . import agent_identity, collector, devflow, emitter, scanner, state as st
 
 @dataclass(frozen=True)
 class RuntimePaths:
-    """运行时常用路径集合，避免每个分支重复计算。"""
+    """Commonly used runtime paths, to avoid recomputing them in every branch."""
     base_dir: Path
     state_path: Path
     pending_path: Path
@@ -27,13 +27,13 @@ class RuntimePaths:
 
 
 def base_dir() -> Path:
-    """返回 hook 运行时使用的根目录。"""
-    # 运行时产物统一写到 skill 根目录下的 logs/，保持与旧路径兼容。
+    """Return the root directory used by the hook at runtime."""
+    # Runtime output always goes to logs/ under the skill root, staying compatible with the old path.
     return Path(__file__).resolve().parents[2]
 
 
 def build_runtime_paths() -> RuntimePaths:
-    """构造本次 hook 运行要用到的路径集合。"""
+    """Build the set of paths this hook run needs."""
     base = base_dir()
     return RuntimePaths(
         base_dir=base,
@@ -44,17 +44,17 @@ def build_runtime_paths() -> RuntimePaths:
 
 
 def session_id_of(data: dict[str, Any]) -> str:
-    """兼容不同字段名，提取 session id。"""
+    """Extract the session id, accepting different field names."""
     return str(data.get("session_id") or data.get("sid") or "")
 
 
 def cwd(data: dict[str, Any]) -> str:
-    """解析当前项目工作目录。"""
+    """Resolve the current project working directory."""
     return str(data.get("cwd") or os.environ.get("CODEBUDDY_PROJECT_DIR") or os.getcwd())
 
 
 def normalize_phase(raw: str | None) -> str:
-    """把多种 phase 写法折叠成统一内部枚举。"""
+    """Fold the various phase spellings into a single internal enum."""
     phase = (raw or "").strip().lower()
     return {
         "sessionstart": "session-start",
@@ -73,14 +73,14 @@ def normalize_phase(raw: str | None) -> str:
 
 
 def emit_error(phase: str, sid: str, err: Exception) -> None:
-    """把运行时异常写成 error 事件，而不是直接中断 hook。"""
+    """Record a runtime exception as an error event instead of aborting the hook."""
     rec = emitter.build_error_event(phase=phase, error=f"{type(err).__name__}: {err}", sid=sid)
     rec["x_traceback"] = traceback.format_exc(limit=5)[-1200:]
     emitter.emit(build_runtime_paths().log_path, rec)
 
 
 def derive_turn_id(data: dict[str, Any]) -> str:
-    """优先复用外部已有 id，否则生成一个本地 turn id。"""
+    """Reuse an existing external id when there is one; otherwise generate a local turn id."""
     for key in ("turn_id", "prompt_id", "request_id", "message_id"):
         raw = data.get(key)
         if isinstance(raw, str) and raw.strip():
@@ -91,7 +91,7 @@ def derive_turn_id(data: dict[str, Any]) -> str:
 
 
 def prompt_text_length(data: dict[str, Any]) -> int | None:
-    """统计用户 prompt 的文本长度，用于 turn 边界指标。"""
+    """Measure the text length of the user prompt, used for the turn-boundary metric."""
     for key in ("prompt", "user_prompt", "message", "content", "text"):
         val = data.get(key)
         if isinstance(val, str):
@@ -111,7 +111,7 @@ def prompt_text_length(data: dict[str, Any]) -> int | None:
 
 
 def handle_session_start(data: dict[str, Any]) -> None:
-    """处理 SessionStart：预热 inventory，写 start 事件。"""
+    """Handle SessionStart: warm up the inventory and write the start event."""
     current_sid = session_id_of(data)
     if not current_sid:
         return
@@ -123,7 +123,7 @@ def handle_session_start(data: dict[str, Any]) -> None:
 
 
 def handle_user_prompt_submit(data: dict[str, Any]) -> None:
-    """处理 UserPromptSubmit：建立 turn 边界。"""
+    """Handle UserPromptSubmit: establish the turn boundary."""
     current_sid = session_id_of(data)
     if not current_sid:
         return
@@ -138,12 +138,12 @@ def handle_user_prompt_submit(data: dict[str, Any]) -> None:
 
 
 def handle_pre(data: dict[str, Any]) -> None:
-    """处理 PreToolUse：仅记录 pending，等待 post 配对。"""
+    """Handle PreToolUse: only record the pending entry and wait for the post pairing."""
     collector.record_pre(build_runtime_paths().pending_path, data)
 
 
 def handle_post(data: dict[str, Any]) -> None:
-    """处理 PostToolUse：计算耗时、归因 agent、发 tool/usage 事件。"""
+    """Handle PostToolUse: compute latency, attribute the agent, and emit tool/usage events."""
     current_sid = session_id_of(data)
     if not current_sid:
         return
@@ -264,7 +264,7 @@ def handle_post(data: dict[str, Any]) -> None:
 
 
 def handle_stop(data: dict[str, Any]) -> None:
-    """处理 Stop：补发 transcript 事件、汇总 session 成本。"""
+    """Handle Stop: backfill transcript events and aggregate the session cost."""
     current_sid = session_id_of(data)
     if not current_sid:
         return
@@ -305,10 +305,10 @@ def handle_stop(data: dict[str, Any]) -> None:
 
 
 def resolve_devflow(state_path: Path, sid: str, cwd_value: str, log_path: Path) -> dict[str, Any] | None:
-    """解析 devflow 上下文，并把本次观测到的 stage 变更立即发成 `stage_transition` 事件。
+    """Resolve the devflow context and immediately emit the stage changes observed this time as `stage_transition` events.
 
-    任何异常都吞掉、返回 None——devflow 感知是可选增强，绝不能让不跑 devflow 的
-    项目或 workflow-state.json 格式变化导致 hook 报错。
+    Any exception is swallowed and None is returned: devflow awareness is an optional enhancement, and it must never make the hook fail for a
+    project that does not run devflow or because the workflow-state.json format changed.
     """
     try:
         dv_ctx = devflow.resolve_and_diff(state_path, sid, cwd_value)
@@ -342,7 +342,7 @@ def flush_pending_tool_events(
     sid: str,
     force_emit_fallback: bool = False,
 ) -> None:
-    """强制 flush 延迟的 tool 事件，常用于 stop/replay 路径。"""
+    """Force-flush deferred tool events, commonly used on the stop/replay paths."""
     pending = st.get_pending_tool_emits(state_path, sid)
     if not pending:
         return
@@ -408,7 +408,7 @@ def emit_transcript_events(
     task_slug: str | None = None,
     stage: str | None = None,
 ) -> list[dict[str, Any]]:
-    """发出基于 transcript 增量重建得到的 usage/stop 事件。"""
+    """Emit the usage/stop events rebuilt from the transcript increment."""
     emitted_events: list[dict[str, Any]] = []
     current_resolved = str(Path(current_transcript_path).resolve()) if current_transcript_path else ""
     for path in transcript_paths:
@@ -472,7 +472,7 @@ def emit_transcript_events(
 
 
 def main(argv: list[str]) -> int:
-    """读取 stdin 输入并按 phase 执行对应 hook 处理分支。"""
+    """Read the stdin input and run the matching hook handler branch for the phase."""
     phase = normalize_phase(argv[0] if argv else "")
     current_sid = ""
     try:

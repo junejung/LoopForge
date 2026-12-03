@@ -1,53 +1,53 @@
 ---
-description: 单独执行需求分析（不启动完整 devflow 流程）
-argument-hint: [需求标题] | 需求描述
+description: Run requirement analysis on its own (without starting the full devflow flow)
+argument-hint: [requirement title] | requirement description
 allowed-tools: ["use_skill", "read_file", "write_to_file", "search_content", "list_dir", "execute_command", "ask_followup_question", "codebase_search"]
 ---
 
 # /analyze-requirement
 
-## 用法
+## Usage
 ```
-/analyze-requirement {需求描述}
+/analyze-requirement {requirement description}
 ```
 
-单独执行需求分析阶段（TASK-01），不启动完整 devflow 工作流。适用于：
-- 只想做需求分析和澄清，暂不进入方案设计
-- 预先生成 requirement-report.md 供后续使用
+Runs the requirement analysis stage (TASK-01) on its own, without starting the full devflow workflow. Use it when you want to:
+- Only do requirement analysis and clarification, without moving on to design yet
+- Generate requirement-report.md in advance for later use
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：环境准备
+### Step 1: Environment setup
 
-1. **解析参数**：提取 title + requirement（必填）
-2. **读取配置**：`assets/devflow.defaults.yaml`
-3. **确认 workflow-state.json 存在**：
-   - 已存在 → 读取 task_slug / artifacts_dir
-   - 不存在 → 提示用户先执行 `/start-devflow` 初始化（或自动执行 Phase 0 初始化）
+1. **Parse arguments**: extract title + requirement (required)
+2. **Read configuration**: `assets/devflow.defaults.yaml`
+3. **Confirm workflow-state.json exists**:
+   - Exists → read task_slug / artifacts_dir
+   - Does not exist → tell the user to run `/start-devflow` first to initialize (or run the Phase 0 initialization automatically)
 
-### 第二步：AI 自主需求分析
+### Step 2: Autonomous AI requirement analysis
 
-Main Agent 自主完成（不与用户交互）：
-1. 阅读项目结构、相关模块代码、现有接口定义
-2. 识别需求涉及的模块、服务、数据库表、上下游依赖
-3. 梳理技术约束、兼容性要求、架构限制
-4. 分析结果暂存上下文
+The Main Agent does this on its own (no user interaction):
+1. Read the project structure, the relevant module code, and the existing interface definitions
+2. Identify the modules, services, database tables, and upstream/downstream dependencies the requirement touches
+3. Work out technical constraints, compatibility requirements, and architectural limits
+4. Hold the analysis result in context
 
-### 第三步：需求澄清 — brainstorming
+### Step 3: Requirement clarification — brainstorming
 
-Main Agent 调用 `use_skill("brainstorming")`，注入 devflow 上下文覆盖：
-- 产物输出到 `{artifacts_dir}/01-requirement/requirement-report.md`
-- 跳过 writing-plans 调用
-- 产物包含：AI 需求分析结果 + 澄清 Q&A + 收敛结论
+The Main Agent calls `use_skill("brainstorming")` and injects the devflow context override:
+- Write the output to `{artifacts_dir}/01-requirement/requirement-report.md`
+- Skip the writing-plans call
+- The output includes: the AI requirement analysis + the clarification Q&A + the converged conclusions
 
-### 第四步：保存产物
+### Step 4: Save the artifact
 
-1. 保存 `requirement-report.md`（含 YAML front matter）
-2. 更新 `workflow-state.json`：
+1. Save `requirement-report.md` (with YAML front matter)
+2. Update `workflow-state.json`:
    - `stages.TASK-01.status = "completed"`
    - `last_event = "TASK-01_completed"`
-   - 追加 `decisions[]` 记录 `kind="requirement_analysis_completed"`
+   - Append a `decisions[]` record with `kind="requirement_analysis_completed"`
 
-### 完成提示
+### Completion message
 
-输出：需求分析已完成，可执行 `/design-solution` 进入方案设计阶段。
+Output: Requirement analysis is complete. Run `/design-solution` to move on to the design stage.

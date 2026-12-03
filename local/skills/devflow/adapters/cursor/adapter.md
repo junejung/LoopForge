@@ -1,11 +1,11 @@
-# Cursor 适配器
+# Cursor adapter
 
-仅在 Cursor 当前会话实际提供 `Task` 时使用。Cursor 版本、模型或团队策略导致 `Task` 缺失时停止并说明，不能把 isolated 状态标成已执行。
+Use only when the current Cursor session actually provides `Task`. When a Cursor version, model, or team policy makes `Task` unavailable, stop and explain; never mark an isolated state as executed.
 
-1. 运行 `python3 <SKILL_ROOT>/scripts/install_adapter.py --adapter cursor --project-root . --refresh-managed`，确认 `.cursor/agents/` 中只有两个 DevFlow 托管执行器，`.cursor/skills/` 指向同一份 canonical Skill；当前会话没有发现新定义时重开会话。
-2. medium/large 使用 `--execution-mode isolated --host-adapter cursor` 初始化。
-3. REQUIREMENT 执行 `prepare --emit-prompt → start`，由主 Agent 调用 `devflow-clarify-requirements` 并填写需求报告，再 `finish`；禁止启动需求分析 subagent。
-4. route 中其他 Agent 阶段用 `prepare --emit-prompt` 生成提示后，以 `Task(subagent_type="devflow-stage-executor", prompt=<完整提示>)` 创建新的前台 subagent；不要让阶段执行器继续嵌套派发。将真实 ID 用 `assign --executor-type devflow-stage-executor --dispatch-tool task` 登记，再完成生命周期。
-5. 只读调研使用 `devflow-research-helper`，以 `helper --executor-type devflow-research-helper --dispatch-tool task` 登记。SUMMARY 由主 Agent执行，不创建 subagent。
+1. Run `python3 <SKILL_ROOT>/scripts/install_adapter.py --adapter cursor --project-root . --refresh-managed`, and confirm that `.cursor/agents/` contains only the two DevFlow-managed executors and that `.cursor/skills/` points to the same canonical skill; if the current session does not discover the new definitions, reopen the session.
+2. For medium/large, initialize with `--execution-mode isolated --host-adapter cursor`.
+3. REQUIREMENT runs `prepare --emit-prompt → start`; the main agent invokes `devflow-clarify-requirements` and fills in the requirement report, then runs `finish`; never start a requirement-analysis subagent.
+4. For the other agent stages in the route, after generating the prompt with `prepare --emit-prompt`, create a new foreground subagent with `Task(subagent_type="devflow-stage-executor", prompt=<full prompt>)`; do not let the stage executor keep dispatching in a nested way. Register the real ID with `assign --executor-type devflow-stage-executor --dispatch-tool task`, then complete the lifecycle.
+5. Read-only research uses `devflow-research-helper`, registered with `helper --executor-type devflow-research-helper --dispatch-tool task`. SUMMARY is run by the main agent and creates no subagent.
 
-不同阶段不得复用同一个 Task ID。Task 异步返回时使用宿主等待能力取得最终结果后才能执行 `finish`。
+Never reuse the same Task ID across stages. When Task returns asynchronously, use the host's wait capability to get the final result before running `finish`.

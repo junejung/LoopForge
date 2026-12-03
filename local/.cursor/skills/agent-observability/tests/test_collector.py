@@ -605,6 +605,7 @@ class CollectorTests(unittest.TestCase):
             root = Path(td)
             subagent = root / "subagents" / "agent-165e361f.jsonl"
             subagent.parent.mkdir(parents=True)
+            # i18n:zh-fixture: legacy Chinese assignment text ("standby" / "your role in this devflow") must still resolve
             subagent.write_text(
                 '{"type":"message","providerData":{"agent":"general-purpose"},"content":[{"text":"<teammate-message teammate_id=\\"team-lead\\" summary=\\"Initial task assignment for developer\\">\\n待命。\\n你在本 devflow 中的角色：developer（开发角色）"}]}\n',
                 encoding="utf-8",
@@ -615,6 +616,21 @@ class CollectorTests(unittest.TestCase):
                 "developer",
             )
 
+    def test_subagent_transcript_resolves_english_role_declaration(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            subagent = root / "subagents" / "agent-165e361f.jsonl"
+            subagent.parent.mkdir(parents=True)
+            subagent.write_text(
+                '{"type":"message","providerData":{"agent":"general-purpose"},"content":[{"text":"Standby.\\nYour role in this devflow: code-reviewer"}]}\n',
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                agent_identity.agent_for_transcript_path(str(subagent), "main"),
+                "code-reviewer",
+            )
+
     def test_inbox_standby_assignment_does_not_switch_current_agent(self):
         messages = [
             {
@@ -622,7 +638,7 @@ class CollectorTests(unittest.TestCase):
                 "mailbox_role": "architect",
                 "from_role": "main",
                 "summary": "Initial task assignment for architect",
-                "text": "待命，监听 main 唤醒。",
+                "text": "Standby, listening for a wake-up from main.",
                 "payload": None,
                 "is_shutdown": False,
                 "is_standby": True,
@@ -648,7 +664,7 @@ class CollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             state_path = Path(td) / ".state.json"
             sid = "s-tool"
-            # 先确保 session 结构
+            # Make sure the session structure exists first
             s = st.load_state(state_path)
             st.ensure_session(s, sid)
             st.save_state(state_path, s)

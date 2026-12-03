@@ -1,46 +1,46 @@
 <!-- devflow-template: execution-plan@1.1 -->
-# 执行计划
+# Execution plan
 
-> 保持计划紧凑。只记录执行所需的目标、任务、验证和风险；实际变化与偏差写入 change report，不在这里重复维护过程日志。
+> Keep the plan compact. Record only the goal, tasks, validation, and risks needed to execute; write actual changes and deviations in the change report instead of maintaining a progress log here.
 
-## 目标与完成定义
+## Goal and definition of done
 
-{{说明用户最终获得什么能力，以及怎样观察到它已经工作}}
+{{Describe what capability the user ends up with and how to observe that it works}}
 
-## 上下文与范围
+## Context and scope
 
-{{说明当前实现、关键模块、仓库相对路径、约束和非目标}}
+{{Describe the current implementation, key modules, repo-relative paths, constraints, and non-goals}}
 
-## 执行任务
+## Tasks
 
-<!-- 必须使用下面的 Markdown 任务块；不要改成 YAML/JSON、parallel_tasks 或自由表格。 -->
+<!-- Use the Markdown task blocks below. Do not convert them to YAML/JSON, parallel_tasks, or free-form tables. -->
 
-### 任务 T1：{{动作导向的任务名}}
+### Task T1: {{action-oriented task name}}
 
-- 状态：`pending`
-- 依赖：{{无，或任务 ID}}
-- 目标文件：`{{仓库相对路径}}`
-- 具体动作：{{说明修改位置、行为和必要接口}}
-- 完成证据：{{说明本任务完成后可观察的结果}}
+- Status: `pending`
+- Dependencies: {{none, or task IDs}}
+- Target files: `{{repo-relative path}}`
+- Actions: {{where to change, the behavior, and any required interfaces}}
+- Evidence of completion: {{what can be observed once this task is done}}
 
-<!-- 按需复制完整任务块。标题必须以“### 任务”开头；每块必须保留“状态”和“目标文件”。 -->
+<!-- Copy the full task block as needed. Each heading must start with "### Task"; every block must keep "Status" and "Target files". -->
 
-## 验证与验收
+## Validation and acceptance
 
-现有测试能力：{{列出仓库已经存在的测试层级、配置/目录和命令；特别标明是否已有 integration、contract 或 E2E}}
+Existing test capabilities: {{list the test levels, configuration/directories, and commands the repository already has; state explicitly whether integration, contract, or E2E tests already exist}}
 
-覆盖映射：{{把验收标准和高风险行为映射到项目已有的合适测试层级；已有 E2E 且本次涉及其用户旅程时必须安排补充或更新}}
+Coverage mapping: {{map each acceptance criterion and high-risk behavior to a suitable existing test level; if E2E already exists and this change touches its user journeys, plan to add or update E2E tests}}
 
-在 `{{工作目录}}` 运行：
+Run in `{{working directory}}`:
 
 ```bash
-{{项目原生验证命令}}
+{{project-native validation command}}
 ```
 
-<!-- bash 代码块允许使用 # 注释；至少包含一条实际可执行命令。 -->
+<!-- A bash block may use # comments; it must contain at least one real runnable command. -->
 
-预期观察：{{具体输出、行为、响应或通过条件}}
+Expected observation: {{specific output, behavior, response, or pass condition}}
 
-## 风险、恢复与回滚
+## Risks, recovery, and rollback
 
-{{说明高风险步骤、可重试性、失败恢复和回滚方法}}
+{{Describe high-risk steps, retryability, failure recovery, and how to roll back}}

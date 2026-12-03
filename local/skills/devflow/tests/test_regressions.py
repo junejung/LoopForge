@@ -35,45 +35,62 @@ def run_script(name, *args, check=True):
 
 class MarkdownRegressionTests(unittest.TestCase):
     def test_code_comment_is_not_a_heading(self):
-        text = """## 验证与验收
+        text = """## Validation and acceptance
 
 ```bash
-# 编译
+# compile
 go build ./...
 ```
 
-## 风险、恢复与回滚
-无
+## Risks, recovery, and rollback
+None
 """
         items = dict(sections(text))
-        self.assertIn("go build ./...", items["验证与验收"])
-        self.assertNotIn("编译", items)
+        self.assertIn("go build ./...", items["validation and acceptance"])
+        self.assertNotIn("compile", items)
 
     def test_plan_with_commented_shell_commands_passes(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "execution-plan.md"
             path.write_text(
-                """# 执行计划
-## 目标与完成定义
-完成可观察功能。
-## 上下文与范围
-修改 `src/app.py`。
-## 执行任务
-### 任务 T1：实现功能
-- 状态：`pending`
-- 目标文件：`src/app.py`
-## 验证与验收
+                """# Execution plan
+## Goal and definition of done
+Deliver an observable feature.
+## Context and scope
+Modify `src/app.py`.
+## Tasks
+### Task T1: Implement the feature
+- Status: `pending`
+- Target files: `src/app.py`
+## Validation and acceptance
 ```bash
-# 运行测试
+# run the tests
 python3 -m unittest
 ```
-## 风险、恢复与回滚
-可回滚。
-## 进度
+## Risks, recovery, and rollback
+Can be rolled back.
+## Progress
 - [ ] T1
-## 决策记录
-- 使用现有接口。
+## Decision log
+- Use the existing interface.
 """,
+                encoding="utf-8",
+            )
+            errors, metrics = validate_execution_plan(path, require_pending=True)
+            self.assertEqual([], errors)
+            self.assertEqual(1, metrics["pending"])
+
+    def test_legacy_chinese_plan_still_validates(self):
+        # i18n:zh-fixture - a plan written with the old Chinese template headings must keep passing
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "execution-plan.md"
+            path.write_text(
+                "# 执行计划\n## 目标与完成定义\n完成可观察功能。\n"  # i18n:zh-fixture
+                "## 上下文与范围\n修改 `src/app.py`。\n"  # i18n:zh-fixture
+                "## 执行任务\n### 任务 T1：实现功能\n"  # i18n:zh-fixture
+                "- 状态：`pending`\n- 目标文件：`src/app.py`\n"  # i18n:zh-fixture
+                "## 验证与验收\n```bash\npython3 -m unittest\n```\n"  # i18n:zh-fixture
+                "## 风险、恢复与回滚\n可回滚。\n",  # i18n:zh-fixture
                 encoding="utf-8",
             )
             errors, metrics = validate_execution_plan(path, require_pending=True)
@@ -83,10 +100,10 @@ python3 -m unittest
     def test_plan_error_names_file_and_section(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "execution-plan.md"
-            path.write_text("# 执行计划\n## 验证与验收\n无命令\n", encoding="utf-8")
+            path.write_text("# Execution plan\n## Validation and acceptance\nNo commands\n", encoding="utf-8")
             errors, _ = validate_execution_plan(path, require_pending=True)
             self.assertTrue(
-                any("02-design/execution-plan.md: 验证与验收" in error for error in errors),
+                any("02-design/execution-plan.md: the validation and acceptance section" in error for error in errors),
                 errors,
             )
 
@@ -94,14 +111,14 @@ python3 -m unittest
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "test-report.md"
             report.write_text(
-                "# 测试报告\n\n## 测试范围\n范围充分。\n\n"
-                "## 测试命令\n`python3 -m unittest`\n\n"
-                "## 测试结果\n通过。\n\n## 未运行项与剩余风险\n无。\n",
+                "# Test report\n\n## Test scope\nScope is adequate.\n\n"
+                "## Test commands\n`python3 -m unittest`\n\n"
+                "## Test results\nPassed.\n\n## Not run and remaining risks\nNone.\n",
                 encoding="utf-8",
             )
             errors = validate_file(report, "04-test/test-report.md")
             self.assertTrue(
-                any("缺少必要章节：风险与覆盖矩阵" in error for error in errors),
+                any("missing required section: risk and coverage matrix" in error for error in errors),
                 errors,
             )
 
@@ -109,15 +126,29 @@ python3 -m unittest
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "test-report.md"
             report.write_text(
-                "# 测试报告\n\n## 测试范围\n接口变更。\n\n"
-                "## 项目测试能力\n现有 `tests/unit` 和 `pytest`，没有 E2E 框架。\n\n"
-                "## 风险与覆盖矩阵\n逻辑 | unit | `pytest` | 通过\n\n"
-                "## 测试命令\n`pytest`\n\n## 测试结果\n通过。\n\n"
-                "## 未运行项与剩余风险\n无。\n",
+                "# Test report\n\n## Test scope\nInterface change.\n\n"
+                "## Project test capabilities\nExisting `tests/unit` and `pytest`; no E2E framework.\n\n"
+                "## Risk and coverage matrix\nlogic | unit | `pytest` | passed\n\n"
+                "## Test commands\n`pytest`\n\n## Test results\nPassed.\n\n"
+                "## Not run and remaining risks\nNone.\n",
                 encoding="utf-8",
             )
             errors = validate_file(report, "04-test/test-report.md")
             self.assertEqual([], errors)
+
+    def test_legacy_chinese_report_headings_still_validate(self):
+        # i18n:zh-fixture - reports written with the old Chinese headings must keep passing
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "test-report.md"
+            report.write_text(
+                "# 测试报告\n\n## 测试范围\n接口变更。\n\n"  # i18n:zh-fixture
+                "## 项目测试能力\n现有 `tests/unit` 和 `pytest`，没有 E2E 框架。\n\n"  # i18n:zh-fixture
+                "## 风险与覆盖矩阵\n逻辑 | unit | `pytest` | 通过\n\n"  # i18n:zh-fixture
+                "## 测试命令\n`pytest`\n\n## 测试结果\n通过。\n\n"  # i18n:zh-fixture
+                "## 未运行项与剩余风险\n无。\n",  # i18n:zh-fixture
+                encoding="utf-8",
+            )
+            self.assertEqual([], validate_file(report, "04-test/test-report.md"))
 
     def test_api_change_report_requires_fixed_generated_document(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -125,19 +156,19 @@ python3 -m unittest
             report = root / "artifacts/task/03-code/change-report.md"
             report.parent.mkdir(parents=True)
             report.write_text(
-                "# 变更报告\n\n## 变更摘要\n新增批量创建接口。\n\n"
-                "## 修改文件\n`src/api.py`。\n\n## 验证结果\n接口测试通过。\n\n"
-                "## 计划偏差\n无。\n\n## API 接口文档\n已生成：`03-code/api-docs.md`\n\n"
-                "## 剩余风险\n无。\n",
+                "# Change report\n\n## Change summary\nAdded a batch-create endpoint.\n\n"
+                "## Files changed\n`src/api.py`.\n\n## Validation results\nEndpoint tests passed.\n\n"
+                "## Deviations from plan\nNone.\n\n## API documentation\nGenerated: `03-code/api-docs.md`\n\n"
+                "## Remaining risks\nNone.\n",
                 encoding="utf-8",
             )
             errors = validate_file(report, "03-code/change-report.md")
-            self.assertTrue(any("接口文档不存在或为空" in error for error in errors), errors)
+            self.assertTrue(any("API documentation is missing or empty" in error for error in errors), errors)
 
             document = root / "artifacts/task/03-code/api-docs.md"
             document.write_text(
-                "# Batch API\n\n## 变更概览\n新增接口。\n\n## 通用约定\nJSON。\n\n"
-                "## 接口\n### POST /batch\n请求、响应、权限、错误和兼容性均已记录。\n",
+                "# Batch API\n\n## Change overview\nNew endpoint.\n\n## Common conventions\nJSON.\n\n"
+                "## Endpoints\n### POST /batch\nRequest, response, permissions, errors, and compatibility are all documented.\n",
                 encoding="utf-8",
             )
             self.assertEqual([], validate_file(report, "03-code/change-report.md"))
@@ -149,18 +180,18 @@ python3 -m unittest
             document = root / "artifacts/task/03-code/api-docs.md"
             report.parent.mkdir(parents=True)
             report.write_text(
-                "# 变更报告\n\n## 变更摘要\n新增接口。\n\n## 修改文件\n`api.py`。\n\n"
-                "## 验证结果\n通过。\n\n## 计划偏差\n无。\n\n"
-                "## API 接口文档\n已生成：`03-code/api-docs.md`\n\n## 剩余风险\n无。\n",
+                "# Change report\n\n## Change summary\nAdded an endpoint.\n\n## Files changed\n`api.py`.\n\n"
+                "## Validation results\nPassed.\n\n## Deviations from plan\nNone.\n\n"
+                "## API documentation\nGenerated: `03-code/api-docs.md`\n\n## Remaining risks\nNone.\n",
                 encoding="utf-8",
             )
             shutil.copyfile(SKILL_ROOT / "templates/api-docs.md", document)
             errors = validate_file(report, "03-code/change-report.md")
-            self.assertTrue(any("模板占位项" in error for error in errors), errors)
+            self.assertTrue(any("template placeholders" in error for error in errors), errors)
             document.write_text(
-                "# API 接口文档\n\n## 变更概览\n新增批量接口。\n\n"
-                "## 通用约定\nJSON 和 Bearer 认证。\n\n## 接口\n"
-                "### POST /batch\n请求、响应、权限、错误和兼容性均已记录。\n",
+                "# API documentation\n\n## Change overview\nNew batch endpoint.\n\n"
+                "## Common conventions\nJSON and Bearer authentication.\n\n## Endpoints\n"
+                "### POST /batch\nRequest, response, permissions, errors, and compatibility are all documented.\n",
                 encoding="utf-8",
             )
             self.assertEqual([], validate_file(report, "03-code/change-report.md"))
@@ -199,13 +230,13 @@ class ContextAndPromptTests(unittest.TestCase):
                     "DESIGN": {"prepared_at": "now", "artifacts": []},
                 },
             }
-            prompt = build_prompt(state, "DESIGN", "设计功能", [])
+            prompt = build_prompt(state, "DESIGN", "Design the feature", [])
             self.assertIn("validate_plan.py", prompt)
             self.assertIn("--require-pending", prompt)
-            self.assertIn("由当前执行者修改产物并重试", prompt)
+            self.assertIn("the current executor fixes the artifacts and retries", prompt)
             self.assertIn("AGENTS.md", prompt)
-            self.assertNotIn("## 用户目标", prompt)
-            self.assertNotIn("设计功能", prompt)
+            self.assertNotIn("## User goal", prompt)
+            self.assertNotIn("Design the feature", prompt)
 
     def test_prompt_embeds_only_selected_upstream_sections(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -214,10 +245,10 @@ class ContextAndPromptTests(unittest.TestCase):
             report = artifacts / "01-requirement/requirement-report.md"
             report.parent.mkdir(parents=True)
             report.write_text(
-                "# 需求报告\n\n## 目标与背景\n不应进入交接的长背景 TOKEN_NOISE。\n\n"
-                "## 范围\n批量创建接口。\n\n## 排除项\n无。\n\n"
-                "## 决策与理由\n保持兼容。\n\n## 验收标准\n事务失败全部回滚。\n\n"
-                "## 假设与证据\n`api.py`。\n\n## 未决问题\n无。\n",
+                "# Requirement report\n\n## Outcome and context\nLong background that must not enter the handoff: TOKEN_NOISE.\n\n"
+                "## Scope\nBatch-create endpoint.\n\n## Out of scope\nNone.\n\n"
+                "## Decisions and rationale\nKeep it compatible.\n\n## Acceptance criteria\nA failed transaction rolls everything back.\n\n"
+                "## Assumptions and evidence\n`api.py`.\n\n## Open questions\nNone.\n",
                 encoding="utf-8",
             )
             state = {
@@ -230,11 +261,11 @@ class ContextAndPromptTests(unittest.TestCase):
                     "DESIGN": {"prepared_at": "now", "artifacts": []},
                 },
             }
-            prompt = build_prompt(state, "DESIGN", "原始需求不应重复", [])
-            self.assertIn("## 精简上游交接", prompt)
-            self.assertIn("事务失败全部回滚", prompt)
+            prompt = build_prompt(state, "DESIGN", "The raw request must not repeat", [])
+            self.assertIn("## Compact upstream handoff", prompt)
+            self.assertIn("A failed transaction rolls everything back", prompt)
             self.assertNotIn("TOKEN_NOISE", prompt)
-            self.assertIn("仅在精简交接不足时读取", prompt)
+            self.assertIn("read only if the compact handoff is insufficient", prompt)
 
     def test_prompt_injects_stage_and_detected_profile_rules(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -247,7 +278,7 @@ class ContextAndPromptTests(unittest.TestCase):
             artifacts = root / "artifacts/task"
             requirement = artifacts / "01-requirement/requirement-report.md"
             requirement.parent.mkdir(parents=True)
-            requirement.write_text("需要修改后端数据库事务，入口为 `handler.go`。", encoding="utf-8")
+            requirement.write_text("Modify the backend database transaction; the entry point is `handler.go`.", encoding="utf-8")
             state = {
                 "project_root": str(root),
                 "artifacts_dir": str(artifacts),
@@ -258,13 +289,13 @@ class ContextAndPromptTests(unittest.TestCase):
                     "DESIGN": {"prepared_at": "now", "artifacts": []},
                 },
             }
-            prompt = build_prompt(state, "DESIGN", "设计数据变更", [])
-            self.assertIn("## 当前阶段规则", prompt)
-            self.assertIn("按“需求报告 → 项目规则", prompt)
-            self.assertIn("规则 ID：`backend`", prompt)
-            self.assertIn("规则 ID：`golang`", prompt)
-            self.assertIn("规则 ID：`sql`", prompt)
-            self.assertIn("选择依据：", prompt)
+            prompt = build_prompt(state, "DESIGN", "Design the data change", [])
+            self.assertIn("## Current stage rules", prompt)
+            self.assertIn("Research in this order: requirement report, project rules", prompt)
+            self.assertIn("Rule ID: `backend`", prompt)
+            self.assertIn("Rule ID: `golang`", prompt)
+            self.assertIn("Rule ID: `sql`", prompt)
+            self.assertIn("Selection basis:", prompt)
             self.assertIn("03-code/api-docs.md", prompt)
 
     def test_explicit_profile_handles_ambiguous_project(self):
@@ -283,8 +314,8 @@ class ContextAndPromptTests(unittest.TestCase):
                 },
             }
             prompt = build_prompt(state, "DESIGN", "", [], ["frontend"])
-            self.assertIn("规则 ID：`frontend`", prompt)
-            self.assertIn("选择依据：explicit", prompt)
+            self.assertIn("Rule ID: `frontend`", prompt)
+            self.assertIn("Selection basis: explicit", prompt)
 
     def test_review_prompt_contains_severity_gate(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -302,10 +333,10 @@ class ContextAndPromptTests(unittest.TestCase):
                     "REVIEW": {"prepared_at": "now", "artifacts": []},
                 },
             }
-            prompt = build_prompt(state, "REVIEW", "审查实现", [])
-            self.assertIn("P0 为安全漏洞", prompt)
-            self.assertIn("存在 P0/P1 时结论必须为不通过", prompt)
-            self.assertIn("只审查不修改代码", prompt)
+            prompt = build_prompt(state, "REVIEW", "Review the implementation", [])
+            self.assertIn("P0 is a security vulnerability", prompt)
+            self.assertIn("Any P0/P1 means the verdict must be Failed", prompt)
+            self.assertIn("review only, do not modify code", prompt)
 
     def test_test_prompt_uses_existing_layers_and_allows_only_test_writes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -325,11 +356,11 @@ class ContextAndPromptTests(unittest.TestCase):
                     "TEST": {"prepared_at": "now", "artifacts": []},
                 },
             }
-            prompt = build_prompt(state, "TEST", "验证批量接口", [])
-            self.assertIn("写入级别：`test-write`", prompt)
-            self.assertIn("不得修改生产代码", prompt)
-            self.assertIn("仓库已有 E2E", prompt)
-            self.assertIn("仓库没有 E2E 时不强制创建", prompt)
+            prompt = build_prompt(state, "TEST", "Verify the batch endpoint", [])
+            self.assertIn("Write level: `test-write`", prompt)
+            self.assertIn("must not modify production code", prompt)
+            self.assertIn("the repository already has E2E", prompt)
+            self.assertIn("if the repository has no E2E, do not force one into existence", prompt)
 
 
 class LifecycleTests(unittest.TestCase):
@@ -343,10 +374,10 @@ class LifecycleTests(unittest.TestCase):
             ).stdout.strip())
             result = run_script(
                 "workflow_state.py", "prepare", "--state", state_path,
-                "--stage", "SOLO", "--emit-prompt", "--request", "修复边界行为",
+                "--stage", "SOLO", "--emit-prompt", "--request", "Fix the boundary behavior",
             )
-            self.assertIn("# DevFlow 阶段任务：SOLO", result.stdout)
-            self.assertIn("修复边界行为", result.stdout)
+            self.assertIn("# DevFlow stage task: SOLO", result.stdout)
+            self.assertIn("Fix the boundary behavior", result.stdout)
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertIsNotNone(state["stages"]["SOLO"]["prepared_at"])
 
@@ -359,14 +390,14 @@ class LifecycleTests(unittest.TestCase):
         self.assertNotIn("team_registry_dir", manifest)
         self.assertEqual("devflow-stage-team-member", manifest["stage_executor"])
         self.assertIn("team_name=<team_name>", adapter)
-        self.assertIn("严禁省略 `team_name`", adapter)
-        self.assertIn("prompt=<完整阶段提示>", adapter)
-        self.assertIn("首次执行不得再用 `send_message`", adapter)
-        self.assertNotIn('prompt="待命', adapter)
+        self.assertIn("Never omit `team_name`", adapter)
+        self.assertIn("prompt=<full stage prompt>", adapter)
+        self.assertIn("on the first run, never dispatch the stage prompt again with `send_message`", adapter)
+        self.assertNotIn('prompt="standby', adapter)
         self.assertIn("resume --project-root . --slug <slug> --fresh-team", adapter)
         self.assertIn("team_delete(team_name=<team_name>)", adapter)
         self.assertIn("cleanup_team.py", adapter)
-        self.assertIn("不得读取 Team 配置、成员、inbox 或状态", adapter)
+        self.assertIn("Never read the team configuration, members, inbox, or state", adapter)
 
     def fill_stage_artifacts(self, state_path, stage):
         state = json.loads(state_path.read_text(encoding="utf-8"))
@@ -375,21 +406,21 @@ class LifecycleTests(unittest.TestCase):
             path = artifact_root / relative
             text = path.read_text(encoding="utf-8")
             replacements = {
-                "{{说明当前实现、关键模块、仓库相对路径、约束和非目标}}": "当前实现位于 `src/app.py`，仅修改该文件。",
-                "{{动作导向的任务名}}": "实现目标行为",
-                "{{无，或任务 ID}}": "无",
-                "{{仓库相对路径}}": "src/app.py",
-                "{{工作目录}}": ".",
-                "{{项目原生验证命令}}": "python3 -m unittest",
-                "{{明确写“通过”或“不通过”；只有无阻断问题时才能写“通过”}}": "通过，无阻断问题。",
-                "{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`03-code/api-docs.md`”}}": "无接口变动",
-                "{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`01-solo/api-docs.md`”}}": "无接口变动",
-                "{{列出仓库实际已有的测试层级及证据路径/配置/命令；若已有 E2E，明确其覆盖边界；若没有，不要为流程强行引入新框架}}": "现有 `devflow/tests` 与 `python3 -m unittest`；没有浏览器 E2E 框架。",
-                "{{逐项记录“验收标准或风险 | 项目已有的合适测试层级 | 用例或命令 | 结果”；项目已有 E2E 且本次行为属于其覆盖边界时，必须包含相应 E2E 用例}}": "核心逻辑 | unit | `python3 -m unittest` | 通过",
+                "{{Describe the current implementation, key modules, repo-relative paths, constraints, and non-goals}}": "The current implementation is in `src/app.py`; change only that file.",
+                "{{action-oriented task name}}": "Implement the target behavior",
+                "{{none, or task IDs}}": "None",
+                "{{repo-relative path}}": "src/app.py",
+                "{{working directory}}": ".",
+                "{{project-native validation command}}": "python3 -m unittest",
+                '{{State clearly "Passed" or "Failed"; write "Passed" only when there are no blocking findings}}': "Passed, no blocking findings.",
+                '{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `03-code/api-docs.md`"}}': "No API changes",
+                '{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `01-solo/api-docs.md`"}}': "No API changes",
+                "{{List the test levels the repository actually has, with evidence paths, configuration, or commands; if E2E exists, state what it covers; if it does not, do not introduce a new framework just for the process}}": "Existing `devflow/tests` and `python3 -m unittest`; no browser E2E framework.",
+                '{{Record each row as "acceptance criterion or risk | suitable existing test level | case or command | result"; if the project already has E2E and this behavior falls within its coverage, include the corresponding E2E case}}': "core logic | unit | `python3 -m unittest` | passed",
             }
             for source, target in replacements.items():
                 text = text.replace(source, target)
-            text = re.sub(r"\{\{[^{}]+\}\}", "已根据当前证据完成并验证。", text)
+            text = re.sub(r"\{\{[^{}]+\}\}", "Completed and verified against the current evidence.", text)
             path.write_text(text, encoding="utf-8")
 
     def test_coordinator_stages_and_executor_type_guard(self):
@@ -473,7 +504,7 @@ class LifecycleTests(unittest.TestCase):
                     run_script(
                         "workflow_state.py", "decide-knowledge", "--state", state_path,
                         "--decision", "skip", "--reason",
-                        "只有常规变更和测试结果，没有新增可复用约束",
+                        "Only routine changes and test results; no new reusable constraints",
                     )
                     continue
                 run_script("workflow_state.py", "prepare", "--state", state_path, "--stage", stage)

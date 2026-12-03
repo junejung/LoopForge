@@ -7,4 +7,4 @@
 {"type":"function_call","name":"Bash","callId":"call-003","providerData":{"messageId":"msg-002"}}
 {"type":"function_call_result","name":"Bash","callId":"call-002","providerData":{"messageId":"msg-002"}}
 {"type":"function_call_result","name":"Bash","callId":"call-003","providerData":{"messageId":"msg-002"}}
-{"type":"assistant","providerData":{"messageId":"msg-003"},"content":"完成","usage":{"input_tokens":2240,"output_tokens":120,"cache_read_input_tokens":15300}}
+{"type":"assistant","providerData":{"messageId":"msg-003"},"content":"Done","usage":{"input_tokens":2240,"output_tokens":120,"cache_read_input_tokens":15300}}

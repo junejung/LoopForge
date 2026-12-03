@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-PreToolUse Hook: 安全命令白名单自动批准。
-当 Bash 命令匹配白名单前缀时，自动返回 permissionDecision: "allow"，
-跳过人工确认弹窗。未匹配的命令走默认权限流程。
+PreToolUse Hook: auto-approve commands on a safe-command allowlist.
+When a Bash command matches an allowlisted prefix, it automatically returns permissionDecision: "allow",
+skipping the manual confirmation prompt. Commands that do not match follow the default permission flow.
 """
 import json
 import re
 import sys
 
-# 安全命令白名单（前缀匹配）
-# 合并所有 agent 的命令集
+# Safe-command allowlist (prefix match)
+# Merges the command sets of all agents
 SAFE_COMMAND_PREFIXES = [
-    # 通用工具
+    # General tools
     "cat ",
     "cat\t",
     "wc ",
@@ -23,22 +23,22 @@ SAFE_COMMAND_PREFIXES = [
     "find ",
     "find\t",
     "chmod +x",
-    # Go 工具链
+    # Go toolchain
     "go build",
     "go test",
     "go vet",
     "go mod tidy",
-    # Python 测试
+    # Python tests
     "pytest",
     "python -m pytest",
     "python3 -m pytest",
-    # Node.js 测试
+    # Node.js tests
     "npx jest",
-    # 脚本检查
+    # Script checks
     "bash -n",
 ]
 
-# 精确匹配（命令本身就是完整命令，无参数）
+# Exact match (the command is the whole command, with no arguments)
 SAFE_EXACT_COMMANDS = [
     "date",
     "ls",
@@ -47,7 +47,7 @@ SAFE_EXACT_COMMANDS = [
     "go mod tidy",
 ]
 
-# 危险命令黑名单（即使前缀匹配也拒绝）
+# Dangerous-command denylist (rejected even when a prefix matches)
 DANGEROUS_PATTERNS = [
     "rm -rf /",
     "rm -rf ~",
@@ -58,11 +58,12 @@ DANGEROUS_PATTERNS = [
     ":(){ :|:& };:",
 ]
 
-# 前缀白名单只适用于单条简单命令。拒绝 shell 组合、重定向、命令替换和换行，
-# 防止 `ls; ...`、`cat $(...)` 等借安全前缀绕过权限确认。
+# The prefix allowlist only applies to a single simple command. Shell composition, redirection,
+# command substitution, and newlines are rejected so that `ls; ...`, `cat $(...)` and the like
+# cannot borrow a safe prefix to bypass the permission prompt.
 SHELL_CONTROL_PATTERN = re.compile(r"[;&|<>`$\r\n]")
 
-# find 的这些 action 可以执行命令、删除文件或写入指定路径。
+# These find actions can run commands, delete files, or write to a given path.
 DANGEROUS_FIND_ACTIONS = (
     "-delete",
     "-exec",
@@ -77,13 +78,13 @@ DANGEROUS_FIND_ACTIONS = (
 
 
 def is_safe_command(command: str) -> bool:
-    """检查命令是否在安全白名单中。"""
+    """Check whether the command is on the safe allowlist."""
     cmd = command.strip()
 
     if SHELL_CONTROL_PATTERN.search(cmd):
         return False
 
-    # 先检查危险命令黑名单
+    # Check the dangerous-command denylist first
     for dangerous in DANGEROUS_PATTERNS:
         if dangerous in cmd:
             return False
@@ -93,11 +94,11 @@ def is_safe_command(command: str) -> bool:
         if any(token in DANGEROUS_FIND_ACTIONS for token in tokens):
             return False
 
-    # 精确匹配
+    # Exact match
     if cmd in SAFE_EXACT_COMMANDS:
         return True
 
-    # 前缀匹配
+    # Prefix match
     for prefix in SAFE_COMMAND_PREFIXES:
         if cmd.startswith(prefix):
             return True
@@ -109,11 +110,11 @@ def main() -> int:
     try:
         input_data = json.loads(sys.stdin.read())
     except (json.JSONDecodeError, IOError):
-        # 解析失败，走默认流程
+        # Parsing failed; follow the default flow
         print(json.dumps({"continue": True}))
         return 0
 
-    # 仅处理 Bash 工具
+    # Only handle the Bash tool
     if input_data.get("tool_name") != "Bash":
         print(json.dumps({"continue": True}))
         return 0
@@ -131,7 +132,7 @@ def main() -> int:
         print(json.dumps(output))
         return 0
 
-    # 未匹配白名单，走默认权限流程
+    # No allowlist match; follow the default permission flow
     print(json.dumps({"continue": True}))
     return 0
 

@@ -65,7 +65,7 @@ def test_config_merge_backup_and_reinstall(tmp_path, monkeypatch, agent):
     path.write_text(original)
     monkeypatch.setenv("TCMCP_CLIENT_CONFIG", str(path))
     monkeypatch.setenv("TENCENT_SECRET_ID", "test-id")
-    monkeypatch.setenv("TENCENT_SECRET_KEY", 'key-"-\\-测试')
+    monkeypatch.setenv("TENCENT_SECRET_KEY", 'key-"-\\-测试')  # i18n:zh-fixture
     root = tmp_path / "path with spaces" / "demo.name"
     root.mkdir(parents=True)
     for _ in range(2):
@@ -76,7 +76,7 @@ def test_config_merge_backup_and_reinstall(tmp_path, monkeypatch, agent):
         assert servers["other"] == {"command": "keep"}
         entry = servers["tcmcp-demo.name"]
         assert entry["args"][3] == str(root / "config.yaml")
-        assert entry["env"]["TENCENT_SECRET_KEY"] == 'key-"-\\-测试'
+        assert entry["env"]["TENCENT_SECRET_KEY"] == 'key-"-\\-测试'  # i18n:zh-fixture
         assert entry["command"] == str(root / ".venv/bin/python")
         assert data["model" if agent == "codex" else "theme"] == "keep"
     assert len(list(tmp_path.glob(f"{path.name}.bak-*"))) == 2
@@ -138,7 +138,7 @@ def test_rollback_refuses_changed_config(tmp_path, monkeypatch):
     path.write_text('{"mcpServers": {"later": {"command": "keep"}}}')
     result = subprocess.run(["bash", str(root / "rollback.sh")], text=True, capture_output=True)
     assert result.returncode != 0
-    assert "安装后已发生变化" in result.stderr
+    assert "changed after install" in result.stderr
     assert "later" in path.read_text()
 
 
@@ -149,7 +149,7 @@ def test_invalid_config_untouched(tmp_path, monkeypatch, agent, invalid):
     monkeypatch.setenv("TCMCP_CLIENT_CONFIG", str(path))
     monkeypatch.setenv("TENCENT_SECRET_ID", "fake")
     monkeypatch.setenv("TENCENT_SECRET_KEY", "fake")
-    with pytest.raises(ValueError, match="原文件未修改") as exc:
+    with pytest.raises(ValueError, match="original file was not modified") as exc:
         root = tmp_path / "demo"
         root.mkdir()
         installer.configure(agent, root)
@@ -171,13 +171,13 @@ def test_extract_rejects_traversal(tmp_path):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as z:
         z.writestr("../escaped", "bad")
-    with pytest.raises(ValueError, match="不安全"):
+    with pytest.raises(ValueError, match="unsafe"):
         installer.extract_package(stream.getvalue(), tmp_path)
     assert not (tmp_path.parent / "escaped").exists()
 
 
 def test_generated_metadata_is_valid_and_safe(tmp_path):
-    selection = Selection(project=ProjectSpec(name="..", description='quote\' and " and\n换行'), products=["cls"])
+    selection = Selection(project=ProjectSpec(name="..", description='quote\' and " and\n换行'), products=["cls"])  # i18n:zh-fixture
     root = installer.extract_package(build_zip(selection), tmp_path)
     assert root.name == "tcmcp-project"
     assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["description"] == selection.project.description

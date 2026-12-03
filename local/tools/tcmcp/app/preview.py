@@ -37,15 +37,15 @@ def tool_ready(tool: ToolSpec, products: list[str], resources: BoundResources) -
     if tool.requires_products:
         missing = [p for p in tool.requires_products if p not in products]
         if missing:
-            return False, f"需要同时启用产品: {', '.join(missing)}"
+            return False, f"Also requires these products to be enabled: {', '.join(missing)}"
     for kind in tool.requires_resources:
         if not has_resources(resources, kind):
-            return False, f"缺少已绑定的 {kind} 资源，生成时不会注册"
+            return False, f"No bound {kind} resource; the tool is not registered at generation time"
     if tool.name in ("k8s_events", "k8s_audit"):
         topics = aliases_for(resources, "topics")
         need = "events" if tool.name == "k8s_events" else "audit"
         if need not in topics:
-            return False, f"需要绑定别名为 {need} 的 CLS 主题"
+            return False, f"Requires a CLS topic bound with the alias {need}"
     return True, ""
 
 
@@ -124,8 +124,8 @@ def materialize(selection: Selection) -> dict[str, Any]:
         },
         "warn": len(tools) > TOOL_WARN_THRESHOLD,
         "warnMessage": (
-            f"将生成 {len(tools)} 个工具，超过 {TOOL_WARN_THRESHOLD} 容易让模型幻觉。"
-            "建议少选产品或在右侧关掉不常用工具。"
+            f"This will generate {len(tools)} tools; more than {TOOL_WARN_THRESHOLD} makes the model prone to hallucinating."
+            "Select fewer products, or turn off rarely used tools on the right."
             if len(tools) > TOOL_WARN_THRESHOLD
             else ""
         ),
@@ -147,29 +147,29 @@ def _resource_count(resources: BoundResources) -> int:
 
 def _instructions(products: list[str], tools: list[str]) -> str:
     lines = [
-        "腾讯云运维 MCP（只读云 API）。资源 ID 已绑定在 config，工具入参只用别名。",
-        "时间参数用 RFC3339。limit 超上限会报错，不会静默截断。",
+        "Tencent Cloud operations MCP (read-only cloud API). Resource IDs are bound in config; tool arguments only use aliases.",
+        "Use RFC3339 for time arguments. A limit above the maximum returns an error instead of being silently truncated.",
     ]
     if "tdsqlc" in products:
         lines.append(
-            "TDSQL-C：库表用 db_*；慢 SQL 用 tdsqlc_slow_queries 看明细、"
-            "dbbrain_slow_top_sqls 看模板聚合。DBBrain Product 已固定为 cynosdb。"
+            "TDSQL-C: use db_* for databases and tables; use tdsqlc_slow_queries for slow SQL details and "
+            "dbbrain_slow_top_sqls for aggregation by SQL template. The DBBrain Product is fixed to cynosdb."
         )
     if "cdb" in products:
-        lines.append("CDB：cdb_* 工具，DBBrain Product 已固定为 mysql。")
+        lines.append("CDB: use the cdb_* tools; the DBBrain Product is fixed to mysql.")
     if "cls" in products:
-        lines.append("日志：cls_search_log / cls_histogram；topic 必须用已绑定别名。")
+        lines.append("Logs: cls_search_log / cls_histogram; topic must be a bound alias.")
     if "tke" in products:
         lines.append(
-            "TKE：tke_list_pods + tke_pod_logs 看当前 Pod 日志；"
-            "tke_list_nodes / tke_list_addons 看节点和组件。"
+            "TKE: use tke_list_pods + tke_pod_logs for current pod logs; "
+            "tke_list_nodes / tke_list_addons for nodes and add-ons."
         )
     if "tke" in products and "cls" in products:
-        lines.append("容器日志与 k8s 事件走 CLS 历史数据，不是实时 tail。")
+        lines.append("Container logs and k8s events come from historical CLS data, not a live tail.")
     if "redis" in products:
-        lines.append("Redis 只读云 API，不是 redis-cli 数据面。")
+        lines.append("Redis uses the read-only cloud API, not the redis-cli data plane.")
     if "cos" in products:
-        lines.append("COS 只返回桶、对象列表和对象元数据，不下载对象内容。")
+        lines.append("COS only returns buckets, object listings, and object metadata; it does not download object bodies.")
     if tools:
-        lines.append("已注册工具: " + ", ".join(tools))
+        lines.append("Registered tools: " + ", ".join(tools))
     return "\n".join(lines)

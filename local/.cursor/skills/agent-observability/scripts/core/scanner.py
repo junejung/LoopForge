@@ -1,11 +1,11 @@
-"""Skill / Rule 静态扫描层。
+"""Static Skill / Rule scanning layer.
 
-这一层只负责扫描项目里的 `.codebuddy/skills` 与 `.codebuddy/rules`：
-- 识别有哪些可用 skill / rule
-- 提取它们的基础元数据与 frontmatter
-- 提供 path-based 命中推断依赖的 inventory 信息
+This layer only scans `.codebuddy/skills` and `.codebuddy/rules` in the project:
+- identify which skills / rules are available
+- extract their basic metadata and frontmatter
+- provide the inventory information that path-based hit inference depends on
 
-它不依赖具体 workflow 语义，本身是通用层。
+It does not depend on any specific workflow semantics and is a generic layer.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-# --- 用于解析 SKILL.md / RULE.mdc frontmatter 的正则 ---
+# --- Regexes for parsing SKILL.md / RULE.mdc frontmatter ---
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---", re.S)
 NAME_FIELD_RE = re.compile(r"^name:\s*(.+)$", re.M)
 VERSION_FIELD_RE = re.compile(r"^version:\s*(.+)$", re.M)
@@ -27,35 +27,35 @@ GLOBS_RE = re.compile(r"^globs:\s*(.+?)(?=\n\w+:|\n---|\Z)", re.S | re.M)
 APPLY_AGENTS_RE = re.compile(r"^applyAgents:\s*(.+?)(?=\n\w+:|\n---|\Z)", re.S | re.M)
 EXCLUDE_AGENTS_RE = re.compile(r"^excludeAgents:\s*(.+?)(?=\n\w+:|\n---|\Z)", re.S | re.M)
 
-# 固定的 inventory 根目录（仅限项目内）
+# Fixed inventory root directories (inside the project only)
 PROJECT_SKILLS_REL = Path(".codebuddy/skills")
 PROJECT_RULES_REL = Path(".codebuddy/rules")
 
-# 支持识别的 skill 子模块根目录
+# Skill submodule root directories that are recognized
 SUBMODULE_DIRS = {"references", "scripts", "templates", "examples", "checklists", "roles"}
 
-# 允许严格提取的路径类字段键名（不扫描自由文本）
+# Path-type field keys that may be extracted strictly (free text is not scanned)
 PATH_VALUE_KEYS = {
     "file_path", "filePath", "path", "target_file", "target_directory",
     "cwd", "rule", "rule_path", "skill_path",
 }
 PATH_LIST_KEYS = {"paths", "files", "rules", "skills"}
 
-# 扫描时要跳过的目录
+# Directories to skip while scanning
 SKIP_DIR_PARTS = {"skills-by-node", "node_modules", ".git", "__pycache__", "dist"}
 
-# 可能触发 skill 的工具名
+# Tool names that may trigger a skill
 USE_SKILL_TOOLS = {"use_skill", "UseSkill", "load_skill", "Skill", "skill"}
 
 
 def _is_skipped_path(p: Path) -> bool:
-    """判断路径是否命中扫描时应跳过的目录集合。"""
+    """Check whether a path hits the set of directories to skip while scanning."""
     parts = set(p.parts)
     return bool(parts & SKIP_DIR_PARTS)
 
 
 def _parse_frontmatter(path: Path) -> dict[str, Any]:
-    """解析 `SKILL.md` 或 `RULE.mdc` 中的 frontmatter。"""
+    """Parse the frontmatter of `SKILL.md` or `RULE.mdc`."""
     try:
         text = path.read_text("utf-8", errors="ignore")
     except Exception:
@@ -82,7 +82,7 @@ def _parse_frontmatter(path: Path) -> dict[str, Any]:
 
 
 def _parse_list_field(block: str, regex: re.Pattern[str]) -> list[str]:
-    """从 frontmatter 文本块中解析一个逗号分隔的列表字段。"""
+    """Parse a comma-separated list field from a frontmatter text block."""
     mm = regex.search(block)
     if not mm:
         return []
@@ -93,7 +93,7 @@ def _parse_list_field(block: str, regex: re.Pattern[str]) -> list[str]:
 
 
 def _parse_rule_frontmatter(rule_path: Path) -> dict[str, Any]:
-    """解析 `RULE.mdc` 中和规则生效相关的 frontmatter 字段。"""
+    """Parse the frontmatter fields in `RULE.mdc` that govern whether the rule takes effect."""
     try:
         text = rule_path.read_text("utf-8", errors="ignore")
     except Exception:
@@ -129,7 +129,7 @@ def _parse_rule_frontmatter(rule_path: Path) -> dict[str, Any]:
 
 
 def _classify_source(path: Path, cwd: Path | None) -> str:
-    """识别来源类型；当前只支持项目内 `.codebuddy` 路径。"""
+    """Identify the source type; currently only the in-project `.codebuddy` path is supported."""
     if not cwd:
         return "unknown"
     try:
@@ -143,7 +143,7 @@ def _classify_source(path: Path, cwd: Path | None) -> str:
 
 
 def _collect_submodules(skill_dir: Path) -> dict[str, list]:
-    """收集一个 skill 内部的子模块目录，如 references/scripts/templates。"""
+    """Collect the submodule directories inside a skill, such as references/scripts/templates."""
     sub: dict = {}
     if not skill_dir.is_dir():
         return sub
@@ -158,7 +158,7 @@ def _collect_submodules(skill_dir: Path) -> dict[str, list]:
 
 
 def scan_skills_and_rules(cwd: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """扫描项目固定根目录：`.codebuddy/skills` 与 `.codebuddy/rules`。"""
+    """Scan the fixed project roots: `.codebuddy/skills` and `.codebuddy/rules`."""
     skills: dict = {}
     rules: dict = {}
     cwd_path = Path(cwd) if cwd else None
@@ -210,19 +210,19 @@ def scan_skills_and_rules(cwd: str) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def lookup_skill_meta(skills_meta: dict[str, Any], name: str) -> dict[str, Any] | None:
-    """从缓存的 inventory 字典里按名称查找 skill 元数据。"""
+    """Look up skill metadata by name in the cached inventory dict."""
     meta = (skills_meta or {}).get(name)
     return meta if isinstance(meta, dict) else None
 
 
 def lookup_rule_meta(rules_meta: dict[str, Any], name: str) -> dict[str, Any] | None:
-    """从缓存的 inventory 字典里按名称查找 rule 元数据。"""
+    """Look up rule metadata by name in the cached inventory dict."""
     meta = (rules_meta or {}).get(name)
     return meta if isinstance(meta, dict) else None
 
 
 def _collect_path_strings(obj: Any) -> list[str]:
-    """只收集结构化路径字段，绝不解析自由文本。"""
+    """Collect structured path fields only; never parse free text."""
     out: list[str] = []
 
     def _walk(x: Any) -> None:
@@ -250,13 +250,13 @@ def _collect_path_strings(obj: Any) -> list[str]:
 
 
 def _path_parts(path_str: str) -> list[str]:
-    """把路径拆成标准化片段列表，便于后续命中判断。"""
+    """Split a path into a normalized list of segments to simplify later hit checks."""
     p = path_str.replace("\\", "/").strip()
     return [part for part in p.split("/") if part]
 
 
 def _extract_skill_from_path(path_str: str) -> str | None:
-    """从路径中抽取被引用的 skill 名。"""
+    """Extract the referenced skill name from a path."""
     parts = _path_parts(path_str)
     for i in range(len(parts) - 2):
         if parts[i] == ".codebuddy" and parts[i + 1] == "skills":
@@ -267,7 +267,7 @@ def _extract_skill_from_path(path_str: str) -> str | None:
 
 
 def _extract_rule_from_path(path_str: str) -> str | None:
-    """从路径中抽取被引用的 rule 名。"""
+    """Extract the referenced rule name from a path."""
     parts = _path_parts(path_str)
     for i in range(len(parts) - 2):
         if parts[i] == ".codebuddy" and parts[i + 1] == "rules":
@@ -280,7 +280,7 @@ def _extract_rule_from_path(path_str: str) -> str | None:
 
 
 def _is_rule_allowed_for_agent(name: str, meta: dict[str, Any], active_agent: str | None) -> bool:
-    """按角色判断 rule 是否可用；`global` 永远保持可选。"""
+    """Decide by role whether a rule is available; `global` always stays selectable."""
     if str(name).strip().lower() == "global":
         return True
 
@@ -299,7 +299,7 @@ def _is_rule_allowed_for_agent(name: str, meta: dict[str, Any], active_agent: st
 
 
 def _glob_matches_any_path(globs: list[str], paths_to_check: list[str]) -> bool:
-    """判断配置的 glob 是否命中任一收集到的路径。"""
+    """Check whether the configured glob matches any collected path."""
     if not globs or not paths_to_check:
         return False
     import fnmatch
@@ -316,7 +316,7 @@ def evaluate_rules_for_call(
     rules_meta: dict,
     active_agent: str | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """评估当前工具调用下所有已知 rule，并保留未命中的原因。"""
+    """Evaluate every known rule for the current tool call and keep the reasons for misses."""
     if not rules_meta:
         return {}
 
@@ -373,7 +373,7 @@ def unmatched_rule_diagnostics_for_call(
     rules_meta: dict,
     active_agent: str | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """返回当前工具调用下未命中的 rule 的精简诊断信息。"""
+    """Return compact diagnostics for the rules that missed on the current tool call."""
     diagnostics: dict[str, dict[str, Any]] = {}
     for name, evaluation in evaluate_rules_for_call(data, rules_meta, active_agent=active_agent).items():
         if evaluation.get("matched"):
@@ -388,7 +388,7 @@ def unmatched_rule_diagnostics_for_call(
 
 
 def filtered_rules_for_agent(rules_meta: dict, active_agent: str | None = None) -> list[str]:
-    """列出因 agent 过滤而被排除的 rule（仅看已启用项）。"""
+    """List the rules excluded by agent filtering (enabled ones only)."""
     filtered: list[str] = []
     for name, evaluation in evaluate_rules_for_call({}, rules_meta, active_agent=active_agent).items():
         if evaluation.get("reason") == "agent_filtered":
@@ -397,7 +397,7 @@ def filtered_rules_for_agent(rules_meta: dict, active_agent: str | None = None) 
 
 
 def active_rules_for_call(data: dict, rules_meta: dict, active_agent: str | None = None) -> list[str]:
-    """判断给定工具调用下哪些 rule 处于生效状态。"""
+    """Determine which rules are in effect for the given tool call."""
     active: list[str] = []
     for name, evaluation in evaluate_rules_for_call(data, rules_meta, active_agent=active_agent).items():
         if evaluation.get("matched") and evaluation.get("via") != "path_inferred":
@@ -406,7 +406,7 @@ def active_rules_for_call(data: dict, rules_meta: dict, active_agent: str | None
 
 
 def extract_skill_from_tool_call(data: dict) -> str | None:
-    """从类似 use_skill 的工具调用里提取 skill 名称。"""
+    """Extract the skill name from a use_skill-like tool call."""
     tool = data.get("tool_name", "")
     if tool not in USE_SKILL_TOOLS:
         return None
@@ -417,7 +417,7 @@ def extract_skill_from_tool_call(data: dict) -> str | None:
 
 
 def is_brainstorming_call(data: dict) -> bool:
-    """判断当前工具调用是否正在激活或使用 brainstorming skill。"""
+    """Check whether the current tool call is activating or using the brainstorming skill."""
     direct = extract_skill_from_tool_call(data)
     if isinstance(direct, str) and direct.strip().lower() == "brainstorming":
         return True
@@ -427,7 +427,7 @@ def is_brainstorming_call(data: dict) -> bool:
 
 
 def extract_paths_from_tool_call(data: dict) -> tuple[list[str], list[str]]:
-    """只根据 `.codebuddy` 根目录下的结构化路径推断 skill/rule。"""
+    """Infer skills/rules only from structured paths under the `.codebuddy` root."""
     tool_input = data.get("tool_input") or {}
     if not isinstance(tool_input, dict):
         return [], []
@@ -446,7 +446,7 @@ def extract_paths_from_tool_call(data: dict) -> tuple[list[str], list[str]]:
 
 
 def extract_submodule_hits(data: dict) -> list[dict[str, str]]:
-    """仅从结构化 skill 路径中提取子模块命中结果，不扫描自由文本。"""
+    """Extract submodule hits only from structured skill paths; do not scan free text."""
     tool_input = data.get("tool_input") or {}
     if not isinstance(tool_input, dict):
         return []
@@ -477,7 +477,7 @@ def extract_submodule_hits(data: dict) -> list[dict[str, str]]:
 
 
 def extract_bash_skill_scripts(data: dict) -> list[str]:
-    """从命令文本中的显式 `.codebuddy/skills` 路径识别 skill 脚本。"""
+    """Identify skill scripts from explicit `.codebuddy/skills` paths in the command text."""
     if data.get("tool_name") not in ("Bash", "bash", "execute_command"):
         return []
     tool_input = data.get("tool_input") or {}

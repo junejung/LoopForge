@@ -76,8 +76,9 @@ class DashboardBrowserE2E(unittest.TestCase):
         page, errors = self.open(dashboard)
 
         badge = page.locator("#dataStatusBadge")
-        badge.filter(has_text="真实数据").wait_for(timeout=10000)
-        self.assertIn("条事件", badge.inner_text())
+        badge.filter(has_text="Live data").wait_for(timeout=10000)
+        # The badge is styled text-transform: uppercase, so compare case-insensitively.
+        self.assertIn("events", badge.inner_text().lower())
         self.assertTrue(page.locator("#kpiStrip").inner_text().strip())
         self.assertEqual(1, page.locator("#dailyTable tbody tr").count())
         page.screenshot(path=str(self.shots / "dashboard-overview.png"), full_page=False)
@@ -91,8 +92,8 @@ class DashboardBrowserE2E(unittest.TestCase):
         run_card = page.locator("#devflowRuns").inner_text()
         self.assertIn("e2e-classic", run_card)
         # The seeded run has only finished Phase 0, so it must not claim to be done.
-        self.assertIn("进行中", run_card)
-        self.assertNotIn("已完成", run_card)
+        self.assertIn("In progress", run_card)
+        self.assertNotIn("Completed", run_card)
         self.assertEqual("1", page.locator("#hDispatch").inner_text().strip())
         page.screenshot(path=str(self.shots / "dashboard-devflow.png"), full_page=False)
         self.assertEqual([], errors)
@@ -102,16 +103,16 @@ class DashboardBrowserE2E(unittest.TestCase):
         data = json.loads((dashboard / "dashboard-data.json").read_text(encoding="utf-8"))
         self.assertEqual([], data["sessions"])
         page, errors = self.open(dashboard)
-        page.locator("#dataStatusBadge").filter(has_text="还没有数据").wait_for(timeout=10000)
+        page.locator("#dataStatusBadge").filter(has_text="No data yet").wait_for(timeout=10000)
         page.click('button[data-tab="sessions"]')
-        self.assertIn("暂无会话记录", page.locator("#sessionTable").inner_text())
+        self.assertIn("No sessions yet", page.locator("#sessionTable").inner_text())
         self.assertEqual([], errors)
 
     def test_missing_snapshot_shows_a_load_error(self):
         dashboard = self.project / ".codebuddy/skills/agent-observability/scripts/dashboard"
         self.assertFalse((dashboard / "dashboard-data.json").exists())
         page, _ = self.open(dashboard)
-        page.locator("#dataStatusBadge").filter(has_text="加载 dashboard-data.json 失败").wait_for(timeout=10000)
+        page.locator("#dataStatusBadge").filter(has_text="Failed to load dashboard-data.json").wait_for(timeout=10000)
         self.assertIn("build_dashboard_data.py", page.locator("footer.note").inner_text())
 
 

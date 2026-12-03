@@ -1,82 +1,82 @@
 ---
-description: "Golang 编码规范（语言级）。仅当被改仓库主语言为 Go 时由 developer/test-engineer 按需加载。"
+description: "Golang coding standard (language level). Loaded by developer/test-engineer as needed, only when the main language of the repository being changed is Go."
 alwaysApply: false
 enabled: true
 ---
 
-# Golang 编码规范
+# Golang coding standard
 
-> 仅当被改仓库主语言为 Go（`go.mod` / `.go` 为主）时加载。未明确说明处遵循 Google Golang 代码规范。
-> `project_config.coding_standards` 优先级高于本规范。
+> Load only when the main language of the repository being changed is Go (`go.mod` / `.go` files dominate). Where nothing is specified, follow the Google Golang code standard.
+> `project_config.coding_standards` takes precedence over this standard.
 
-## 要求等级
-- **必须**：违反视为错误 | **推荐**：特殊情况可例外 | **可选**：按情况决定
+## Requirement levels
+- **Must**: a violation is an error | **Recommended**: exceptions allowed in special cases | **Optional**: decide case by case
 
-## 代码风格
+## Code style
 
-### 【必须】格式化
-使用 `gofmt` + `goimports`。
+### [Must] Formatting
+Use `gofmt` + `goimports`.
 
-### 【推荐】换行
-建议 ≤ 120 列。长字符串/签名/import/生成代码/struct tag 例外。
+### [Recommended] Line wrapping
+Keep lines ≤ 120 columns. Exceptions: long strings/signatures/imports/generated code/struct tags.
 
-### 【推荐】行数限制
-文件 ≤ 800 行，函数 ≤ 80 行；单测文件 ≤ 1600 行，单测函数 ≤ 160 行。
+### [Recommended] Size limits
+Files ≤ 800 lines, functions ≤ 80 lines; test files ≤ 1600 lines, test functions ≤ 160 lines.
 
-### 【必须】Import
-goimports 规则为准，完整路径，分三组（标准库 / 内部 / 第三方），按字母排序。
+### [Must] Imports
+Follow the goimports rules, use full paths, three groups (standard library / internal / third-party), sorted alphabetically.
 
-## 错误处理
+## Error handling
 
-### 【必须】Error
-- 必须处理或明确忽略，error 为最后返回参数
-- 独立错误流，`errors.New` / `fmt.Errorf("%w")`
+### [Must] Error
+- Must be handled or explicitly ignored, and error is the last return value
+- Keep the error flow separate, using `errors.New` / `fmt.Errorf("%w")`
 
-### 【必须】Panic
-- 禁止一般错误处理用 panic；可用于不变量断言
-- 导出方法必须 panic 时用 `MustXXX` 命名
+### [Must] Panic
+- Do not use panic for ordinary error handling; it may be used for invariant assertions
+- An exported method that must panic should be named `MustXXX`
 
-### 【必须】Recover
-- 必须在 defer 中使用，禁止滥用捕获全部异常
+### [Must] Recover
+- Must be used inside defer; do not abuse it to catch every exception
 
-## 注释
+## Comments
 
-### 【必须】总则
-- 导出名字必须有文档注释；注释掉的代码 review 前删除
+### [Must] General
+- Exported names must have doc comments; delete commented-out code before review
 
-### 【必须】包/结构体/方法/变量/常量/类型注释
-- 格式：`// 名称 描述`
+### [Must] Package/struct/method/variable/constant/type comments
+- Format: `// Name description`
 
-## 命名
+## Naming
 
-### 【推荐】包名
-小写短单词，与目录一致，不用下划线/混合大小写。
+### [Recommended] Package names
+Short lowercase words, matching the directory, with no underscores or mixed case.
 
-### 【必须】文件/结构体/变量/常量/函数命名
-- 文件：小写下划线 | 其他：驼峰，首字母按导出控制
-- 特有名词：`apiClient` / `APIClient` / `repoID`
-- 枚举常量先创建类型
+### [Must] File/struct/variable/constant/function naming
+- Files: lowercase with underscores | Others: camel case, with the first letter set by export visibility
+- Proper nouns: `apiClient` / `APIClient` / `repoID`
+- Create a type before enum constants
 
-## 控制结构
-- 【必须】range 只需 key 丢弃 value，只需 value 第一项 `_`
-- 【必须】switch 要 default
-- 【推荐】尽早 return
-- 【必须】禁止 goto
+## Control structures
+- [Must] When ranging and only the key is needed, drop the value; when only the value is needed, use `_` for the first item
+- [Must] A switch needs a default
+- [Recommended] Return early
+- [Must] goto is forbidden
 
-## 函数
-- 【推荐】参数/返回 ≤ 5 个，尽量值传递
-- 【必须】defer 紧跟资源释放，判错后再 defer，禁止循环 defer
-- 【必须】嵌套 ≤ 4 层
-- 【必须】魔数用常量替代
+## Functions
+- [Recommended] ≤ 5 parameters/return values, pass by value where possible
+- [Must] Put defer right after acquiring the resource, defer only after the error check, and never defer in a loop
+- [Must] Nesting ≤ 4 levels
+- [Must] Replace magic numbers with constants
 
-## 单元测试
-- 文件 `example_test.go`，函数 `TestXxx` / `Test_Foo` / `TestBar_Foo`
-- 单测文件行数/函数行数为普通 2 倍
+## Unit tests
+- File `example_test.go`, functions `TestXxx` / `Test_Foo` / `TestBar_Foo`
+- The line limits for test files/functions are 2x the normal ones
 
-## 依赖管理
-- 【必须】Go 1.11+ 使用 go modules
-- 【推荐】`go.sum` 必须提交
+## Dependency management
+- [Must] Use go modules for Go 1.11+
+- [Recommended] `go.sum` must be committed
 
-## 应用服务
-- 【推荐】有 README.md
-- 【必须】有接口测试，重要导出函数有单测
+## Application services
+- [Recommended] Have a README.md
+- [Must] Have API tests, and unit tests for important exported functions

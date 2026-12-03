@@ -1,26 +1,26 @@
 <!-- devflow-template: test-report@1.1 -->
-# 测试报告
+# Test report
 
-## 测试范围
+## Test scope
 
-{{说明覆盖的需求、模块和风险}}
+{{Describe the requirements, modules, and risks covered}}
 
-## 项目测试能力
+## Project test capabilities
 
-{{列出仓库实际已有的测试层级及证据路径/配置/命令；若已有 E2E，明确其覆盖边界；若没有，不要为流程强行引入新框架}}
+{{List the test levels the repository actually has, with evidence paths, configuration, or commands; if E2E exists, state what it covers; if it does not, do not introduce a new framework just for the process}}
 
-## 风险与覆盖矩阵
+## Risk and coverage matrix
 
-{{逐项记录“验收标准或风险 | 项目已有的合适测试层级 | 用例或命令 | 结果”；项目已有 E2E 且本次行为属于其覆盖边界时，必须包含相应 E2E 用例}}
+{{Record each row as "acceptance criterion or risk | suitable existing test level | case or command | result"; if the project already has E2E and this behavior falls within its coverage, include the corresponding E2E case}}
 
-## 测试命令
+## Test commands
 
-{{记录实际执行的完整命令和工作目录}}
+{{Record the full commands actually run and their working directories}}
 
-## 测试结果
+## Test results
 
-{{区分通过、失败和阻断，并附关键证据}}
+{{Distinguish passed, failed, and blocked results, with key evidence}}
 
-## 未运行项与剩余风险
+## Not run and remaining risks
 
-{{说明未运行的测试、原因和影响；没有则写“无”}}
+{{Describe tests that were not run, why, and the impact; write "None" if there are none}}

@@ -24,10 +24,10 @@ def yaml_value(value: Any) -> str:
 def load_config(adapter_id: str) -> Dict[str, Any]:
     path = SKILL_ROOT / "adapters" / adapter_id / "manifest.json"
     if not path.is_file():
-        raise SystemExit(f"未知 adapter: {adapter_id}")
+        raise SystemExit(f"unknown adapter: {adapter_id}")
     config = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(config.get("installation"), dict):
-        raise SystemExit(f"{adapter_id} 没有声明 installation")
+        raise SystemExit(f"{adapter_id} does not declare an installation")
     return config
 
 
@@ -35,7 +35,7 @@ def load_skill_set(name: str) -> List[str]:
     data = json.loads(SKILLS_MANIFEST.read_text(encoding="utf-8"))
     skills = data.get("skill_sets", {}).get(name)
     if not isinstance(skills, list) or not skills or not all(isinstance(item, str) for item in skills):
-        raise SystemExit(f"未知或无效的 Skill 集合: {name}")
+        raise SystemExit(f"unknown or invalid skill set: {name}")
     return skills
 
 
@@ -45,7 +45,7 @@ def render_agent(adapter_id: str, adapter_root: Path, spec: dict) -> str:
     body_path = (adapter_root / spec.get("body", f"agents/{spec['file']}")).resolve()
     adapters_root = (SKILL_ROOT / "adapters").resolve()
     if adapters_root not in body_path.parents or not body_path.is_file():
-        raise ValueError(f"宿主 Agent 正文路径无效: {body_path}")
+        raise ValueError(f"invalid host agent body path: {body_path}")
     body = body_path.read_text(encoding="utf-8").strip()
     frontmatter = [f"{key}: {yaml_value(value)}" for key, value in fields.items()]
     return "\n".join([
@@ -155,19 +155,19 @@ def install_skills(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="安装 DevFlow 宿主 adapter")
+    parser = argparse.ArgumentParser(description="Install a DevFlow host adapter")
     parser.add_argument("--adapter", required=True)
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--refresh-managed", action="store_true")
     parser.add_argument(
         "--copy-skills",
         action="store_true",
-        help="复制 Skill 而不是创建相对软链接；后续用 --refresh-managed 安全刷新",
+        help="copy skills instead of creating relative symlinks; refresh them safely later with --refresh-managed",
     )
     args = parser.parse_args()
     project_root = args.project_root.resolve()
     if not project_root.is_dir():
-        raise SystemExit("项目根目录不存在")
+        raise SystemExit("project root does not exist")
     config = load_config(args.adapter)
     install = config["installation"]
     adapter_root = SKILL_ROOT / "adapters" / args.adapter

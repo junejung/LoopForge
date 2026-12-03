@@ -1,18 +1,18 @@
 <!-- devflow-template: knowledge-report@1.0 -->
-# 知识沉淀报告
+# Knowledge report
 
-## 事实
+## Facts
 
-{{记录可由本次代码和验证证据支持的事实}}
+{{Record facts supported by this change's code and validation evidence}}
 
-## 决策
+## Decisions
 
-{{记录值得复用的决策及适用边界}}
+{{Record decisions worth reusing and where they apply}}
 
-## 经验
+## Lessons learned
 
-{{记录可推广的经验；没有则写“无新增经验”}}
+{{Record lessons that generalize; write "No new lessons" if there are none}}
 
-## 来源
+## Sources
 
-{{列出代码路径、产物和测试证据}}
+{{List code paths, artifacts, and test evidence}}

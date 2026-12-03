@@ -1,39 +1,39 @@
 # /develop-code
 
-## 用法
+## Usage
 ```
 /develop-code [TASK_SLUG]
 ```
 
-单独执行代码开发阶段（TASK-03），不启动完整 devflow 工作流。适用于：
-- 方案设计已完成，只想做代码实现
-- 重新执行代码开发（如修复后重跑）
+Runs the code development stage (TASK-03) on its own, without starting the full devflow workflow. Use it when you want to:
+- The design is done and you only want the code implementation
+- Rerun code development (for example after a fix)
 
-## 前置条件
+## Preconditions
 
-- `workflow-state.json` 存在且 `TASK-02` 已完成
-- `02-design/execution-plan.md` 存在
+- `workflow-state.json` exists and `TASK-02` is complete
+- `02-design/execution-plan.md` exists
 - `size_class ∈ {medium, large}`
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：环境检查
+### Step 1: Environment check
 
-1. 读取 `workflow-state.json` → 校验前置条件
-2. 未传 TASK_SLUG → 从 JSON 读取
+1. Read `workflow-state.json` → verify the preconditions
+2. If TASK_SLUG was not passed → read it from the JSON
 
-### 第二步：spawn developer
+### Step 2: Spawn developer
 
 ```
 Task(subagent_type="devflow-developer",
-     prompt="执行 TASK-03 代码实现。workflow_state_path={path}")
+     prompt="Execute the TASK-03 code implementation. workflow_state_path={path}")
 ```
 
-### 第三步：等待完成
+### Step 3: Wait for completion
 
-developer 完成后产出：
+When developer finishes it produces:
 - `{artifacts_dir}/03-code/change-report.md`
 
-### 完成提示
+### Completion message
 
-输出：代码开发已完成，可执行 `/review-code` 进入代码审查阶段。
+Output: Code development is complete. Run `/review-code` to move on to the code review stage.

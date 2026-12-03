@@ -13,6 +13,7 @@ CONTRACT: Dict[str, List[List[str]]] = {
     relative: spec["content_concepts"] for relative, spec in ARTIFACTS.items()
 }
 DEFAULTS = json.loads((SKILL_ROOT / "config/workflow.json").read_text(encoding="utf-8"))
+# i18n:zh-compat - Chinese placeholder words and full-width colon still count as placeholders
 PLACEHOLDER_PATTERN = re.compile(
     r"^(?:tbd|todo|fixme|placeholder|待补充|待完善|待定)(?:\s*[:：-].*)?$",
     re.IGNORECASE,
@@ -60,6 +61,7 @@ def sections(text: str) -> List[Tuple[str, str]]:
 
 
 def normalize_heading(value: str) -> str:
+    # i18n:zh-compat - numbering styles and separators of Chinese headings in older reports
     value = re.sub(r"^\s*(?:\d+(?:\.\d+)*[.)、]?|[（(]?[一二三四五六七八九十]+[）)、.])\s*", "", value)
     value = re.sub(r"[()（）\[\]【】{}]", " ", value)
     value = re.sub(r"\s*(?:/|&|、|和|与|及|:|：|—|–|-)+\s*", " ", value)
@@ -95,7 +97,7 @@ def validate_file(path: Path, relative: str) -> List[str]:
     items = sections(text)
     slots = TEMPLATE_SLOT_PATTERN.findall(text)
     if slots:
-        errors.append(f"{relative}: 仍有 {len(slots)} 个模板占位项未填写")
+        errors.append(f"{relative}: {len(slots)} template placeholders are still unfilled")
     substantive = re.sub(r"[#*_`>\s\-]+", "", text)
     if len(substantive) < 40:
         errors.append(f"{relative}: report has too little substantive content")
@@ -103,24 +105,28 @@ def validate_file(path: Path, relative: str) -> List[str]:
         found = find_section(items, aliases)
         label = aliases[0]
         if not found:
-            errors.append(f"{relative}: 缺少必要章节：{label}")
+            errors.append(f"{relative}: missing required section: {label}")
             continue
         if is_placeholder(found[1]):
-            errors.append(f"{relative}: 模板内容为空或仍是占位内容：{label}")
+            errors.append(f"{relative}: section is empty or still a placeholder: {label}")
     if relative == "03-code/review-report.md":
+        # i18n:zh-compat - Chinese section heading used by older reports
         verdict = find_section(items, ["verdict", "审查结论"])
         if verdict is None:
             errors.append(f"{relative}: review verdict is required")
         elif not is_placeholder(verdict[1]):
             body = verdict[1].lower()
-            negative = re.search(r"\b(?:fail(?:ed|ure)?|changes requested|not approved)\b|不通过|未批准|有阻断", body)
+            # i18n:zh-compat - Chinese verdict wording in reports written by older runs
+            negative = re.search(r"\b(?:fail(?:ed|ure)?|changes requested|not approved|not passed)\b|不通过|未批准|有阻断", body)
             positive = re.search(r"\b(?:pass(?:ed)?|approve(?:d)?|no blockers?|no blocking findings)\b|(?<!不)通过|已批准|无阻断", body)
             if negative or not positive:
-                errors.append(f"{relative}: 审查结论必须明确表示通过")
+                errors.append(f"{relative}: the review verdict must clearly state that the review passed")
     if relative in {"01-solo/solo-report.md", "03-code/change-report.md"}:
-        api_docs = find_section(items, ["API 接口文档", "api documentation"])
+        # i18n:zh-compat - Chinese section heading used by older reports
+        api_docs = find_section(items, ["api documentation", "API 接口文档"])
         if api_docs is not None and not is_placeholder(api_docs[1]):
             body = api_docs[1].strip()
+            # i18n:zh-compat - Chinese "no API changes" wording in older reports
             no_change = re.search(r"无\s*(?:HTTP\s*)?(?:API\s*)?接口变动|no api changes?", body, re.IGNORECASE)
             if not no_change:
                 expected = (
@@ -129,11 +135,11 @@ def validate_file(path: Path, relative: str) -> List[str]:
                     else "03-code/api-docs.md"
                 )
                 if expected not in re.findall(r"`([^`]+)`", body):
-                    errors.append(f"{relative}: 有接口变动时必须记录已生成 `{expected}`")
+                    errors.append(f"{relative}: when the API changes, the report must record the generated `{expected}`")
                 else:
                     target = path.parents[1] / expected
                     if not target.is_file() or not target.read_text(encoding="utf-8").strip():
-                        errors.append(f"{relative}: API 接口文档不存在或为空：{expected}")
+                        errors.append(f"{relative}: API documentation is missing or empty: {expected}")
                     else:
                         errors.extend(validate_file(target, expected))
     return errors

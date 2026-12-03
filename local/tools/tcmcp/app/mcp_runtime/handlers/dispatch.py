@@ -14,7 +14,7 @@ def register(name: str, fn: Handler) -> None:
 def call(name: str, args: dict, data: dict, selection) -> Any:
     fn = REGISTRY.get(name)
     if fn is None:
-        raise ValueError(f"未注册的工具 {name}")
+        raise ValueError(f"tool not registered: {name}")
     return fn(args, data, selection)
 
 

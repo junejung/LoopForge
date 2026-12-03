@@ -1,9 +1,9 @@
-"""持久化状态层。
+"""Persistent state layer.
 
-这一层负责跨 hook 调用保存与协调状态：
-- session 级 skill/rule 使用统计
-- 当前 agent、派发关系与历史
-- transcript offset、去重 claim、pending emits
+This layer stores and coordinates state across hook invocations:
+- session-level skill/rule usage statistics
+- the current agent, dispatch relationships, and history
+- transcript offsets, dedup claims, and pending emits
 """
 from __future__ import annotations
 
@@ -20,21 +20,21 @@ except Exception:  # pragma: no cover - non-posix fallback
 
 
 def get_state_path(base_dir: Path) -> Path:
-    """返回主状态文件路径。"""
+    """Return the main state file path."""
     log_dir = base_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir / ".state.json"
 
 
 def get_pending_path(base_dir: Path) -> Path:
-    """返回 Pre/PostToolUse 配对使用的 pending 文件路径。"""
+    """Return the pending file path used for Pre/PostToolUse pairing."""
     log_dir = base_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir / ".pending_calls.json"
 
 
 def load_state(state_path: Path) -> dict[str, Any]:
-    """从磁盘加载状态；任何异常都回退为空字典。"""
+    """Load the state from disk; any exception falls back to an empty dict."""
     if state_path.exists():
         try:
             return json.loads(state_path.read_text("utf-8"))
@@ -44,27 +44,27 @@ def load_state(state_path: Path) -> dict[str, Any]:
 
 
 def save_state(state_path: Path, state: dict[str, Any]) -> None:
-    """把状态写回磁盘。"""
+    """Write the state back to disk."""
     state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
 def get_state_lock_path(state_path: Path) -> Path:
-    """返回状态写锁文件路径。"""
+    """Return the state write-lock file path."""
     return state_path.parent / ".state.lock"
 
 
 def get_transcript_seen_path(state_path: Path) -> Path:
-    """返回 transcript usage 事件 claim 的 sidecar 台账文件。
+    """Return the sidecar ledger file for transcript usage event claims.
 
-    这部分单独存放，不混进 `.state.json`，是为了避免并发 hook 写状态时，
-    旧 state 覆盖掉已经 claim 过的 transcript offset。
+    It is stored separately instead of being mixed into `.state.json`, so that when concurrent hooks write state,
+    a stale state cannot overwrite the transcript offsets that were already claimed.
     """
     return state_path.parent / ".transcript_events_seen.json"
 
 
 @contextmanager
 def state_lock(state_path: Path):
-    """为状态修改提供跨进程建议锁（独占）。"""
+    """Provide a cross-process advisory lock (exclusive) for state modification."""
     lock_path = get_state_lock_path(state_path)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+", encoding="utf-8") as fp:
@@ -79,7 +79,7 @@ def state_lock(state_path: Path):
 
 @contextmanager
 def state_read_lock(state_path: Path):
-    """为状态一致性读取提供跨进程共享读锁。"""
+    """Provide a cross-process shared read lock for consistent state reads."""
     lock_path = get_state_lock_path(state_path)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+", encoding="utf-8") as fp:
@@ -93,7 +93,7 @@ def state_read_lock(state_path: Path):
 
 
 def update_state_locked(state_path: Path, updater):
-    """在跨进程锁保护下完成 load -> mutate -> save。"""
+    """Perform load -> mutate -> save under the cross-process lock."""
     with state_lock(state_path):
         state = load_state(state_path)
         result = updater(state)
@@ -102,7 +102,7 @@ def update_state_locked(state_path: Path, updater):
 
 
 def load_pending(pending_path: Path) -> dict[str, Any]:
-    """加载待配对的 pre/post 数据。"""
+    """Load the pre/post data awaiting pairing."""
     if pending_path.exists():
         try:
             return json.loads(pending_path.read_text("utf-8"))
@@ -112,14 +112,14 @@ def load_pending(pending_path: Path) -> dict[str, Any]:
 
 
 def save_pending(pending_path: Path, data: dict[str, Any]) -> None:
-    """保存待配对的 pre/post 数据。"""
+    """Save the pre/post data awaiting pairing."""
     pending_path.write_text(json.dumps(data), encoding="utf-8")
 
 
 def ensure_session(state: dict, sid: str) -> dict:
-    """确保某个 session 的状态结构存在，并返回该 session 字典。
+    """Make sure the state structure of a session exists and return that session dict.
 
-    Session 结构：
+    Session structure:
     {
         "skills": {name: {count, first_ts, last_ts, tools, via, source, by_agent}},
         "rules": {name: {count, first_ts, last_ts, tools, via, source, by_agent}},
@@ -127,7 +127,7 @@ def ensure_session(state: dict, sid: str) -> dict:
         "current_agent": str,
         "agent_history": [{ts, agent, evidence}],
         "dispatched": {agent_name: count},
-        "_skills_meta": {...},   # SessionStart 时缓存的 inventory
+        "_skills_meta": {...},   # inventory cached at SessionStart
         "_rules_meta": {...},
     }
     """
@@ -141,7 +141,7 @@ def ensure_session(state: dict, sid: str) -> dict:
             "dispatched": {},
         }
     sess = state[sid]
-    # 保证字段类型正确，兼容旧数据
+    # Make sure the field types are correct, staying compatible with old data
     if not isinstance(sess.get("skills"), dict):
         sess["skills"] = {}
     if not isinstance(sess.get("rules"), dict):
@@ -155,7 +155,7 @@ def ensure_session(state: dict, sid: str) -> dict:
 
 
 def get_devflow_state(state: dict[str, Any], sid: str) -> dict[str, Any]:
-    """返回某个 session 缓存的 devflow 上下文与最近一次 stage 快照（见 devflow.py）。"""
+    """Return the devflow context cached for a session and the latest stage snapshot (see devflow.py)."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return {}
@@ -164,7 +164,7 @@ def get_devflow_state(state: dict[str, Any], sid: str) -> dict[str, Any]:
 
 
 def set_devflow_state(state: dict[str, Any], sid: str, updates: dict[str, Any]) -> None:
-    """合并写入某个 session 的 devflow 缓存字段（`checked` / `context` / `last_snapshot`）。"""
+    """Merge-write the devflow cache fields of a session (`checked` / `context` / `last_snapshot`)."""
     sess = ensure_session(state, sid)
     dv = sess.get("_devflow")
     if not isinstance(dv, dict):
@@ -174,7 +174,7 @@ def set_devflow_state(state: dict[str, Any], sid: str, updates: dict[str, Any]) 
 
 
 def get_latest_session_id(state: dict[str, Any]) -> str | None:
-    """返回 state 中最近启动的 session id。"""
+    """Return the most recently started session id in the state."""
     latest_sid: str | None = None
     latest_started_at = -1.0
     for sid, sess in state.items():
@@ -188,7 +188,7 @@ def get_latest_session_id(state: dict[str, Any]) -> str | None:
 
 
 def get_pending_tool_emits(state_path: Path, sid: str) -> list[dict[str, Any]]:
-    """返回等待与 transcript/message_id 关联的缓冲 tool 事件。"""
+    """Return the buffered tool events waiting to be linked to a transcript/message_id."""
     with state_read_lock(state_path):
         state = load_state(state_path)
     sess = state.get(sid)
@@ -201,7 +201,7 @@ def get_pending_tool_emits(state_path: Path, sid: str) -> list[dict[str, Any]]:
 
 
 def append_pending_tool_emit(state_path: Path, sid: str, tool_event: dict[str, Any]) -> list[dict[str, Any]]:
-    """缓存一条 tool 事件，延后再做 message_id 关联。"""
+    """Buffer a tool event and link its message_id later."""
 
     def _update(state: dict[str, Any]) -> list[dict[str, Any]]:
         sess = ensure_session(state, sid)
@@ -216,7 +216,7 @@ def append_pending_tool_emit(state_path: Path, sid: str, tool_event: dict[str, A
 
 
 def replace_pending_tool_emits(state_path: Path, sid: str, tool_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """覆盖某个 session 的缓冲 tool 事件队列。"""
+    """Overwrite the buffered tool event queue of a session."""
 
     def _update(state: dict[str, Any]) -> list[dict[str, Any]]:
         sess = ensure_session(state, sid)
@@ -236,7 +236,7 @@ def bump_skill(
     submodule: str | None = None,
     agent: str | None = None,
 ) -> None:
-    """增加 skill 使用计数，并按需记录子模块与 agent 维度。"""
+    """Increment the skill usage count and, as needed, record the submodule and agent dimensions."""
     if not name:
         return
     now = time.time()
@@ -262,7 +262,7 @@ def bump_skill(
             rec["source"] = meta["source"]
         if meta.get("version") and not rec.get("version"):
             rec["version"] = meta["version"]
-    # 子模块命中统计
+    # Submodule hit statistics
     if submodule:
         sub_dict = rec.setdefault("submodule_hits", {})
         if not isinstance(sub_dict, dict):
@@ -275,7 +275,7 @@ def bump_skill(
         sh["last_ts"] = now
         if tool and tool not in sh["tools"]:
             sh["tools"].append(tool)
-    # 按 agent 维度统计
+    # Statistics by agent dimension
     if agent:
         ag_dict = rec.setdefault("by_agent", {})
         if not isinstance(ag_dict, dict):
@@ -302,7 +302,7 @@ def bump_rule(
     meta: dict | None = None,
     agent: str | None = None,
 ) -> None:
-    """增加 rule 使用计数。"""
+    """Increment the rule usage count."""
     if not name:
         return
     now = time.time()
@@ -334,8 +334,8 @@ def bump_rule(
 
 
 def prune_sessions(state: dict, max_sessions: int = 5) -> None:
-    """在 state 中只保留最近的 N 个 session。"""
-    # 先过滤掉非 session 键（以下划线开头）
+    """Keep only the N most recent sessions in the state."""
+    # First filter out non-session keys (those starting with an underscore)
     session_keys = [k for k in state if not k.startswith("_")]
     if len(session_keys) > max_sessions:
         to_remove = sorted(
@@ -347,13 +347,13 @@ def prune_sessions(state: dict, max_sessions: int = 5) -> None:
 
 
 def _transcript_scope_key(transcript_path: str | None = None) -> str:
-    """把 transcript 路径归一化成内部 scope key。"""
+    """Normalize a transcript path into the internal scope key."""
     path = str(transcript_path or "").strip()
     return path or "__session__"
 
 
 def _ensure_transcript_scopes(sess: dict) -> dict[str, dict[str, Any]]:
-    """确保 session 下存在 transcript scope 容器，并兼容旧字段迁移。"""
+    """Make sure the transcript scope container exists under the session, migrating old fields for compatibility."""
     scopes = sess.setdefault("_transcripts", {})
     if not isinstance(scopes, dict):
         scopes = {}
@@ -384,7 +384,7 @@ def _get_transcript_scope(
     *,
     create: bool = False,
 ) -> dict[str, Any] | None:
-    """获取指定 transcript 的 scope；必要时按需创建。"""
+    """Get the scope of the given transcript, creating it on demand."""
     scopes = _ensure_transcript_scopes(sess)
     key = _transcript_scope_key(transcript_path)
     scope = scopes.get(key)
@@ -398,7 +398,7 @@ def _get_transcript_scope(
 
 
 def get_transcript_offset(state: dict, sid: str, transcript_path: str | None = None) -> int:
-    """获取某个 session/transcript 最近一次上报的 transcript 文件 offset。"""
+    """Get the transcript file offset last reported for a session/transcript."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return 0
@@ -418,7 +418,7 @@ def set_transcript_offset(
     offset: int,
     transcript_path: str | None = None,
 ) -> None:
-    """在成功上报后持久化 transcript 文件 offset。"""
+    """Persist the transcript file offset after a successful report."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return
@@ -436,7 +436,7 @@ def get_last_cumulative_usage(
     sid: str,
     transcript_path: str | None = None,
 ) -> dict[str, int]:
-    """获取某个 transcript 最近一次上报的累计 token usage。"""
+    """Get the cumulative token usage last reported for a transcript."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return {}
@@ -460,7 +460,7 @@ def set_last_cumulative_usage(
     usage: dict[str, int],
     transcript_path: str | None = None,
 ) -> None:
-    """在处理完一个 turn 后持久化累计 token usage。"""
+    """Persist the cumulative token usage after a turn has been processed."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return
@@ -478,7 +478,7 @@ def get_last_usage_event(
     sid: str,
     transcript_path: str | None = None,
 ) -> dict[str, Any] | None:
-    """获取某个 transcript 最近一次用于去重的 usage 快照。"""
+    """Get the usage snapshot last used for deduplication for a transcript."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return None
@@ -502,7 +502,7 @@ def set_last_usage_event(
     usage_event: dict[str, Any],
     transcript_path: str | None = None,
 ) -> None:
-    """持久化某个 transcript 最近一次用于去重的 usage 快照。"""
+    """Persist the usage snapshot last used for deduplication for a transcript."""
     sess = state.get(sid)
     if not isinstance(sess, dict):
         return
@@ -523,7 +523,7 @@ def claim_transcript_event(
     *,
     max_seen_keys: int = 512,
 ) -> bool:
-    """跨进程原子地声明一个 transcript 作用域内的事件键。"""
+    """Atomically claim an event key within a transcript scope across processes."""
     seen_path = get_transcript_seen_path(state_path)
     scope_key = f"{sid}|{_transcript_scope_key(transcript_path)}"
 
@@ -561,7 +561,7 @@ def commit_transcript_progress(
     offset: int | None = None,
     last_cumulative_usage: dict[str, int] | None = None,
 ) -> None:
-    """在处理完一个窗口后，原子地持久化 transcript 解析进度。"""
+    """Atomically persist the transcript parsing progress after a window has been processed."""
 
     def _update(state: dict[str, Any]) -> None:
         sess = ensure_session(state, sid)

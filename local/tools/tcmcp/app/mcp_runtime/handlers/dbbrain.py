@@ -140,7 +140,7 @@ def handle_process(args, data, selection, *, product: str, kind: str):
 def handle_top_sqls(args, data, selection, *, product: str, kind: str):
     instance_id, region = _instance_id(selection, args.get("instance", ""), kind)
     if not args.get("startTime") or not args.get("endTime"):
-        return fail("startTime 与 endTime 必填，间隔不得超过 7 天")
+        return fail("startTime and endTime are required, and the interval must not exceed 7 days")
     from tencentcloud.dbbrain.v20210527 import models
 
     client = _client(data, region)

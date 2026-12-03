@@ -1,21 +1,21 @@
 <!-- devflow-template: api-docs@1.0 -->
-# API 接口文档
+# API documentation
 
-## 变更概览
+## Change overview
 
-{{说明本次新增、修改或删除的接口及兼容性影响}}
+{{Summarize the endpoints added, changed, or removed, and the compatibility impact}}
 
-## 通用约定
+## Common conventions
 
-{{记录认证、Content-Type、公共响应和错误格式；复用项目已有约定}}
+{{Record authentication, Content-Type, and the shared response and error formats; reuse the project's existing conventions}}
 
-## 接口
+## Endpoints
 
-### {{HTTP 方法}} {{路径}}
+### {{HTTP method}} {{path}}
 
-- 用途：{{接口用途}}
-- 权限：{{认证与授权要求}}
-- 请求：{{路径、查询参数和请求体字段}}
-- 响应：{{状态码和响应字段，并给出必要示例}}
-- 错误：{{错误码、触发条件和响应}}
-- 兼容性：{{新增、变更、废弃或删除的影响}}
+- Purpose: {{what the endpoint is for}}
+- Permissions: {{authentication and authorization requirements}}
+- Request: {{path parameters, query parameters, and request body fields}}
+- Response: {{status codes and response fields, with examples where needed}}
+- Errors: {{error codes, what triggers them, and the response}}
+- Compatibility: {{impact of additions, changes, deprecations, or removals}}

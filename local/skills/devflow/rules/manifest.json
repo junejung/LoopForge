@@ -13,7 +13,7 @@
   "profiles": [
     {
       "id": "frontend",
-      "title": "前端专项规则",
+      "title": "Frontend profile rules",
       "file": "../references/frontend-workflow.md",
       "stages": ["REQUIREMENT", "DESIGN", "IMPLEMENT", "REVIEW", "TEST", "SOLO"],
       "signals": {
@@ -26,7 +26,7 @@
     },
     {
       "id": "backend",
-      "title": "后端、API 与数据专项规则",
+      "title": "Backend, API, and data profile rules",
       "file": "../references/backend-workflow.md",
       "stages": ["REQUIREMENT", "DESIGN", "IMPLEMENT", "REVIEW", "TEST", "SOLO"],
       "signals": {
@@ -38,7 +38,7 @@
     },
     {
       "id": "golang",
-      "title": "Go 专项规则",
+      "title": "Go profile rules",
       "file": "profiles/golang.md",
       "stages": ["DESIGN", "IMPLEMENT", "REVIEW", "TEST", "SOLO"],
       "signals": {
@@ -49,7 +49,7 @@
     },
     {
       "id": "sql",
-      "title": "SQL 与数据变更专项规则",
+      "title": "SQL and data change profile rules",
       "file": "profiles/sql.md",
       "stages": ["DESIGN", "IMPLEMENT", "REVIEW", "TEST", "SOLO"],
       "signals": {
@@ -60,7 +60,7 @@
     },
     {
       "id": "design-implementation",
-      "title": "设计稿实现专项规则",
+      "title": "Design implementation profile rules",
       "file": "../references/design-implementation.md",
       "stages": ["REQUIREMENT", "DESIGN", "IMPLEMENT", "REVIEW", "TEST", "SOLO"],
       "signals": {"state_flag": "requires_design_artifacts"}

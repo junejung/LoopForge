@@ -37,7 +37,7 @@ def handle_list_objects(args, data, selection):
     bucket = _bucket(selection, args.get("bucket", ""))
     limit = int(args.get("limit") or 100)
     if limit < 1 or limit > 1000:
-        return fail("limit 必须在 1 到 1000 之间", "调整 limit 后重试")
+        return fail("limit must be between 1 and 1000", "Adjust limit and retry")
 
     request = {"Bucket": bucket.id, "MaxKeys": limit}
     for arg, sdk_name in (("prefix", "Prefix"), ("delimiter", "Delimiter"), ("marker", "Marker")):

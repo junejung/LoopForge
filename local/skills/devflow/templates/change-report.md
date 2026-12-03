@@ -1,26 +1,26 @@
 <!-- devflow-template: change-report@1.1 -->
-# 变更报告
+# Change report
 
-## 变更摘要
+## Change summary
 
-{{说明实际完成的行为变化}}
+{{Describe the behavior changes actually delivered}}
 
-## 修改文件
+## Files changed
 
-{{逐项列出仓库相对路径及修改目的}}
+{{List each repo-relative path and why it changed}}
 
-## 验证结果
+## Validation results
 
-{{记录实际运行的命令、结果和关键证据}}
+{{Record the commands actually run, their results, and key evidence}}
 
-## 计划偏差
+## Deviations from plan
 
-{{说明相对执行计划的偏差及理由；没有则写“无”}}
+{{Describe deviations from the execution plan and the reasons; write "None" if there are none}}
 
-## API 接口文档
+## API documentation
 
-{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`03-code/api-docs.md`”}}
+{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `03-code/api-docs.md`"}}
 
-## 剩余风险
+## Remaining risks
 
-{{列出尚未消除的风险；没有则写“无”}}
+{{List risks that remain; write "None" if there are none}}

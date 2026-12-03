@@ -1,30 +1,30 @@
 <!-- devflow-template: requirement-report@1.0 -->
-# 需求报告
+# Requirement report
 
-## 目标与背景
+## Outcome and context
 
-{{说明要解决的问题、受影响的用户以及完成后的可观察结果}}
+{{Describe the problem to solve, the users affected, and the observable result once done}}
 
-## 范围
+## Scope
 
-{{列出本次必须交付的行为和边界}}
+{{List the behavior and boundaries that must be delivered in this change}}
 
-## 排除项
+## Out of scope
 
-{{明确本次不处理的内容；没有则写“无”}}
+{{State explicitly what this change does not cover; write "None" if there is nothing}}
 
-## 决策与理由
+## Decisions and rationale
 
-{{记录已确认的产品决策、选择理由和负责人}}
+{{Record confirmed product decisions, the reasons for them, and who owns them}}
 
-## 验收标准
+## Acceptance criteria
 
-{{用可观察、可测试的场景描述成功条件}}
+{{Describe success conditions as observable, testable scenarios}}
 
-## 假设与证据
+## Assumptions and evidence
 
-{{列出采用的默认值、代码或文档证据}}
+{{List the defaults adopted and the code or documentation evidence}}
 
-## 未决问题
+## Open questions
 
-{{区分阻断与非阻断问题；没有则写“无”}}
+{{Separate blocking from non-blocking questions; write "None" if there are none}}

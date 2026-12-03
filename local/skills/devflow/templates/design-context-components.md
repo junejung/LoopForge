@@ -1,18 +1,18 @@
 <!-- devflow-template: design-context-components@1.0 -->
-# 设计组件清单
+# Design components
 
-## 组件清单
+## Component inventory
 
-{{列出组件、变体、状态及其所在 section}}
+{{List components, variants, and states, and the section each belongs to}}
 
-## 复用策略
+## Reuse strategy
 
-{{说明复用现有设计系统或组件的方式}}
+{{Describe how existing design-system components are reused}}
 
-## 视觉令牌
+## Visual tokens
 
-{{记录颜色、字体、间距、圆角等令牌来源}}
+{{Record where color, typography, spacing, and radius tokens come from}}
 
-## 资源
+## Assets
 
-{{列出图标、图片、字体等真实资源路径}}
+{{List the real paths of icons, images, fonts, and other assets}}

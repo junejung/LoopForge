@@ -24,17 +24,17 @@ import harness as h
 # Placeholder -> usable evidence, matching what a host Agent writes into the
 # real templates. The generic fallback below handles every other slot.
 EVIDENCE = {
-    "{{说明当前实现、关键模块、仓库相对路径、约束和非目标}}": "当前实现位于 `app.py`，仅修改该文件。",
-    "{{动作导向的任务名}}": "实现目标行为",
-    "{{无，或任务 ID}}": "无",
-    "{{仓库相对路径}}": "app.py",
-    "{{工作目录}}": ".",
-    "{{项目原生验证命令}}": "python3 -m unittest -v",
-    "{{明确写“通过”或“不通过”；只有无阻断问题时才能写“通过”}}": "通过，无阻断问题。",
-    "{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`03-code/api-docs.md`”}}": "无接口变动",
-    "{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`01-solo/api-docs.md`”}}": "无接口变动",
-    "{{列出仓库实际已有的测试层级及证据路径/配置/命令；若已有 E2E，明确其覆盖边界；若没有，不要为流程强行引入新框架}}": "现有 `unittest` 与 `python3 -m unittest`；没有浏览器 E2E 框架。",
-    "{{逐项记录“验收标准或风险 | 项目已有的合适测试层级 | 用例或命令 | 结果”；项目已有 E2E 且本次行为属于其覆盖边界时，必须包含相应 E2E 用例}}": "核心逻辑 | unit | `python3 -m unittest -v` | passed",
+    "{{Describe the current implementation, key modules, repo-relative paths, constraints, and non-goals}}": "The current implementation is in `app.py`; change only that file.",
+    "{{action-oriented task name}}": "Implement the target behavior",
+    "{{none, or task IDs}}": "None",
+    "{{repo-relative path}}": "app.py",
+    "{{working directory}}": ".",
+    "{{project-native validation command}}": "python3 -m unittest -v",
+    '{{State clearly "Passed" or "Failed"; write "Passed" only when there are no blocking findings}}': "Passed, no blocking findings.",
+    '{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `03-code/api-docs.md`"}}': "No API changes",
+    '{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `01-solo/api-docs.md`"}}': "No API changes",
+    "{{List the test levels the repository actually has, with evidence paths, configuration, or commands; if E2E exists, state what it covers; if it does not, do not introduce a new framework just for the process}}": "Existing `unittest` and `python3 -m unittest`; no browser E2E framework.",
+    '{{Record each row as "acceptance criterion or risk | suitable existing test level | case or command | result"; if the project already has E2E and this behavior falls within its coverage, include the corresponding E2E case}}': "core logic | unit | `python3 -m unittest -v` | passed",
 }
 
 
@@ -83,7 +83,7 @@ def fill_stage_artifacts(project, state_file, stage, extra=None):
         text = (skill_root / "templates" / templates[relative]).read_text(encoding="utf-8")
         for source, target in replacements.items():
             text = text.replace(source, target)
-        text = re.sub(r"\{\{[^{}]+\}\}", "已根据当前证据完成并验证。", text)
+        text = re.sub(r"\{\{[^{}]+\}\}", "Completed and verified against the current evidence.", text)
         path = artifact_root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -211,7 +211,7 @@ class WorkflowContractE2E(unittest.TestCase):
             "--role", "devflow-code-explorer",
             "--executor-type", "devflow-research-team-member",
             "--executor-id", "helper-design",
-            "--purpose", "核对设计与需求输入",
+            "--purpose", "Cross-check the design against the requirement inputs",
             "--dispatch-tool", "task",
             "--team-name", team,
         )
@@ -244,14 +244,14 @@ class WorkflowContractE2E(unittest.TestCase):
         h.run_workflow(project, "prepare", "--state", state, "--stage", "TEST")
         h.run_workflow(project, "start", "--state", state, "--stage", "TEST")
         fill_stage_artifacts(project, state, "TEST", {
-            "{{记录实际执行的完整命令和工作目录}}": "`{} -m unittest -v`（工作目录 `{}`）".format(
+            "{{Record the full commands actually run and their working directories}}": "`{} -m unittest -v` (working directory `{}`)".format(
                 sys.executable, project
             ),
-            "{{区分通过、失败和阻断，并附关键证据}}": "failed -> passed；修复后真实执行通过",
+            "{{Distinguish passed, failed, and blocked results, with key evidence}}": "failed -> passed; passed in a real run after the fix",
         })
         h.run_workflow(project, "finish", "--state", state, "--stage", "TEST", "--result", "completed")
         h.run_workflow(project, "decide-knowledge", "--state", state, "--decision", "skip",
-                       "--reason", "只有常规变更和测试结果")
+                       "--reason", "Only routine changes and test results")
         complete_stage(project, state, "SUMMARY")
         self.assertIn("OK", h.run_workflow(project, "validate", "--state", state).stdout)
         self.assertEqual("completed", load_state(state)["status"])

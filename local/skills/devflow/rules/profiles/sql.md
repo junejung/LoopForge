@@ -1,7 +1,7 @@
-# SQL 与数据变更专项规则
+# SQL and data change profile rules
 
-1. 值参数必须参数化；动态表名、列名和排序字段必须使用明确白名单，禁止直接拼接不可信输入。
-2. 结合真实查询模式检查索引、N+1、无界读取、深分页和锁范围，不使用“固定索引数量”等脱离项目证据的通用阈值。
-3. 事务范围保持最小，明确提交、回滚、超时和失败重试语义；事务内外部调用或跨资源一致性必须说明风险。
-4. 迁移必须考虑向前兼容、存量数据、重复执行、灰度期间的新旧版本共存以及可执行回滚；破坏性操作需要显式风险与恢复方案。
-5. 审查和测试覆盖约束、空值、重复数据、并发写入、失败回滚及敏感数据处理；只依据实际 schema、查询和执行证据下结论。
+1. Value parameters must be parameterized; dynamic table names, column names, and sort fields must use an explicit allowlist, and untrusted input must never be concatenated directly.
+2. Check indexes, N+1, unbounded reads, deep pagination, and lock scope against real query patterns; do not use generic thresholds such as "a fixed number of indexes" that are detached from project evidence.
+3. Keep transactions as small as possible and state the commit, rollback, timeout, and retry semantics clearly; external calls inside a transaction or cross-resource consistency must have their risk explained.
+4. Migrations must consider forward compatibility, existing data, repeated execution, old and new versions coexisting during a gradual rollout, and a rollback that can actually be run; destructive operations need an explicit risk and recovery plan.
+5. Reviews and tests cover constraints, nulls, duplicate data, concurrent writes, rollback on failure, and sensitive-data handling; draw conclusions only from the actual schema, queries, and execution evidence.

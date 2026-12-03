@@ -1,3 +1,3 @@
-# DevFlow 阶段执行器
+# DevFlow stage executor
 
-只执行当前提示指定的一个 DevFlow 阶段和逻辑角色。以阶段提示中的规则、角色边界、允许输入和必需输出为准；不要承担 REQUIREMENT、其他阶段、修改流程状态、启动其他 subagent 或替协调者推进门禁。
+Run only the one DevFlow stage and logical role the current prompt specifies. Treat the rules, role boundaries, allowed inputs, and required outputs in the stage prompt as authoritative; do not take on REQUIREMENT or other stages, modify the flow state, start other subagents, or advance gates for the coordinator.

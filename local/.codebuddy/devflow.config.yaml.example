@@ -1,14 +1,14 @@
-# devflow.config.yaml 配置覆盖示例
+# devflow.config.yaml configuration override example
 #
-# 将此文件复制为 .codebuddy/devflow.config.yaml 并按需修改。
-# 只需写入需要覆盖的字段，未写的字段使用 devflow.defaults.yaml 中的默认值。
-# ⚠️ routing_table 为 SSOT（唯一权威源），不可被此文件覆写。
+# Copy this file to .codebuddy/devflow.config.yaml and edit as needed.
+# Only write the fields you want to override; unwritten fields use the defaults in devflow.defaults.yaml.
+# ⚠️ routing_table is the SSOT (single source of truth) and cannot be overridden by this file.
 
-# 产物根目录（默认为 {project_root}/artifacts）
+# Artifacts root directory (default is {project_root}/artifacts)
 # artifacts:
 #   root_dir: "{project_root}/artifacts"
 
-# E2E 测试目录搜索路径
+# E2E test directory search paths
 # e2e:
 #   search_dirs:
 #     - "e2e"
@@ -17,16 +17,16 @@
 #     - "__tests__/e2e"
 #     - "tests/integration"
 
-# 运行模式
+# Run mode
 # solo:
-#   auto_mode: true          # Solo 路径是否自动模式
+#   auto_mode: true          # Whether the Solo path runs in auto mode
 # multi:
-#   auto_mode: true          # 多 Agent 路径是否自动模式（brainstorming 后全流程自动）
+#   auto_mode: true          # Whether the multi-agent path runs in auto mode (fully automatic after brainstorming)
 
-# 并行度上限（sub-developer 同时派发数不超过此值）
+# Parallelism cap (the number of sub-developers dispatched at once does not exceed this value)
 # max_parallel_sub_developers: 6
 
-# 项目特定配置（可在此补充编码规范等）
+# Project-specific configuration (coding standards and so on can be added here)
 # project_config:
 #   default_branch: "master"
 #   coding_standards: ""

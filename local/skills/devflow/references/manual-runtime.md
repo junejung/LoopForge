@@ -1,27 +1,27 @@
-# 运行时降级
+# Runtime fallback
 
-仅在 Python 或脚本执行不可用时读取。使用宿主的文件读写和 Git 能力执行与脚本相同的流程。
+Read this only when Python or script execution is unavailable. Use the host's file read/write and Git capabilities to run the same flow the scripts would.
 
-## 状态操作
+## State operations
 
-初始化前确认 `artifacts/<slug>/` 不存在；已存在时不得覆盖，恢复旧任务或更换 slug。复制 [workflow-state.json](../templates/workflow-state.json) 到 `artifacts/<slug>/workflow-state.json`，填入时间、当前目录、规模、模式和 [workflow.json](../config/workflow.json) 中对应 route；非 route 阶段标记 `skipped`。设计稿任务将 `requires_design_artifacts` 设为 `true`。medium/large 将 `execution_mode` 设为 `isolated`，并按 [runtime-core.md](runtime-core.md) 选择 `host_adapter`；仅在宿主不能创建独立 Agent 时设为 `single-context`，同时记录并向用户展示 `fallback_reason`。创建产物合同中的目录。
+Before initializing, confirm that `artifacts/<slug>/` does not exist; if it does, do not overwrite it, and either resume the old task or change the slug. Copy [workflow-state.json](../templates/workflow-state.json) to `artifacts/<slug>/workflow-state.json` and fill in the time, current directory, size, mode, and the matching route from [workflow.json](../config/workflow.json); mark stages outside the route `skipped`. For design-mockup tasks, set `requires_design_artifacts` to `true`. For medium/large, set `execution_mode` to `isolated` and choose `host_adapter` per [runtime-core.md](runtime-core.md); set `single-context` only when the host cannot create independent agents, and also record `fallback_reason` and show it to the user. Create the directories in the artifact contract.
 
-每次修改状态前复制为 `workflow-state.json.bak`，然后完整写入新 JSON：
+Before every state change, copy the file to `workflow-state.json.bak`, then write the new JSON in full:
 
-1. `prepare`：仅允许 `stage == next_stage`、无待批准且阶段为 `pending|failed`。先记录必需产物哈希，再复制缺失模板并记录 `prepared_at`；不得覆盖已有产物。
-2. `assign`：REQUIREMENT、SUMMARY 直接登记协调者身份，不创建或分配阶段 Agent；其他 isolated 阶段在 prepare 后创建新 Agent，登记固定逻辑角色、adapter 执行器类型、拓扑和宿主返回的 executor ID。Team adapter 还必须登记状态中的同一个 `team_name`；只读检索 Agent 同理。禁止将普通 subagent 冒充 Team member，也禁止将 reviewer 用于 REVIEW 前调研。
-3. `start`：必须已 prepare；isolated 模式还必须已有合法 assign。改为 `in_progress` 并记录事件和时间。
-4. `completed`：确认必需产物相对 prepare 基线为新建或变化，再检查未填占位、空内容和关键语义；设计稿任务额外检查设计上下文；通过后移动到下一阶段。
-5. `failed`：失败计数加一并清除 prepare 基线；达到 2 次改为 `blocked`。REVIEW 失败回到 IMPLEMENT，其他阶段重试自身。
-6. `overflow`：仅 SOLO 可用；升级为 medium isolated 路由，下一阶段设为 REQUIREMENT。
-7. `manual`：DESIGN、REVIEW、TEST 完成后等待用户批准。
-8. SUMMARY 完成前重新检查所有已完成阶段及产物，通过后才把 workflow 标记为 `completed`。
+1. `prepare`: allowed only when `stage == next_stage`, nothing is awaiting approval, and the stage is `pending|failed`. First record hashes of the required artifacts, then copy the missing templates and record `prepared_at`; never overwrite existing artifacts.
+2. `assign`: REQUIREMENT and SUMMARY directly register the coordinator identity and create or assign no stage agent; other isolated stages create a new agent after prepare and register the fixed logical role, the adapter executor type, the topology, and the executor ID the host returned. Team adapters must also register the same `team_name` from the state; the same applies to read-only research agents. Never pass an ordinary subagent off as a team member, and never use the reviewer for research before REVIEW.
+3. `start`: the stage must already be prepared; isolated mode also needs a valid assign. Change it to `in_progress` and record the event and time.
+4. `completed`: confirm the required artifacts are new or changed relative to the prepare baseline, then check for unfilled placeholders, empty content, and key semantics; design-mockup tasks additionally check the design context; once these pass, move to the next stage.
+5. `failed`: add one to the failure count and clear the prepare baseline; at 2 failures change to `blocked`. A REVIEW failure goes back to IMPLEMENT; other stages retry themselves.
+6. `overflow`: available only to SOLO; escalate to the medium isolated route and set the next stage to REQUIREMENT.
+7. `manual`: wait for user approval after DESIGN, REVIEW, and TEST complete.
+8. Before SUMMARY completes, re-check all completed stages and artifacts, and only then mark the workflow `completed`.
 
-## 人工校验
+## Manual checks
 
-- 计划：Scope、Tasks、Validation、Risks/Rollback 均有非空内容；Scope 含明确文件/目录；每个任务含目标文件；Validation 含可执行命令。
-- 设计：overview、components、至少一个 section 均非空；section 含布局、内容、验证；evidence 至少有一张图片或 PDF。
-- 报告：按模板检查未填写占位项、空正文、内容过少和关键语义；标题措辞差异不作为失败。
-- Git 预检：确认当前目录、仓库根、分支、工作区状态和 remote；脏工作区不得自动清理。
+- Plan: Scope, Tasks, Validation, and Risks/Rollback all have non-empty content; Scope names specific files/directories; every task has target files; Validation contains a runnable command.
+- Design: overview, components, and at least one section are non-empty; each section has layout, content, and validation; evidence has at least one image or PDF.
+- Reports: check against the template for unfilled placeholders, empty bodies, too little content, and key semantics; differences in heading wording are not a failure.
+- Git precheck: confirm the current directory, repository root, branch, working tree state, and remote; never clean a dirty working tree automatically.
 
-无法可靠完成任一检查时将阶段标记为 blocked，不假定通过。
+When you cannot reliably complete any check, mark the stage blocked; do not assume it passed.

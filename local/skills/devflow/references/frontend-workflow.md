@@ -1,8 +1,8 @@
-# 前端流程
+# Frontend flow
 
-1. 从清单和锁文件识别框架、包管理器、设计系统与真实脚本，以项目现有约定为准。
-2. 覆盖加载、空数据、错误、禁用、权限和异步竞态状态；交互组件检查键盘操作、焦点、语义和必要的可访问性名称。
-3. 响应式变更明确关键断点、溢出、长文本和触控行为；设计稿任务同时按 [design-implementation.md](design-implementation.md) 回验视觉证据。
-4. 测试按项目现有能力和风险选择组件/DOM、路由或数据集成；项目已有 E2E 且改动影响其关键用户旅程时同步补齐，未配置 E2E 时不强行引入。沿用项目已有类型检查、lint、测试和构建命令。
+1. Identify the framework, package manager, design system, and real scripts from the manifests and lockfiles, treating the project's existing conventions as authoritative.
+2. Cover loading, empty-data, error, disabled, permission, and async-race states; for interactive components, check keyboard operation, focus, semantics, and necessary accessible names.
+3. For responsive changes, state the key breakpoints, overflow, long text, and touch behavior; for design-mockup tasks, also verify the visual evidence per [design-implementation.md](design-implementation.md).
+4. Choose tests by the project's existing capabilities and the risk: component/DOM, routing, or data integration; when the project already has E2E and the change affects its key user journeys, add to it as well, and when no E2E is configured do not force it in. Reuse the project's existing type-check, lint, test, and build commands.
 
-通用流程、批次、Git 保护和报告规则由核心与阶段规则提供，本 profile 不重复注入。
+The generic flow, batching, Git protection, and reporting rules come from the core and stage rules, and this profile does not inject them again.

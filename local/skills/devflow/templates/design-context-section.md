@@ -1,18 +1,18 @@
 <!-- devflow-template: design-context-section@1.0 -->
-# 设计分段：{{section 名称}}
+# Design section: {{section name}}
 
-## 布局
+## Layout
 
-{{说明容器、网格、对齐、间距和响应式变化}}
+{{Describe the container, grid, alignment, spacing, and responsive changes}}
 
-## 内容
+## Content
 
-{{记录真实文案、数据数量、组件状态和资源}}
+{{Record the real copy, data counts, component states, and assets}}
 
-## 实现映射
+## Implementation mapping
 
-{{列出对应组件、样式和仓库相对路径}}
+{{List the matching components, styles, and repo-relative paths}}
 
-## 验证
+## Validation
 
-{{说明目标视口、对比方法和可接受偏差}}
+{{Describe the target viewports, comparison method, and acceptable deviations}}

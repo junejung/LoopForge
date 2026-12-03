@@ -33,7 +33,7 @@ function AliasInput({
       className="alias"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      aria-label="资源别名"
+      aria-label="Resource alias"
     />
   );
 }
@@ -101,7 +101,7 @@ export function ResourcePanel({
   if (!products.length) {
     return (
       <div className="empty-card">
-        <p className="empty">先回到上一步勾选产品。</p>
+        <p className="empty">Go back and select products first.</p>
       </div>
     );
   }
@@ -223,7 +223,7 @@ function ProductFetchCard({
       <header className="fetch-card-head">
         <span className="dot" style={{ background: color }} />
         <h3>{title}</h3>
-        <span className="count-pill">{boundCount} 已绑定</span>
+        <span className="count-pill">{boundCount} bound</span>
       </header>
       <div className="fetch-toolbar">
         <select
@@ -241,13 +241,13 @@ function ProductFetchCard({
           ))}
         </select>
         <button className="btn" type="button" onClick={() => onFetch(region)} disabled={loading || !region}>
-          {loading ? "拉取中…" : `拉取 ${regionName}`}
+          {loading ? "Fetching..." : `Fetch ${regionName}`}
         </button>
-        <input className="search-mini" placeholder="筛选名称 / ID" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search-mini" placeholder="Filter by name / ID" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {pulled.length ? (
         <div className="region-chips">
-          <span className="region-chips-empty">已拉取</span>
+          <span className="region-chips-empty">Fetched</span>
           {pulled.map((id) => (
             <button
               key={id}
@@ -263,7 +263,7 @@ function ProductFetchCard({
       {error ? <div className="err">{error}</div> : null}
       <div className="transfer">
         <div className="transfer-pane">
-          <h4>待选 · {regionName}</h4>
+          <h4>Available · {regionName}</h4>
           <div className="transfer-list">
             {product === "cls" ? (
               <CLSPool
@@ -299,7 +299,7 @@ function ProductFetchCard({
           </span>
         </div>
         <div className="transfer-pane">
-          <h4>已绑定</h4>
+          <h4>Bound</h4>
           <div className="transfer-list">
             {product === "cls" ? (
               <CLSBound bound={bound} onAlias={onAlias} onRemove={onRemoveTopic} />
@@ -359,8 +359,8 @@ function SimplePool({
 }) {
   const boundIds = new Set(bound[kind].map((x) => x.id));
   const rows = items.filter((r) => !boundIds.has(r.id) && match(q, r.name, r.id, r.region || ""));
-  if (!fetched) return <p className="empty">选好地域后点拉取，只拉这一类产品。</p>;
-  if (!rows.length) return <p className="empty">{q ? "没有匹配的资源" : "这个地域没有可添加的实例"}</p>;
+  if (!fetched) return <p className="empty">Pick a region and click Fetch; only this product is fetched.</p>;
+  if (!rows.length) return <p className="empty">{q ? "No matching resources" : "No instances to add in this region"}</p>;
   return (
     <>
       {rows.map((r) => (
@@ -388,7 +388,7 @@ function SimpleBound({
   onRemove: (kind: SimpleKind, id: string) => void;
 }) {
   const rows = bound[kind];
-  if (!rows.length) return <p className="empty">点击左侧资源后会出现在这里。</p>;
+  if (!rows.length) return <p className="empty">Resources you click on the left appear here.</p>;
   return (
     <>
       {rows.map((r) => (
@@ -402,7 +402,7 @@ function SimpleBound({
           </div>
           <AliasInput value={r.alias} onChange={(v) => onAlias(kind, r.id, v)} />
           <button className="btn ghost" type="button" onClick={() => onRemove(kind, r.id)}>
-            移除
+            Remove
           </button>
         </div>
       ))}
@@ -427,8 +427,8 @@ function TDSQLCPool({
   const rows = items.filter(
     (r) => !boundIds.has(r.id) && match(q, r.name, r.id, String(r.extra?.instanceId || ""), r.region || ""),
   );
-  if (!fetched) return <p className="empty">选好地域后点拉取，只拉 TDSQL-C 集群。</p>;
-  if (!rows.length) return <p className="empty">{q ? "没有匹配的资源" : "这个地域没有可添加的集群"}</p>;
+  if (!fetched) return <p className="empty">Pick a region and click Fetch; only TDSQL-C clusters are fetched.</p>;
+  if (!rows.length) return <p className="empty">{q ? "No matching resources" : "No clusters to add in this region"}</p>;
   return (
     <>
       {rows.map((r) => {
@@ -456,7 +456,7 @@ function TDSQLCBound({
   onAlias: (kind: string, id: string, alias: string) => void;
   onRemove: (clusterId: string) => void;
 }) {
-  if (!bound.tdsqlc.length) return <p className="empty">点击左侧资源后会出现在这里。</p>;
+  if (!bound.tdsqlc.length) return <p className="empty">Resources you click on the left appear here.</p>;
   return (
     <>
       {bound.tdsqlc.map((r) => (
@@ -473,7 +473,7 @@ function TDSQLCBound({
           </div>
           <AliasInput value={r.alias} onChange={(v) => onAlias("tdsqlc", r.clusterId, v)} />
           <button className="btn ghost" type="button" onClick={() => onRemove(r.clusterId)}>
-            移除
+            Remove
           </button>
         </div>
       ))}
@@ -494,7 +494,7 @@ function CLSPool({
   fetched: boolean;
   onAdd: (logset: ListedLogset, topic: ListedLogset["topics"][number]) => void;
 }) {
-  if (!fetched) return <p className="empty">选好地域后点拉取，只拉该地域的日志集和主题。</p>;
+  if (!fetched) return <p className="empty">Pick a region and click Fetch; only the log sets and topics of that region are fetched.</p>;
   const visible = items
     .map((ls) => ({
       ...ls,
@@ -505,7 +505,7 @@ function CLSPool({
       }),
     }))
     .filter((ls) => ls.topics.length);
-  if (!visible.length) return <p className="empty">{q ? "没有匹配的主题" : "这个地域没有可添加的日志主题"}</p>;
+  if (!visible.length) return <p className="empty">{q ? "No matching topics" : "No log topics to add in this region"}</p>;
   return (
     <>
       {visible.map((ls) => (
@@ -540,7 +540,7 @@ function CLSBound({
   onAlias: (kind: string, id: string, alias: string, extra?: string) => void;
   onRemove: (logsetId: string, topicId: string) => void;
 }) {
-  if (!bound.cls.length) return <p className="empty">点击左侧主题后会出现在这里。</p>;
+  if (!bound.cls.length) return <p className="empty">Topics you click on the left appear here.</p>;
   return (
     <>
       {bound.cls.map((ls) => (
@@ -560,7 +560,7 @@ function CLSBound({
               </div>
               <AliasInput value={tp.alias} onChange={(v) => onAlias("cls", tp.id, v, ls.logsetId)} />
               <button className="btn ghost" type="button" onClick={() => onRemove(ls.logsetId, tp.id)}>
-                移除
+                Remove
               </button>
             </div>
           ))}

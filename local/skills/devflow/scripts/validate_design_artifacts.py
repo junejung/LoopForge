@@ -36,10 +36,11 @@ def validate_design_context(root: Path) -> List[str]:
         errors.append("missing sections/*.md")
     for path in section_files:
         items = sections(path.read_text(encoding="utf-8"))
+        # i18n:zh-compat - Chinese heading aliases keep older design context files valid
         for aliases, label in (
             (["layout", "布局"], "layout"),
             (["content", "文案", "内容"], "content"),
-            (["validation", "回验", "验证"], "validation"),
+            (["validation", "回验", "验证"], "validation"),  # i18n:zh-compat
         ):
             found = find_section(items, aliases)
             if found is None or is_placeholder(found[1]):

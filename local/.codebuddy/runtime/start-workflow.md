@@ -1,322 +1,322 @@
-# Main Agent 调度协议（Team 模式）
+# Main Agent dispatch protocol (Team mode)
 
-Main Agent 作为 team lead，通过 `workflow-state.json` + `send_message` 驱动工作流。
+The Main Agent acts as the team lead and drives the workflow through `workflow-state.json` + `send_message`.
 
-## 启动协议
+## Startup protocol
 
-### Step -1：清理本任务同名 Team（安全清理）⚠️
+### Step -1: Clean up a same-named Team for this task (safe cleanup) ⚠️
 
-每次启动新工作流前，**只清理与本次 TASK_SLUG 同名的残留 team**，防止误删并行任务：
+Before every new workflow starts, **clean up only a leftover team with the same name as this TASK_SLUG**, so that parallel tasks are not deleted by mistake:
 
-1. 计算本次 team 名称：`multi-agents-devflow-${TASK_SLUG}`
-2. 扫描 `.codebuddy/teams/` 目录，检查是否存在同名 team 目录
-3. 若存在同名残留 team：
-   - 尝试 `team_delete()` 清理该特定 team
-   - 若 `team_delete()` 失败，直接删除 `.codebuddy/teams/multi-agents-devflow-${TASK_SLUG}/` 目录
-4. 确认同名 team 已清理后继续
+1. Compute this team's name: `multi-agents-devflow-${TASK_SLUG}`
+2. Scan the `.codebuddy/teams/` directory for a team directory with the same name
+3. If a leftover team with the same name exists:
+   - Try to clean up that specific team with `team_delete()`
+   - If `team_delete()` fails, delete the `.codebuddy/teams/multi-agents-devflow-${TASK_SLUG}/` directory directly
+4. Continue after confirming the same-named team is gone
 
-> ⛔ **禁止清理其他 team**：多实例并行场景下（多 IDE / 多 CodeBuddy Code），其他 `multi-agents-devflow-{OTHER_SLUG}` team 属于其他正在运行的任务，不得触碰。
+> ⛔ **Never clean up other teams**: in multi-instance parallel scenarios (several IDEs / several CodeBuddy Code processes), other `multi-agents-devflow-{OTHER_SLUG}` teams belong to other tasks that are still running and must not be touched.
 
-### Step 0：读取配置（最小必要）⚡
+### Step 0: Read configuration (minimum necessary) ⚡
 
-读取文件（**仅读必要项，禁止一次性加载全部文件**）：
-1. `assets/devflow.defaults.yaml` — 默认配置（含 routing_table SSOT）
-2. 可选：`.codebuddy/devflow.config.yaml`（用户覆写，不存在则跳过）
+Read these files (**read only what is needed; never load all files at once**):
+1. `assets/devflow.defaults.yaml` — default configuration (including the routing_table SSOT)
+2. Optional: `.codebuddy/devflow.config.yaml` (user override; skip if it does not exist)
 
-> ⚠️ **延迟加载原则**：
-> - `runtime/workflow-state-spec.md` → 延迟到首次写 `workflow-state.json` 时再读取
-> - Agent / Skill 文件 → **不做存在性校验**（由框架维护，不会缺失）
-> - 目标：首次 API 调用上下文尽可能小，加速启动响应
+> ⚠️ **Lazy-loading principle**:
+> - `runtime/workflow-state-spec.md` → deferred until the first write of `workflow-state.json`
+> - Agent / Skill files → **no existence check** (maintained by the framework, never missing)
+> - Goal: keep the context of the first API call as small as possible, so startup responds faster
 
-完成：配置合并 → Routing Table 加载
+Done: configuration merged → Routing Table loaded
 
-### Step 1：工作区初始化
+### Step 1: Workspace initialization
 
-1. 初始化 `workflow-state.json`（从 `assets/workflow-state-template.json` 模板）
-2. 填充顶层字段，`runtime_mode = "ide"`
+1. Initialize `workflow-state.json` (from the `assets/workflow-state-template.json` template)
+2. Fill in the top-level fields, `runtime_mode = "ide"`
 3. `last_event = "workflow_initialized"`
 
-### Step 2：Phase 0 初始化 + 大小判定（Main Agent 直接执行）⭐
+### Step 2: Phase 0 initialization + size classification (done directly by the Main Agent) ⭐
 
-Main Agent 直接完成 Phase 0，**不派发给 leader**：
+The Main Agent completes Phase 0 directly and **does not dispatch it to leader**:
 
-1. 解析需求输入（标题 + 描述），生成 TASK_SLUG
-   - TASK_SLUG 清洗：去除 `/ \ : * ? " < > |` + 控制字符，空格→`_`，超 40 字符截断
-2. 计算 `artifacts_dir = {ARTIFACTS_ROOT}/{TASK_SLUG}/`（⚠️ **必须包含 TASK_SLUG 子目录**，遵循 G3 产物隔离规则）
-3. 创建目录骨架：**所有子目录直接创建在 `{artifacts_dir}/` 下**（01-requirement / 02-design / 03-code / 04-e2e / 05-knowledge / 01-solo）。同时确保 `{ARTIFACTS_ROOT}/knowledge/` 全局知识目录存在。
-4. **3 维度打分**（代码改动量 / 影响模块数 / 风险等级）→ size_class ∈ {small, medium, large}
-5. 处理需求报告：
-   - small：写入 `{artifacts_dir}/01-requirement/requirement-report.md`，记录原始需求和 Phase 0 的轻量理解，供 solo-developer 使用
-   - medium/large：暂不创建需求报告；仅在 Step 2.5.3 需求澄清完成后写入，避免未完成文件被下游误判为 TASK-01 已完成
-6. 更新 `workflow-state.json`：写入 `artifacts_dir`、`size_class`
-7. **写入 decisions[]**：`kind = "phase0_size_judge"`，payload 必含三元组数组 `[{name: "代码改动量", measured: <实测值>, bucket: "small|medium|large"}, ...]`
+1. Parse the requirement input (title + description) and generate the TASK_SLUG
+   - TASK_SLUG sanitizing: strip `/ \ : * ? " < > |` + control characters, replace spaces with `_`, truncate beyond 40 characters
+2. Compute `artifacts_dir = {ARTIFACTS_ROOT}/{TASK_SLUG}/` (⚠️ **it must include the TASK_SLUG subdirectory**, following the G3 artifact isolation rule)
+3. Create the directory skeleton: **create all subdirectories directly under `{artifacts_dir}/`** (01-requirement / 02-design / 03-code / 04-e2e / 05-knowledge / 01-solo). Also make sure the `{ARTIFACTS_ROOT}/knowledge/` global knowledge directory exists.
+4. **3-dimension scoring** (code change volume / number of modules affected / risk level) → size_class ∈ {small, medium, large}
+5. Handle the requirement report:
+   - small: write `{artifacts_dir}/01-requirement/requirement-report.md`, recording the original requirement and the lightweight Phase 0 understanding, for solo-developer to use
+   - medium/large: do not create the requirement report yet; write it only after the Step 2.5.3 requirement clarification is complete, so that an unfinished file is not mistaken downstream for a completed TASK-01
+6. Update `workflow-state.json`: write `artifacts_dir` and `size_class`
+7. **Write decisions[]**: `kind = "phase0_size_judge"`, the payload must contain an array of triples `[{name: "code change volume", measured: <measured value>, bucket: "small|medium|large"}, ...]`
 
-### Step 2.1：创建 Team + 按 size_class 预 spawn 角色
+### Step 2.1: Create the Team + pre-spawn roles by size_class
 
 1. `team_create(team_name="multi-agents-devflow-${TASK_SLUG}")`
-2. **按 size_class 分流预 spawn**（并行创建，全部待命等待唤醒）：
-   - `small` → 仅 `solo-developer`，最终汇总也由其完成
-   - `medium / large` → `architect`、`developer`、`code-reviewer`、`test-engineer`、`knowledge-engineer`、`leader`
+2. **Pre-spawn by size_class** (create in parallel, all on standby waiting to be woken):
+   - `small` → only `solo-developer`, which also does the final summary
+   - `medium / large` → `architect`, `developer`, `code-reviewer`, `test-engineer`, `knowledge-engineer`, `leader`
 
-> ⭐ **prompt 注入规则**：每个角色的 `prompt` 参数必须包含 `devflow.defaults.yaml` 中的 `global_agent_rules` 内容。
-> 格式为：`"待命，监听 main 唤醒。\n\n" + global_agent_rules`
-> 这确保所有 agent 都明确知道必须发给 "main" 而非 "leader"。
+> ⭐ **Prompt injection rule**: each role's `prompt` parameter must include the `global_agent_rules` content from `devflow.defaults.yaml`.
+> Format: `"Standby, listening for a wake-up from main.\n\n" + global_agent_rules`
+> This makes sure every agent knows it must send to "main" and not to "leader".
 
 ```
-# global_agent_rules 来自 devflow.defaults.yaml，启动时已加载
-GLOBAL_RULES = config.global_agent_rules  # 即上文的【全局通信规则 ⭐⭐⭐】文本
+# global_agent_rules comes from devflow.defaults.yaml and is already loaded at startup
+GLOBAL_RULES = config.global_agent_rules  # i.e. the [Global communication rules ⭐⭐⭐] text above
 
 # size_class == small
 Task(name="solo-developer", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="solo-developer", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 
 # size_class in {medium, large}
 Task(name="architect", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="architect", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 Task(name="developer", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="developer", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 Task(name="code-reviewer", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="code-reviewer", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 Task(name="test-engineer", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="test-engineer", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 Task(name="knowledge-engineer", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="knowledge-engineer", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 Task(name="leader", team_name="multi-agents-devflow-${TASK_SLUG}",
      subagent_name="leader", mode="bypassPermissions",
-     prompt="待命，监听 main 唤醒。\n\n" + GLOBAL_RULES)
+     prompt="Standby, listening for a wake-up from main.\n\n" + GLOBAL_RULES)
 ```
 
-3. 按 `size_class` 路由：small → 直接进入 Step 3（派发 solo-developer）| medium/large → 进入 Step 2.5（需求分析+澄清）
+3. Route by `size_class`: small → go straight to Step 3 (dispatch solo-developer) | medium/large → go to Step 2.5 (requirement analysis + clarification)
 
-`SOLO_overflow` 时，Main Agent 强制升级为 medium/large，补 spawn 上述 6 个 multi 角色，再派发 architect。
+On `SOLO_overflow`, the Main Agent forces an upgrade to medium/large, spawns the 6 multi roles above as well, then dispatches architect.
 
-### Step 2.5：需求分析 + 澄清（Main Agent 直接执行，含人机交互）⭐⭐⭐
+### Step 2.5: Requirement analysis + clarification (done directly by the Main Agent, includes human interaction) ⭐⭐⭐
 
-**触发条件**：Phase 0 完成后，`size_class ∈ {medium, large}`
-**跳过条件**：`size_class == small` → 直接进入 Step 3 调度循环（派发 solo-developer）
+**Trigger**: after Phase 0 completes, `size_class ∈ {medium, large}`
+**Skip condition**: `size_class == small` → go straight to the Step 3 dispatch loop (dispatch solo-developer)
 
-> ⚠️ 核心原则（Rule G5.1）：Main Agent 是 team lead，是唯一与用户交互的角色。
-> 需求分析 + 澄清是整个流程中**唯一的人工交互环节**，完成后全自动流转。
+> ⚠️ Core principle (Rule G5.1): the Main Agent is the team lead and the only role that interacts with the user.
+> Requirement analysis + clarification is the **only human interaction step** in the whole flow; after it completes, the flow advances fully automatically.
 
-#### 2.5.1 代码调研（委托 code-explorer subagent，结果不进 Main 上下文）⚡⭐
+#### 2.5.1 Code research (delegated to a code-explorer subagent; results stay out of Main's context) ⚡⭐
 
-> 🎯 **Token 优化（方案 1）**：Main Agent **不亲自** read/search 代码库，而是通过 `Task` 工具派发 `code-explorer` subagent 完成调研。subagent 的 read/search tool_result **不进入 Main Agent 上下文**，Main 只回收一份压缩摘要——避免这批一次性调研结果在后续每次派发时被反复重放。
+> 🎯 **Token optimization (option 1)**: the Main Agent **does not** read/search the codebase itself. Instead it dispatches a `code-explorer` subagent through the `Task` tool to do the research. The subagent's read/search tool_results **do not enter the Main Agent's context**; Main only gets back a compressed summary, which avoids replaying this one-off research on every later dispatch.
 
-Main Agent 执行：
+The Main Agent runs:
 
 ```
 Task(subagent_name="code-explorer",
-     description="需求代码库调研",
-     prompt="""针对需求【{标题} + {描述}】做只读调研，产出结构化压缩摘要。
-       调研目标：
-       1. 代码库调研：相关模块 / 文件路径 / 现有接口定义
-       2. 影响面识别：涉及的模块 / 服务 / 数据库表 / 上下游依赖
-       3. 技术约束梳理：现有架构限制 / 兼容性要求 / 性能瓶颈
-       4. 初步方案构思：可能的实现方向（1–2 条）
+     description="Requirement codebase research",
+     prompt="""Do read-only research for the requirement [{title} + {description}] and produce a structured, compressed summary.
+       Research goals:
+       1. Codebase research: relevant modules / file paths / existing interface definitions
+       2. Impact analysis: the modules / services / database tables / upstream and downstream dependencies involved
+       3. Technical constraints: existing architecture limits / compatibility requirements / performance bottlenecks
+       4. Preliminary design thinking: possible implementation directions (1-2)
 
-       约束：
-       - tool call（read/search）总计 ≤ 15 次，优先 codebase_search，够用就停
-       - 单文件只读关键片段（路由/结构体/接口签名），不超过 200 行
-       - **只返回摘要（≤ 500 字），禁止回传大段源码**
+       Constraints:
+       - Total tool calls (read/search) ≤ 15; prefer codebase_search and stop once you have enough
+       - Read only the key fragments of a file (routes/structs/interface signatures), at most 200 lines
+       - **Return only a summary (≤ 500 words); never send back large blocks of source code**
 
-       输出格式（4 段）：
-       ## 相关模块与文件
-       ## 影响面（模块/服务/接口/数据库表）
-       ## 技术约束与风险
-       ## 初步实现方向""")
+       Output format (4 sections):
+       ## Relevant modules and files
+       ## Impact (modules/services/interfaces/database tables)
+       ## Technical constraints and risks
+       ## Preliminary implementation direction""")
 ```
 
-- Main Agent 仅拿回 code-explorer 的 **≤500 字摘要**，作为 2.5.2 brainstorming 的输入（暂存上下文，不写文件）。
-- ⛔ **禁止 Main Agent 亲自大规模 read/search 代码库**——调研必须走 code-explorer subagent。
+- The Main Agent gets back only code-explorer's **summary of ≤500 words**, held in context (not written to a file) as input to the 2.5.2 brainstorming.
+- ⛔ **The Main Agent must not read/search the codebase at scale itself**; the research must go through the code-explorer subagent.
 
-#### 2.5.2 需求澄清 — brainstorming（Main Agent 与用户多轮对话）
+#### 2.5.2 Requirement clarification — brainstorming (the Main Agent in multi-turn dialogue with the user)
 
-**执行方式**：Main Agent 调用 `use_skill("brainstorming")`
+**How to run**: the Main Agent calls `use_skill("brainstorming")`
 
-⚠️ **devflow 上下文覆盖**：调用 brainstorming 时，Main Agent 必须注入以下上下文指令，覆盖 brainstorming 的默认行为：
-
-```
-【devflow 上下文覆盖】
-1. 产物输出路径：brainstorming 完成后，将产出写到 `{artifacts_dir}/01-requirement/requirement-report.md`
-   （⛔ 禁止写到 docs/superpowers/specs/ 或其他默认路径）
-2. 跳过 writing-plans：brainstorming 结束后不要调用 writing-plans skill
-   （任务拆分由后续 architect 阶段统一负责，避免重复）
-3. 产物内容要求：requirement-report.md 必须包含以下两部分：
-   Part 1 — AI 需求分析（来自 Step 2.5.1 的分析结果）：
-   - 项目现状与相关代码摘要
-   - 影响面分析（模块/服务/接口/数据库表）
-   - 技术约束与风险
-   Part 2 — 需求澄清结论（brainstorming 对话产出）：
-   - 澄清 Q&A 清单
-   - 收敛结论与排除项
-   - 用户确认的设计方向
-   - 方案选型及 trade-off
-4. 前置上下文：已由 code-explorer 完成以下代码库调研，请基于此向用户提问：
-   {Step 2.5.1 code-explorer 回收的调研摘要}
-```
-
-brainstorming skill 的步骤：
-1. 基于 Main Agent 提供的 code-explorer 调研摘要，精准提问（比无上下文更高质量）
-2. 逐个向用户提问（苏格拉底式，一次一个问题）
-3. 提出 2-3 个方案及 trade-off，给出推荐
-4. 分段展示设计，每段等用户确认
-5. 收敛为最终设计结论
-
-> ⛔ **禁止将 brainstorming 委托给 team member**（team member 无法与用户交互）
-
-#### 2.5.3 保存需求报告
-
-brainstorming 完成后：
-1. 将产出保存到 `{artifacts_dir}/01-requirement/requirement-report.md`（含 AI 需求分析 + 澄清结论）
-2. 更新 `workflow-state.json`：追加 `decisions[]` 记录 `kind="requirement_analysis_completed"`
-
-#### 2.5.4 上下文压缩检查点（进入派发循环前必做）⭐
-
-> 🎯 **Token 优化（方案 2）**：code-explorer 调研摘要 + brainstorming 多轮对话的产物已**全部持久化到 `requirement-report.md`**，其在 Main Agent 会话中的详细历史对后续"派发循环"已无价值。进入调度循环前主动压缩，让派发循环从一个**轻量、干净**的上下文起步，避免这些一次性重上下文跟着 6+ 次派发反复重放。
-
-触发条件：`config.multi.compact_after_brainstorming == true`（默认 true）。
-
-1. **若运行时支持显式压缩** → 执行 compact / clear，仅保留下述【派发交接卡】
-2. **若不支持** → Main Agent 显式输出并锚定【派发交接卡】，此后派发循环**仅依赖它 + workflow-state.json + requirement-report.md（按需回读）**，不再引用调研/对话原文
+⚠️ **devflow context override**: when calling brainstorming, the Main Agent must inject the following context instructions to override brainstorming's default behavior:
 
 ```
-【派发交接卡】（≤200 字，派发循环唯一需要的常驻上下文）
+[devflow context override]
+1. Output path: when brainstorming finishes, write the output to `{artifacts_dir}/01-requirement/requirement-report.md`
+   (⛔ never write to docs/superpowers/specs/ or any other default path)
+2. Skip writing-plans: do not call the writing-plans skill after brainstorming ends
+   (task splitting is handled by the later architect stage alone, to avoid duplication)
+3. Output requirements: requirement-report.md must contain these two parts:
+   Part 1 — AI requirement analysis (from the Step 2.5.1 analysis):
+   - Current project state and a summary of the relevant code
+   - Impact analysis (modules/services/interfaces/database tables)
+   - Technical constraints and risks
+   Part 2 — Requirement clarification conclusions (output of the brainstorming dialogue):
+   - The clarification Q&A list
+   - Converged conclusions and excluded items
+   - The design direction the user confirmed
+   - Option selection and trade-offs
+4. Prior context: code-explorer has already done the following codebase research; ask the user questions based on it:
+   {the research summary returned by code-explorer in Step 2.5.1}
+```
+
+The brainstorming skill's steps:
+1. Based on the code-explorer research summary provided by the Main Agent, ask precise questions (higher quality than asking with no context)
+2. Ask the user questions one at a time (Socratic style, one question at a time)
+3. Propose 2-3 options with their trade-offs and give a recommendation
+4. Present the design in sections, waiting for user confirmation after each
+5. Converge on the final design conclusions
+
+> ⛔ **Never delegate brainstorming to a team member** (team members cannot interact with the user)
+
+#### 2.5.3 Save the requirement report
+
+After brainstorming completes:
+1. Save the output to `{artifacts_dir}/01-requirement/requirement-report.md` (including the AI requirement analysis + clarification conclusions)
+2. Update `workflow-state.json`: append a `decisions[]` record with `kind="requirement_analysis_completed"`
+
+#### 2.5.4 Context compaction checkpoint (required before entering the dispatch loop) ⭐
+
+> 🎯 **Token optimization (option 2)**: the code-explorer research summary and the output of the multi-turn brainstorming dialogue have **all been persisted to `requirement-report.md`**, so their detailed history in the Main Agent session has no further value for the dispatch loop that follows. Compact proactively before entering the dispatch loop so it starts from a **light, clean** context, and these one-off heavy contexts are not replayed across 6+ dispatches.
+
+Trigger: `config.multi.compact_after_brainstorming == true` (default true).
+
+1. **If the runtime supports explicit compaction** → run compact / clear, keeping only the [dispatch handoff card] below
+2. **If it does not** → the Main Agent explicitly outputs and anchors the [dispatch handoff card]; from then on the dispatch loop **relies only on it + workflow-state.json + requirement-report.md (re-read on demand)** and no longer refers to the research/dialogue text
+
+```
+[Dispatch handoff card] (≤200 words, the only resident context the dispatch loop needs)
 - task_id / task_slug / size_class
 - artifacts_dir / workflow_state_path
-- requirement_report: 01-requirement/requirement-report.md（需求细节全在此，下游自读）
-- 当前：last_event = "TASK-01_completed" / next_target = "architect"
+- requirement_report: 01-requirement/requirement-report.md (all requirement details are here; downstream roles read it themselves)
+- Current: last_event = "TASK-01_completed" / next_target = "architect"
 ```
 
-> ⛔ 下游角色（architect 等）本就从 `requirement-report.md` 读取需求细节，Main 无需在上下文里保留 brainstorming 对话原文。
+> ⛔ Downstream roles (architect and others) read the requirement details from `requirement-report.md` anyway, so Main does not need to keep the brainstorming dialogue text in context.
 
-#### 2.5.5 自动流转
+#### 2.5.5 Automatic handoff
 
-需求分析+澄清完成后：
-1. 更新 `workflow-state.json`：`last_event = "TASK-01_completed"` / `next_target = "architect"`
-2. **进入 Step 3 调度循环**，触发 `TASK-01_completed` → `send_message(recipient="architect")` 派发 TASK-02
-（⛔ 不再展示规划摘要等用户确认，brainstorming 的多轮对话本身已完成充分确认）
+After requirement analysis + clarification completes:
+1. Update `workflow-state.json`: `last_event = "TASK-01_completed"` / `next_target = "architect"`
+2. **Enter the Step 3 dispatch loop**, which triggers `TASK-01_completed` → `send_message(recipient="architect")` to dispatch TASK-02
+(⛔ Do not show a planning summary for user confirmation again; the brainstorming multi-turn dialogue has already provided enough confirmation)
 
-### Step 3：调度循环
+### Step 3: Dispatch loop
 
-> ⭐ **Auto-Dispatch Hook（方案 4）**：`*_completed` 事件的派发由 PreToolUse hook 自动完成——
-> hook 拦截 member 的 send_message，用 modifiedInput 把 recipient 从 "main" 改为下游角色，
-> 并注入 member 预组装的 dispatch_prompt。**消息直达下游，main 不被唤醒，零 LLM token 消耗。**
+> ⭐ **Auto-Dispatch Hook (option 4)**: the dispatch of `*_completed` events is done automatically by a PreToolUse hook —
+> the hook intercepts a member's send_message, uses modifiedInput to change the recipient from "main" to the downstream role,
+> and injects the dispatch_prompt the member pre-assembled. **The message goes straight to the downstream role; main is not woken, at zero LLM token cost.**
 >
-> Hook 脚本：`.codebuddy/hooks/devflow-auto-dispatch.py`（配置见 `devflow.defaults.yaml.auto_dispatch`）
+> Hook script: `.codebuddy/hooks/devflow-auto-dispatch.py` (configuration in `devflow.defaults.yaml.auto_dispatch`)
 >
-> **Member 责任**：完成时在 send_message payload 中携带 `dispatch_prompt` 字段（global_agent_rules 第 8 条）。
-> 这是 auto-dispatch 的硬前提——缺字段时 hook 放行给 main，main 自行组装（兜底）。
+> **Member responsibility**: on completion, include a `dispatch_prompt` field in the send_message payload (item 8 of global_agent_rules).
+> This is a hard prerequisite of auto-dispatch — when the field is missing the hook lets the message through to main, and main assembles it itself (fallback).
 >
-> **仍需 main 参与的场景（hook 放行）**：
-> - `*_failed` → main 判断 retry_count 后决定重试或暂停
-> - `manual_gates` 事件（auto_mode=false 时）→ main 暂停等用户确认
-> - `workflow_completed` → main 执行清理（shutdown + team_delete）
-> - `SOLO_overflow` → main 重新 Phase 0 判定
-> - `shutdown_request/response` → 清理流程
-> - payload 缺 dispatch_prompt 或 next_target → main 兜底组装
+> **Scenarios that still need main (the hook lets them through)**:
+> - `*_failed` → main checks retry_count and decides whether to retry or pause
+> - `manual_gates` events (when auto_mode=false) → main pauses for user confirmation
+> - `workflow_completed` → main runs cleanup (shutdown + team_delete)
+> - `SOLO_overflow` → main reruns the Phase 0 classification
+> - `shutdown_request/response` → cleanup flow
+> - payload missing dispatch_prompt or next_target → main assembles it as a fallback
 
-Main Agent 监听 team member 的 `send_message` → **从 payload 提取 event/next_target**（方案 3，避免重读膨胀 JSON）→ **Rule G8 校验** → **手动模式门控** → `send_message` 唤醒下游 → 审计记录
+The Main Agent listens for team members' `send_message` → **extracts event/next_target from the payload** (option 3, avoiding a re-read of the bloated JSON) → **Rule G8 check** → **manual-mode gate** → `send_message` wakes the downstream role → audit record
 
-> 注：auto-dispatch hook 接管后，main 在 happy path 下**不会被唤醒**。
-> 上述"从 payload 提取 → 校验 → 唤醒"仅在 fallback 场景执行。
+> Note: once the auto-dispatch hook takes over, main is **not woken** on the happy path.
+> The "extract from payload → check → wake" above runs only in fallback scenarios.
 
-#### 手动模式门控（auto_mode: false 时生效）⭐
+#### Manual-mode gate (takes effect when auto_mode: false)⭐
 
 ```
 if config.multi.auto_mode == false:
   if event in config.manual_gates:
-    # 暂停：向用户展示当前阶段产物摘要
-    # 等待用户确认（"继续" / "修改"）后再派发下游
-    # 用户选择"修改" → 写 last_error → 打回原角色重做
+    # Pause: show the user a summary of the current stage's artifacts
+    # Wait for the user's confirmation ("continue" / "revise") before dispatching downstream
+    # User chooses "revise" → write last_error → send back to the original role to redo
 ```
 
-auto_mode: true（默认）时跳过门控，全自动流转。
+When auto_mode: true (default), the gate is skipped and the flow advances fully automatically.
 
-#### 调度路由表
+#### Dispatch routing table
 
-| event | 动作 |
+| event | Action |
 |-------|------|
 | `workflow_initialized` + small | `send_message(recipient="solo-developer", content=<SOLO prompt>)` |
-| `workflow_initialized` + medium/large | **Step 2.5 需求分析+澄清** → Main Agent 直接执行 TASK-01 |
+| `workflow_initialized` + medium/large | **Step 2.5 requirement analysis + clarification** → the Main Agent runs TASK-01 directly |
 | `TASK-01_completed` | `send_message(recipient="architect", content=<TASK-02 prompt>)` |
 | `TASK-02_completed` | `send_message(recipient="developer", content=<TASK-03 prompt>)` |
-| `TASK-02_failed` | `send_message(recipient="architect", content=<重试 prompt>)` |
-| `TASK-03_completed` | `send_message(recipient="code-reviewer", content=<CODE-REVIEW prompt，含越界+acceptance 前置校验>)` |
-| `TASK-03_failed` | `send_message(recipient="developer", content=<重试 prompt>)` |
+| `TASK-02_failed` | `send_message(recipient="architect", content=<retry prompt>)` |
+| `TASK-03_completed` | `send_message(recipient="code-reviewer", content=<CODE-REVIEW prompt, including the out-of-scope + acceptance pre-checks>)` |
+| `TASK-03_failed` | `send_message(recipient="developer", content=<retry prompt>)` |
 | `CODE-REVIEW_passed` | `send_message(recipient="test-engineer", content=<TASK-04 prompt>)` |
-| `CODE-REVIEW_failed` | `send_message(recipient="developer", content=<重试 prompt，含 review 意见>)` |
+| `CODE-REVIEW_failed` | `send_message(recipient="developer", content=<retry prompt, including the review comments>)` |
 | `TASK-04_completed` | `send_message(recipient="knowledge-engineer", content=<TASK-05 prompt>)` |
-| `TASK-04_failed` | `send_message(recipient="test-engineer", content=<重试 prompt>)` |
-| `TASK-05_completed` | `send_message(recipient="leader", content=<最终汇总 prompt>)` |
-| `TASK-05_failed` | `send_message(recipient="knowledge-engineer", content=<重试 prompt>)` |
-| `TASK-XX_failed` (retry<2) | `send_message(recipient=<原角色>, content=<重试 prompt>)` |
-| `SOLO_failed` | `send_message(recipient="solo-developer", content=<重试 prompt>)` |
-| `SOLO_overflow` | Main Agent 直接重新执行 Phase 0（强制 medium/large）→ 补 spawn 6 个 multi 角色 → 派发 architect |
-| `workflow_completed` | 执行清理 |
+| `TASK-04_failed` | `send_message(recipient="test-engineer", content=<retry prompt>)` |
+| `TASK-05_completed` | `send_message(recipient="leader", content=<final summary prompt>)` |
+| `TASK-05_failed` | `send_message(recipient="knowledge-engineer", content=<retry prompt>)` |
+| `TASK-XX_failed` (retry<2) | `send_message(recipient=<original role>, content=<retry prompt>)` |
+| `SOLO_failed` | `send_message(recipient="solo-developer", content=<retry prompt>)` |
+| `SOLO_overflow` | The Main Agent reruns Phase 0 directly (forced to medium/large) → spawns the 6 multi roles → dispatches architect |
+| `workflow_completed` | Run cleanup |
 
-> Routing Table 真源：`assets/devflow.defaults.yaml.routing_table`（不可被 `devflow.config.yaml` 覆写）。本表为派发摘要，与之冲突时以 defaults.yaml 为准。
+> Routing Table source of truth: `assets/devflow.defaults.yaml.routing_table` (cannot be overridden by `devflow.config.yaml`). This table is a dispatch summary; on conflict, defaults.yaml wins.
 
-## 需求大小判定（3 维度，Phase 0 由 Main Agent 直接执行）
+## Requirement size classification (3 dimensions, done directly by the Main Agent in Phase 0)
 
-Main Agent 按以下矩阵判定 `size_class`（任一维度命中大→大；否则任一命中中→中；全部小→小）：
+The Main Agent decides `size_class` with the matrix below (any dimension hits large → large; otherwise any hits medium → medium; all small → small):
 
-| 维度 | small | medium | large |
+| Dimension | small | medium | large |
 |------|-------|--------|-------|
-| **代码改动量** | ≤ 2 文件 | 3–10 文件 | > 10 文件 |
-| **影响模块数** | 单一模块 | 2–3 个模块 | > 3 个模块或跨业务域 |
-| **风险等级** | 无架构变更、无新依赖 | 局部接口调整或少量新依赖 | 架构变更、≥3 新依赖、需新测试套件 |
+| **Code change volume** | ≤ 2 files | 3–10 files | > 10 files |
+| **Modules affected** | A single module | 2–3 modules | > 3 modules or across business domains |
+| **Risk level** | No architecture change, no new dependencies | Local interface adjustments or a few new dependencies | Architecture change, ≥3 new dependencies, a new test suite needed |
 
-判定写入 `workflow-state.json.size_class` + `decisions[]` 审计记录（payload 必含三元组数组：`{name: 维度, measured: 实测值, bucket: small|medium|large}`）。
+The verdict is written to `workflow-state.json.size_class` + a `decisions[]` audit record (the payload must contain an array of triples: `{name: dimension, measured: measured value, bucket: small|medium|large}`).
 
-## 调度自检（每次派发前必做）
+## Dispatch self-check (required before every dispatch)
 
-> 🎯 **Token 优化（方案 3）**：派发是确定性状态机。team member 的汇报消息（Rule G7.5 格式）**已自带 `event` + `next_target`**，happy path 下派发决策**优先从消息 payload 提取，禁止为取字段而重读整个 workflow-state.json**（`decisions[]` 只增不减，越读越大）。仅在校验不符 / 重试计数判断 / 中断恢复时才回读 JSON。
+> 🎯 **Token optimization (option 3)**: dispatch is a deterministic state machine. A team member's report message (Rule G7.5 format) **already carries `event` + `next_target`**, so on the happy path the dispatch decision **should be extracted from the message payload first; never re-read the whole workflow-state.json just to fetch fields** (`decisions[]` only grows, so the more you read the bigger it gets). Re-read the JSON only on a failed check / a retry-count decision / interrupt recovery.
 
 ```
-Step 1: 从 send_message payload 直接提取 event + next_target
-        （⚠️ 禁止为取字段而重读整个 JSON；payload 缺字段才回退 read_file 兜底）
-Step 2: 查 routing_table → expected = routing_table[event]
-Step 3: 校验 payload.next_target == expected
-        （不等 → 此时才 read_file 回读 JSON 复核 → 仍不符 = Rule G8 违规 → abort）
+Step 1: Extract event + next_target directly from the send_message payload
+        (⚠️ never re-read the whole JSON just to fetch fields; fall back to read_file only when the payload lacks a field)
+Step 2: Look up the routing_table → expected = routing_table[event]
+Step 3: Verify payload.next_target == expected
+        (mismatch → only now read_file the JSON to re-check → still mismatched = Rule G8 violation → abort)
 Step 4: send_message(recipient=expected, content=<prompt>)
-Step 5: 追加 decisions[] 审计（仅做「读→局部改→写」，写完勿让全量 JSON 长留上下文）
-Step 6: 输出 1 行状态更新（task_slug / current_stage / status）
+Step 5: Append a decisions[] audit entry (only a "read → local edit → write"; do not leave the full JSON in context after writing)
+Step 6: Output a 1-line status update (task_slug / current_stage / status)
 ```
 
-> **例外（仍需回读 JSON）**：`*_failed` 重试计数判断、`/resume-devflow` 中断恢复、payload 校验不一致时的复核。
+> **Exceptions (the JSON must still be re-read)**: the `*_failed` retry-count decision, `/resume-devflow` interrupt recovery, and re-checking when the payload check is inconsistent.
 
-## 中断恢复
+## Interrupt recovery
 
-`/resume-devflow {TASK_SLUG | TASK_ID}` → 读 JSON → 按 `current_stage` / `last_event` 确定恢复点 → 重建 team（按 JSON 中 `size_class` 分流预 spawn）→ `send_message` 唤醒目标角色。严禁删已有产物 / 重置 task_slug。
+`/resume-devflow {TASK_SLUG | TASK_ID}` → read the JSON → determine the recovery point from `current_stage` / `last_event` → rebuild the team (pre-spawn by the `size_class` in the JSON) → `send_message` wakes the target role. Never delete existing artifacts / reset the task_slug.
 
-## 清理协议
+## Cleanup protocol
 
-1. 对所有存活 member 逐个 `send_message(type="shutdown_request", recipient=<member>)`
-2. 等待全部 `shutdown_response(approve=true)`
+1. Send `send_message(type="shutdown_request", recipient=<member>)` to each live member one by one
+2. Wait for every `shutdown_response(approve=true)`
 3. `team_delete()`
-4. 保留 `workflow-state.json` 与 `workflow-summary.md` 供审计
+4. Keep `workflow-state.json` and `workflow-summary.md` for audit
 
-## 阶段映射
-<!-- 摘要引用，权威源：assets/devflow.defaults.yaml.routing_table（SSOT）。冲突以 SSOT 为准。 -->
+## Stage mapping
+<!-- Summary reference; source of truth: assets/devflow.defaults.yaml.routing_table (SSOT). On conflict, the SSOT wins. -->
 
-| 阶段 | 角色 | 任务 |
+| Stage | Role | Task |
 |------|------|------|
-| PHASE-0 | Main Agent | 初始化 + 大小判定 |
-| SOLO | solo-developer | 单 agent 全流程（含最终汇总） |
-| TASK-01 需求分析+澄清 | Main Agent | AI 自主分析 + brainstorming 澄清（唯一人工交互点） |
-| TASK-02 | architect | 技术方案 + 执行计划 |
-| TASK-03 | developer | 代码实现 |
-| CODE-REVIEW | code-reviewer | 代码审查（含越界+acceptance 前置校验） |
-| TASK-04 | test-engineer | 按项目现有体系补充并执行必要测试 |
-| TASK-05 | knowledge-engineer | 知识沉淀 |
-| 最终汇总 | leader | 仅为 medium/large 生成 workflow-summary.md（TASK-05 完成后触发） |
+| PHASE-0 | Main Agent | Initialization + size classification |
+| SOLO | solo-developer | Single-agent full flow (including the final summary) |
+| TASK-01 requirement analysis + clarification | Main Agent | Autonomous AI analysis + brainstorming clarification (the only human interaction point) |
+| TASK-02 | architect | Technical design + execution plan |
+| TASK-03 | developer | Code implementation |
+| CODE-REVIEW | code-reviewer | Code review (including the out-of-scope + acceptance pre-checks) |
+| TASK-04 | test-engineer | Add and run the necessary tests following the project's existing setup |
+| TASK-05 | knowledge-engineer | Knowledge distillation |
+| Final summary | leader | Generates workflow-summary.md for medium/large only (triggered after TASK-05 completes) |
 
-> ⚠️ 本表为快速参考摘要。Routing Table 唯一权威源为 `assets/devflow.defaults.yaml.routing_table`，不可被 `devflow.config.yaml` 覆写。
+> ⚠️ This table is a quick-reference summary. The only source of truth for the Routing Table is `assets/devflow.defaults.yaml.routing_table`, which cannot be overridden by `devflow.config.yaml`.
 
-若本文件与 Routing Table / Rule G8 冲突，以 **Routing Table + Rule G8** 为准。
+If this file conflicts with the Routing Table / Rule G8, the **Routing Table + Rule G8** win.

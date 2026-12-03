@@ -1,5 +1,5 @@
 {
-  "_comment": "将本文件合并到 ~/.cursor/settings.json 或 <project>/.cursor/settings.json",
+  "_comment": "Merge this file into ~/.cursor/settings.json or <project>/.cursor/settings.json",
   "hooks": {
     "SessionStart": [
       {

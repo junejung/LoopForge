@@ -1,30 +1,30 @@
 <!-- devflow-template: tech-design@1.1 -->
-# 技术方案
+# Technical design
 
-## 背景与目标
+## Context and goals
 
-{{概括需求目标、当前实现和关键约束}}
+{{Summarize the requirement goal, the current implementation, and key constraints}}
 
-## 证据与约束
+## Evidence and constraints
 
-{{列出支撑方案的需求条目、代码或文档路径、用户决策，以及仍未验证的假设}}
+{{List the requirement items, code or documentation paths, and user decisions that support the design, plus any assumptions still unverified}}
 
-## 方案
+## Approach
 
-{{说明组件关系、数据流、接口或状态变化，以及为何选择该方案}}
+{{Describe component relationships, data flow, and interface or state changes, and why this approach was chosen}}
 
-## 影响范围
+## Impact scope
 
-{{列出涉及的模块、接口、数据、兼容性和目标文件}}
+{{List the affected modules, interfaces, data, compatibility, and target files}}
 
-## 风险与对策
+## Risks and mitigations
 
-{{列出主要失败模式、风险等级及降低风险的方法}}
+{{List the main failure modes, their risk levels, and how to reduce the risk}}
 
-## 回滚方案
+## Rollback plan
 
-{{说明如何安全撤销、恢复数据或停用能力}}
+{{Describe how to safely undo the change, restore data, or disable the capability}}
 
-## 验证策略
+## Validation strategy
 
-{{基于项目实际已有测试能力说明验证重点；已有 E2E 且适用时纳入，没有时不强行引入}}
+{{Describe validation priorities based on the test capabilities the project actually has; include E2E when it exists and applies, and do not introduce it when it does not}}

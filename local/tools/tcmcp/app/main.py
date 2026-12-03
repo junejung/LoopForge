@@ -53,7 +53,7 @@ def api_metadata():
 @app.post("/api/resources")
 def api_resources(creds: CloudCreds):
     if not creds.secret_id or not creds.secret_key:
-        raise HTTPException(400, "secretId / secretKey 必填")
+        raise HTTPException(400, "secretId and secretKey are required")
     return list_resources(creds)
 
 
@@ -65,7 +65,7 @@ def api_preview(selection: Selection):
 @app.post("/api/starter.zip")
 def api_starter(selection: Selection):
     if not selection.products:
-        raise HTTPException(400, "至少选择一个产品")
+        raise HTTPException(400, "Select at least one product")
     data = build_zip(selection)
     filename = f"{_slug(selection.project.name)}.zip"
     return Response(

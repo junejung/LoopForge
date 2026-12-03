@@ -1,33 +1,33 @@
 ---
 name: devflow
-description: 在用户明确要求结构化、可恢复、多阶段的软件交付流程，或要求按 devflow 继续已有任务时使用。覆盖任务分级、需求、设计、计划、实现、设计稿还原、代码审查、测试、固定产物归档、知识沉淀和预览部署；适用于不同 Agent、语言、框架和仓库。普通的一次性小改、单独问答或无需流程编排的代码操作不应仅因属于软件开发而自动触发。
+description: Use when the user explicitly asks for a structured, resumable, multi-stage software delivery flow, or asks to continue an existing task with devflow. Covers task sizing, requirements, design, planning, implementation, design-mockup fidelity, code review, testing, fixed artifact archiving, knowledge capture, and preview deployment; works across agents, languages, frameworks, and repositories. Ordinary one-off small edits, standalone Q&A, or code operations that need no flow orchestration should not trigger it just because they are software development.
 ---
 
 # DevFlow
 
-## 必须执行
+## Required steps
 
-1. 将用户当前目录设为 `PROJECT_ROOT`，不向父目录寻找或自动切换项目。先读取宿主项目指令，再运行 `python3 <SKILL_ROOT>/scripts/inspect_context.py .` 发现实际项目约定。
-2. 开始任何阶段前读取 [rules/core.md](rules/core.md)。`rules/` 不会被宿主自动加载；`build_stage_prompt.py` 按 [rules/manifest.json](rules/manifest.json) 确定性注入核心规则、当前阶段规则，以及由项目证据命中的专项规则。
-3. 完整流程读取 [references/workflow-contract.md](references/workflow-contract.md)。medium/large 额外读取 [references/agent-execution.md](references/agent-execution.md) 和 [references/runtime-core.md](references/runtime-core.md)，并且只加载一个匹配的 `adapters/` 实现。
-4. 每阶段优先用 `workflow_state.py prepare ... --emit-prompt` 一次完成模板准备和提示生成，再执行 `start → finish`；仅对已经 prepare 的恢复状态单独调用 `build_stage_prompt.py`。REQUIREMENT 和 SUMMARY 由协调者在当前上下文执行，不创建阶段 Agent；isolated 模式的其他 route 阶段在 prompt 后、start 前增加 `spawn → assign`。只有宿主真实返回 executor ID 后才能 `assign`，并登记 adapter 要求的 `executor_type`。
-5. REQUIREMENT 调用 `$devflow-clarify-requirements` 完成证据分析、用户交互和需求报告。报告通过内容校验后必须向用户展示摘要并等待明确确认；只有确认后才能执行 `approve --stage REQUIREMENT --user-confirmed` 并进入 DESIGN。DESIGN 及后续 isolated 阶段只读取清单允许的上游产物和当前必要证据，协调者不得代写。
+1. Set the user's current directory as `PROJECT_ROOT`; do not look in parent directories or switch projects automatically. First read the host project instructions, then run `python3 <SKILL_ROOT>/scripts/inspect_context.py .` to discover the project's actual conventions.
+2. Before starting any stage, read [rules/core.md](rules/core.md). `rules/` is not loaded automatically by the host; `build_stage_prompt.py` deterministically injects the core rules, the current stage rules, and any profile rules matched by project evidence, according to [rules/manifest.json](rules/manifest.json).
+3. For the full flow, read [references/workflow-contract.md](references/workflow-contract.md). For medium/large, also read [references/agent-execution.md](references/agent-execution.md) and [references/runtime-core.md](references/runtime-core.md), and load only one matching `adapters/` implementation.
+4. For each stage, prefer `workflow_state.py prepare ... --emit-prompt` to prepare the templates and generate the prompt in one step, then run `start → finish`; call `build_stage_prompt.py` separately only for a resumed state that has already been prepared. REQUIREMENT and SUMMARY are run by the coordinator in the current context and create no stage agent; for the other route stages in isolated mode, add `spawn → assign` after the prompt and before start. Run `assign` only after the host has actually returned an executor ID, and register the `executor_type` the adapter requires.
+5. REQUIREMENT invokes `$devflow-clarify-requirements` to complete the evidence analysis, user interaction, and requirement report. Once the report passes content validation, show the user a summary and wait for explicit confirmation; only after that may you run `approve --stage REQUIREMENT --user-confirmed` and enter DESIGN. DESIGN and the later isolated stages read only the upstream artifacts the manifest allows and the evidence currently needed, and the coordinator must not write them on their behalf.
 
-脚本仅依赖 Python 3.8+ 标准库。Python 不可用时读取 [references/manual-runtime.md](references/manual-runtime.md) 执行等价门禁，不得跳过。
+The scripts depend only on the Python 3.8+ standard library. When Python is unavailable, read [references/manual-runtime.md](references/manual-runtime.md) and run the equivalent gates; do not skip them.
 
-## 按需读取
+## Read on demand
 
-- 前端、后端、Go、SQL 和设计稿专项规则由阶段 Prompt 自动选择；分类不明确但用户或项目已确认时，用 `build_stage_prompt.py --profile <id>` 显式追加。
-- 审查、测试和知识沉淀规则按阶段自动注入；规则入口见 [references/quality.md](references/quality.md)。
-- 用户明确要求预览或部署：[references/preview-deploy.md](references/preview-deploy.md)
+- Frontend, backend, Go, SQL, and design-mockup profile rules are selected automatically by the stage prompt; when the classification is unclear but the user or project has confirmed it, add one explicitly with `build_stage_prompt.py --profile <id>`.
+- Review, test, and knowledge-capture rules are injected automatically per stage; see [references/quality.md](references/quality.md) for the entry points.
+- When the user explicitly asks for a preview or deployment: [references/preview-deploy.md](references/preview-deploy.md)
 
-无法分类时先检查项目证据；不要为了“可能相关”注入全部专项规则。混合项目可以组合多个 profile。
+When you cannot classify, check the project evidence first; do not inject every profile rule just because it "might be relevant". Mixed projects can combine several profiles.
 
-## 不可绕过
+## Non-negotiables
 
-- `agents/manifest.json` 是逻辑角色、职责和上游阶段的唯一事实源；`templates/manifest.json` 是产物的唯一事实源。adapter 只映射少量宿主执行器，不得复制逻辑角色清单。
-- `prepare` 只生成缺失模板并记录基线，不覆盖已有产物。阶段执行者填写模板并删除所有 `{{...}}`；不要为标题措辞或排版反复返工。
-- medium/large 的 REQUIREMENT 和 SUMMARY 由协调者执行；DESIGN、IMPLEMENT、REVIEW、TEST 分别使用独立 Agent。KNOWLEDGE 是条件阶段：有新增可复用知识才创建 Agent，否则用 `decide-knowledge --decision skip --reason ...` 留下依据并跳过；不得按 size 一刀切。宿主确实不支持时才允许带具体原因的 `single-context` 降级。
-- REQUIREMENT 的用户确认门禁在 `auto` 和 `manual` 模式下都不可跳过；没有用户明确确认时不得创建 DESIGN 执行者。
-- 保护用户已有改动，不自动 stash、commit、push、部署或执行其他未授权外部写操作。
-- 只依据真实命令、观察和产物宣布完成，明确区分 passed、failed、blocked、not-run。
+- `agents/manifest.json` is the single source of truth for logical roles, responsibilities, and upstream stages; `templates/manifest.json` is the single source of truth for artifacts. Adapters map only a few host executors and must not duplicate the logical role list.
+- `prepare` only generates missing templates and records a baseline; it does not overwrite existing artifacts. Stage executors fill in the templates and delete every `{{...}}`; do not rework repeatedly over heading wording or layout.
+- For medium/large, REQUIREMENT and SUMMARY are run by the coordinator; DESIGN, IMPLEMENT, REVIEW, and TEST each use an independent agent. KNOWLEDGE is a conditional stage: create an agent only when there is new reusable knowledge, otherwise skip it and leave the rationale with `decide-knowledge --decision skip --reason ...`; do not apply a one-size-fits-all rule by size. Only when the host truly does not support it may you downgrade to `single-context`, with a specific reason.
+- The user-confirmation gate in REQUIREMENT cannot be skipped in either `auto` or `manual` mode; without explicit user confirmation, do not create the DESIGN executor.
+- Protect the user's existing changes; never stash, commit, push, deploy, or perform other unauthorized external write operations automatically.
+- Declare completion only on the basis of real commands, observations, and artifacts, and clearly distinguish passed, failed, blocked, and not-run.

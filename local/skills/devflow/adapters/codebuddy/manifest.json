@@ -11,13 +11,13 @@
     {
       "id": "devflow-stage-executor",
       "file": "stage-executor.md",
-      "description": "DevFlow 通用阶段执行器：每次只运行提示中指定的一个逻辑角色",
+      "description": "Generic DevFlow stage executor: runs only the one logical role named in the prompt",
       "access": "write"
     },
     {
       "id": "devflow-research-helper",
       "file": "research-helper.md",
-      "description": "DevFlow 通用只读调研助手：执行代码或知识检索，不执行代码审查",
+      "description": "Generic read-only DevFlow research helper: performs code or knowledge research and no code review",
       "access": "read"
     }
   ],
@@ -30,8 +30,8 @@
     "write_permission_mode": "bypassPermissions"
   },
   "command": {
-    "description": "通过 CodeBuddy 生命周期适配器运行可移植的 DevFlow",
-    "argument_hint": "<软件交付请求>",
+    "description": "Run the portable DevFlow through the CodeBuddy lifecycle adapter",
+    "argument_hint": "<software delivery request>",
     "allowed_tools": ["use_skill", "task", "team_create", "send_message", "team_delete", "read_file", "write_to_file", "search_content", "list_dir", "execute_command", "ask_followup_question", "codebase_search"]
   }
 }

@@ -1,12 +1,12 @@
-"""Devflow 感知层（可选增强，不属于通用采集核心）。
+"""Devflow-awareness layer (an optional enhancement, not part of the generic collection core).
 
-这一层只在项目实际跑着 `.codebuddy/runtime` 描述的 multi-agents-devflow 工作流时才生效：
-- 判断当前 session 是否属于某个 devflow team（`multi-agents-devflow-{task_slug}`）
-- 读取该 team 对应的 `workflow-state.json`，投影成精简 stage 快照
-- 和上一次观测到的快照 diff，只把真正变化的 stage 产出为事件
+This layer takes effect only when the project is actually running the multi-agents-devflow workflow described under `.codebuddy/runtime`:
+- decide whether the current session belongs to a devflow team (`multi-agents-devflow-{task_slug}`)
+- read the `workflow-state.json` for that team and project it into a compact stage snapshot
+- diff against the previously observed snapshot and emit events only for stages that really changed
 
-任何解析失败（team 目录不存在 / workflow-state.json 缺失或损坏 / 字段缺失）都必须
-优雅降级为 None / 空列表，绝不能让不跑 devflow 的普通项目因为这一层报错。
+Any parse failure (team directory missing / workflow-state.json missing or corrupt / fields missing) must
+degrade gracefully to None / an empty list; an ordinary project that does not run devflow must never fail because of this layer.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from . import agent_identity, state as st
 
 
 def task_slug_from_team_dir(team_dir: Path) -> str | None:
-    """从 devflow team 目录名里剥离出 task_slug（固定前缀 `multi-agents-devflow-`）。"""
+    """Strip the task_slug from a devflow team directory name (fixed prefix `multi-agents-devflow-`)."""
     name = team_dir.name
     prefix = agent_identity.TEAM_PREFIX
     if not name.startswith(prefix):
@@ -28,19 +28,19 @@ def task_slug_from_team_dir(team_dir: Path) -> str | None:
 
 
 def resolve_devflow_context(cwd: str, sid: str, cached_team_dir: str | None = None) -> dict[str, Any] | None:
-    """判断当前 session 是否处于某次 devflow 运行中；不是则返回 None。
+    """Decide whether the current session is inside a devflow run; return None if not.
 
-    优先复用 `agent_identity.resolve_team_dir` 做 team 发现（Classic 全部场景，以及
-    Portable 在 `topology: team` 宿主——目前是 CodeBuddy——下也走同一套
-    `multi-agents-devflow-{task_slug}` 命名，可以直接复用，不用区分 edition）。
+    Prefers `agent_identity.resolve_team_dir` for team discovery (all Classic scenarios, and
+    Portable on `topology: team` hosts, currently CodeBuddy, use the same
+    `multi-agents-devflow-{task_slug}` naming, so it can be reused directly without distinguishing editions).
 
-    `topology: spawn` 的宿主（Codex/Claude/Cursor 的 Portable 适配器）不创建 team
-    目录，找不到时退化成 `_scan_artifacts_for_active_run` 直接扫 `artifacts/` 目录。
-    这个兜底本身就是尽力而为的启发式，不保证唯一/精确，见该函数的说明。
+    Hosts with `topology: spawn` (the Portable adapters for Codex/Claude/Cursor) do not create a team
+    directory; when none is found it falls back to `_scan_artifacts_for_active_run`, which scans the `artifacts/` directory directly.
+    That fallback is a best-effort heuristic and does not guarantee a unique or exact match; see that function's notes.
 
-    `artifacts_dir` 按 `devflow.defaults.yaml` 的默认值 `{project_root}/artifacts/{task_slug}`
-    推算——项目若覆写了 `artifacts.root_dir`，这里暂不感知，读取 workflow-state.json
-    找不到文件会安全返回 None，不会误报。
+    `artifacts_dir` is derived from the `devflow.defaults.yaml` default `{project_root}/artifacts/{task_slug}`.
+    If the project overrides `artifacts.root_dir`, this is not aware of it yet; reading workflow-state.json
+    then finds no file and safely returns None, so there are no false positives.
     """
     team_dir = agent_identity.resolve_team_dir(cwd, sid, cached_team_dir)
     if team_dir is not None:
@@ -58,15 +58,15 @@ def resolve_devflow_context(cwd: str, sid: str, cached_team_dir: str | None = No
 
 
 def _scan_artifacts_for_active_run(cwd: str) -> dict[str, Any] | None:
-    """没有 team 目录时的兜底发现：直接扫 `{cwd}/artifacts/*/workflow-state.json`。
+    """Fallback discovery when there is no team directory: scan `{cwd}/artifacts/*/workflow-state.json` directly.
 
-    用于 `topology: spawn` 的宿主（没有 `.codebuddy/teams/` 这类目录可以反查），以及
-    Classic 没有真正暴露 `team_create` 时的降级场景。这是启发式，不是精确匹配：
-    多个 task_slug 存在时，优先选"还没跑完"的那个；都跑完或都没跑完时选
-    `workflow-state.json` 文件 mtime 最新的一个。"跑完"的判定要兼容两套 schema——
-    Classic（v1.3）没有顶层 `status` 字段，看 `last_event == "workflow_completed"`；
-    Portable（v2.0）看顶层 `status in {"completed", "failed"}`。项目里如果同时有多个
-    真正并发、都还没跑完的 devflow 运行，这个兜底可能选错——已知限制，不在这次范围内解决。
+    Used for `topology: spawn` hosts (which have no directory like `.codebuddy/teams/` to look up) and for the
+    degraded case where Classic does not really expose `team_create`. This is a heuristic, not an exact match:
+    when several task_slugs exist, prefer the one that is "not finished yet"; if all or none are finished, pick the one with the newest
+    `workflow-state.json` mtime. The "finished" check must support both schemas:
+    Classic (v1.3) has no top-level `status` field, so look at `last_event == "workflow_completed"`;
+    Portable (v2.0) looks at the top-level `status in {"completed", "failed"}`. If the project has several
+    truly concurrent devflow runs that are all unfinished, this fallback may pick the wrong one; that is a known limitation and out of scope here.
     """
     artifacts_root = Path(cwd).expanduser() / "artifacts"
     if not artifacts_root.is_dir():
@@ -106,7 +106,7 @@ def _scan_artifacts_for_active_run(cwd: str) -> dict[str, Any] | None:
 
 
 def read_workflow_state(path: str) -> dict[str, Any] | None:
-    """安全读取 workflow-state.json；文件不存在或解析失败都返回 None。"""
+    """Read workflow-state.json safely; return None if the file is missing or fails to parse."""
     try:
         p = Path(path)
         if not p.is_file():
@@ -118,12 +118,12 @@ def read_workflow_state(path: str) -> dict[str, Any] | None:
 
 
 def stage_snapshot(workflow_state: dict[str, Any] | None) -> dict[str, Any]:
-    """把 workflow-state.json 投影成精简快照，供比对和事件输出使用。
+    """Project workflow-state.json into a compact snapshot for comparison and event output.
 
-    兼容两套 schema：Classic（v1.3，字段名 `executor`，有 `review_result`）和
-    Portable（v2.0，字段名 `executor_role`，没有 `review_result`，但顶层多了
-    `execution_mode`/`host_adapter`/`run_id`/`team_name` 这些 Classic 没有的上下文）。
-    按 `version` 字段区分，取不到就都尝试取一遍，不强制要求调用方先判断是哪个 edition。
+    Supports both schemas: Classic (v1.3, field name `executor`, has `review_result`) and
+    Portable (v2.0, field name `executor_role`, no `review_result`, but the top level adds
+    context Classic lacks: `execution_mode`/`host_adapter`/`run_id`/`team_name`).
+    The two are told apart by the `version` field; if it is missing, try every field, so callers are not required to determine the edition first.
     """
     if not isinstance(workflow_state, dict):
         return {}
@@ -152,11 +152,11 @@ def stage_snapshot(workflow_state: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def diff_stage_changes(prev: dict[str, Any] | None, curr: dict[str, Any]) -> list[dict[str, Any]]:
-    """比较两次 stage 快照，只返回 status/retry_count/review_result 真正变化的阶段。
+    """Compare two stage snapshots and return only the stages whose status/retry_count/review_result really changed.
 
-    首次观测（`prev` 为 None，即这个 session 第一次检测到 devflow）不产出任何变更——
-    避免刚接入 observability 时，把一个已经跑了大半的 devflow 运行的全部历史阶段
-    当成"新事件"一次性炸出来。之后每次变化都会被正常捕获。
+    The first observation (`prev` is None, i.e. this session detects devflow for the first time) produces no changes,
+    so that right after observability is wired in, the entire history of a devflow run that is already mostly done
+    is not dumped all at once as "new events". Every later change is captured normally.
     """
     if not isinstance(curr, dict) or prev is None:
         return []
@@ -183,25 +183,25 @@ def diff_stage_changes(prev: dict[str, Any] | None, curr: dict[str, Any]) -> lis
 
 
 def resolve_and_diff(state_path: Path, sid: str, cwd: str) -> dict[str, Any] | None:
-    """解析当前 session 归属的 devflow 上下文，返回上下文 + 本次观测到的 stage 变更。
+    """Resolve the devflow context the current session belongs to and return the context plus the stage changes observed this time.
 
-    **不缓存"当前归属哪个 task_slug"这个结论本身**——同一个 sid 在其生命周期内可能
-    先后归属不同的 devflow 运行。这不是理论场景：当运行时没有暴露真正的
-    `team_create`/`send_message`（因此没有独立的 team 成员 sid），devflow 会退化成
-    在同一个长生命周期 session 里，先后跑好几次 `/start-devflow`；每次都必须重新判定
-    "现在最合适的 task_slug 是哪个"，而不能沿用第一次探测到的那个——沿用旧结论会把
-    第二次运行的所有事件都错误地归到第一次的 task_slug 下。
+    **The conclusion "which task_slug we currently belong to" is not cached itself**: the same sid can
+    belong to different devflow runs over its lifetime. This is not a theoretical case: when the runtime does not expose a real
+    `team_create`/`send_message` (so there are no separate team member sids), devflow degrades to
+    running `/start-devflow` several times in a row inside one long-lived session; each time it must re-decide
+    "which task_slug is the best match right now" instead of reusing the first one it detected. Reusing the old conclusion would attribute
+    every event of the second run to the first run's task_slug.
 
-    重新判定的代价很低：`resolve_devflow_context` 对团队目录的探测会用上一次找到的
-    `team_dir` 做快速校验（只在真正失效时才重新扫描 `.codebuddy/teams/`）；
-    `artifacts/` 兜底扫描也只是一次浅层 `iterdir()`，不是全量遍历。
+    Re-deciding is cheap: `resolve_devflow_context` quickly validates the team directory against the previously found
+    `team_dir` (rescanning `.codebuddy/teams/` only when it has really gone stale);
+    the `artifacts/` fallback scan is only one shallow `iterdir()`, not a full traversal.
 
-    真正跨调用持久化的只有**按 task_slug 分别保存的 stage 快照历史**——切换到另一个
-    task_slug 不会污染对方的 diff 基线，也不会因为切回旧 task_slug 而把它已经观测过的
-    历史重新当成"首次观测"。
+    The only thing persisted across calls is the **stage snapshot history saved per task_slug**. Switching to another
+    task_slug does not pollute the other one's diff baseline, and switching back to an old task_slug does not treat the
+    history it already observed as a "first observation" again.
 
-    返回 None 表示这次调用没有探测到任何 devflow 上下文；否则返回
-    `{task_slug, artifacts_dir, workflow_state_path, current_stage, size_class, changes}`。
+    A return value of None means no devflow context was detected in this call; otherwise it returns
+    `{task_slug, artifacts_dir, workflow_state_path, current_stage, size_class, changes}`.
     """
 
     def _update(state: dict[str, Any]) -> dict[str, Any] | None:

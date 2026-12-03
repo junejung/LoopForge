@@ -14,7 +14,7 @@ artifacts/
 *.sqlite
 __pycache__/
 
-# agent-observability 运行时产物（本地日志、看板数据快照）：不入库，四个 host 副本都要排除
+# agent-observability runtime output (local logs, dashboard data snapshots): not tracked; exclude it from all four host copies
 .codebuddy/skills/agent-observability/logs/*
 .codex/skills/agent-observability/logs/*
 .cursor/skills/agent-observability/logs/*

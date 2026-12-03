@@ -32,9 +32,9 @@ def prompt(label: str, variable: str) -> str:
             with open("/dev/tty", "r") as input_tty:
                 value = input_tty.readline().strip()
     except OSError:
-        raise ValueError(f"没有交互终端，请先 export {variable} 再运行安装命令") from None
+        raise ValueError(f"no interactive terminal; export {variable} before running the install command") from None
     if not value:
-        raise ValueError(f"{variable} 不能为空")
+        raise ValueError(f"{variable} must not be empty")
     return value
 
 
@@ -47,16 +47,16 @@ def extract_package(data: bytes, destination: Path) -> Path:
             path = PurePosixPath(member.filename)
             if (path.is_absolute() or ".." in path.parts or "\\" in member.filename
                     or not path.parts or (member.external_attr >> 16) & 0o170000 == 0o120000):
-                raise ValueError("安装包含不安全的路径")
+                raise ValueError("install package contains an unsafe path")
             roots.add(path.parts[0])
             total += member.file_size
         if len(roots) != 1 or total > 100 * 1024 * 1024:
-            raise ValueError("安装包目录或大小无效")
+            raise ValueError("install package has an invalid layout or size")
         root = destination / roots.pop()
         archive.extractall(destination)
     for name in ("pyproject.toml", "config.yaml", "run.sh"):
         if not (root / name).is_file():
-            raise ValueError(f"安装包缺少 {name}")
+            raise ValueError(f"install package is missing {name}")
     return root
 
 
@@ -67,7 +67,7 @@ def config_path(client: str) -> Path:
     if client == "codex":
         return Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))).expanduser() / "config.toml"
     if client not in ("cursor", "codebuddy", "workbuddy"):
-        raise ValueError("不支持的客户端")
+        raise ValueError("unsupported client")
     return Path.home() / f".{client}" / "mcp.json"
 
 
@@ -78,14 +78,14 @@ def merge_config(client: str, previous: str, name: str, entry: dict) -> str:
         document = tomlkit.parse(previous)
         servers = document.setdefault("mcp_servers", tomlkit.table())
         if not isinstance(servers, dict):
-            raise ValueError("mcp_servers 必须是一个表")
+            raise ValueError("mcp_servers must be a table")
         servers[name] = entry
         return tomlkit.dumps(document)
     import json5
 
     document = json5.loads(previous) if previous.strip() else {}
     if not isinstance(document, dict) or not isinstance(document.get("mcpServers", {}), dict):
-        raise ValueError("MCP 配置及 mcpServers 必须是 JSON 对象")
+        raise ValueError("the MCP config and mcpServers must be JSON objects")
     document.setdefault("mcpServers", {})[name] = {"type": "stdio", **entry}
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
@@ -154,31 +154,31 @@ def rollback(metadata_path: Path) -> None:
     with path.with_name(path.name + ".tcmcp.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not path.is_file():
-            raise ValueError(f"客户端配置不存在：{path}")
+            raise ValueError(f"client config not found: {path}")
         current = path.read_bytes()
         if hashlib.sha256(current).hexdigest() != metadata["installedSha256"]:
-            raise ValueError(f"客户端配置在安装后已发生变化，未自动回滚：{path}")
+            raise ValueError(f"client config changed after install; not rolling back automatically: {path}")
         recovery = path.with_name(f"{path.name}.before-rollback-{uuid.uuid4().hex}")
         if metadata["beforeExisted"]:
             if not backup.is_file():
-                raise ValueError(f"找不到安装前备份：{backup}")
+                raise ValueError(f"pre-install backup not found: {backup}")
             with recovery.open("xb") as output:
                 os.chmod(recovery, 0o600)
                 output.write(current)
             atomic_write(path, backup.read_bytes())
             os.chmod(path, 0o600)
-            print(f"已恢复安装前配置：{path}")
+            print(f"Restored the pre-install config: {path}")
         else:
             os.replace(path, recovery)
-            print(f"安装前没有客户端配置，已移走安装生成的配置：{recovery}")
+            print(f"No client config existed before install; moved the generated config aside: {recovery}")
             recovery = None
     if recovery:
-        print(f"回滚前配置副本：{recovery}")
+        print(f"Copy of the config before rollback: {recovery}")
 
 
 def configure(client: str, root: Path) -> Path:
     if not root.is_dir():
-        raise ValueError(f"安装目录不存在：{root}")
+        raise ValueError(f"install directory not found: {root}")
     path = config_path(client).resolve()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     entry = {
@@ -193,7 +193,7 @@ def configure(client: str, root: Path) -> Path:
         try:
             updated = merge_config(client, (previous or b"").decode("utf-8"), f"tcmcp-{root.name}", entry)
         except Exception:
-            raise ValueError(f"无法解析已有配置 {path}，原文件未修改，请修复后重试") from None
+            raise ValueError(f"cannot parse the existing config {path}; the original file was not modified, fix it and retry") from None
         backup = path.with_name(f"{path.name}.bak-{uuid.uuid4().hex}")
         with backup.open("xb") as output:
             os.chmod(backup, 0o600)
@@ -206,35 +206,35 @@ def configure(client: str, root: Path) -> Path:
                 os.fsync(output.fileno())
             current = path.read_bytes() if path.exists() else None
             if current != previous:
-                raise ValueError("客户端配置在安装过程中发生变化，请重新运行安装命令")
+                raise ValueError("client config changed during install; rerun the install command")
             rollback_script = write_rollback_artifacts(
                 root, client, path, backup, previous is not None, updated.encode("utf-8")
             )
             os.replace(temporary, path)
         finally:
             Path(temporary).unlink(missing_ok=True)
-    print(f"安装前配置快照：{backup}")
-    print(f"已配置 {client}：{path}")
-    print(f"回滚命令：bash {shlex.quote(str(rollback_script))}")
+    print(f"Pre-install config snapshot: {backup}")
+    print(f"Configured {client}: {path}")
+    print(f"Rollback command: bash {shlex.quote(str(rollback_script))}")
     return path
 
 
 def install(settings: dict) -> None:
-    token = settings["project"] or prompt("页面生成的安装 ID：", "TCMCP_INSTALL_ID")
+    token = settings["project"] or prompt("Install ID from the page: ", "TCMCP_INSTALL_ID")
     if not re.fullmatch(r"[a-f0-9]{32}", token):
-        raise ValueError("安装 ID 无效，请复制页面生成的命令")
+        raise ValueError("invalid install ID; copy the command generated on the page")
     url = f"{settings['base_url']}/api/installations/{token}/starter.zip"
-    print("正在下载所选 MCP 项目…", flush=True)
+    print("Downloading the selected MCP project...", flush=True)
     try:
         with urllib.request.urlopen(url, timeout=60) as response:
             data = response.read(10 * 1024 * 1024 + 1)
     except urllib.error.HTTPError as exc:
-        raise ValueError(f"安装包下载失败（HTTP {exc.code}），请在页面重新生成命令") from None
+        raise ValueError(f"install package download failed (HTTP {exc.code}); generate the command again on the page") from None
     if len(data) > 10 * 1024 * 1024:
-        raise ValueError("安装包过大")
+        raise ValueError("install package is too large")
     credentials = {
-        "TENCENT_SECRET_ID": prompt("腾讯云 SecretId：", "TENCENT_SECRET_ID"),
-        "TENCENT_SECRET_KEY": prompt("腾讯云 SecretKey：", "TENCENT_SECRET_KEY"),
+        "TENCENT_SECRET_ID": prompt("Tencent Cloud SecretId: ", "TENCENT_SECRET_ID"),
+        "TENCENT_SECRET_KEY": prompt("Tencent Cloud SecretKey: ", "TENCENT_SECRET_KEY"),
     }
     base = Path(os.environ.get("TCMCP_INSTALL_DIR", str(Path.home() / ".local" / "share" / "tcmcp"))).expanduser().resolve()
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -243,7 +243,7 @@ def install(settings: dict) -> None:
     try:
         root = extract_package(data, release)
         python = root / ".venv" / "bin" / "python"
-        print(f"正在安装依赖：{root}", flush=True)
+        print(f"Installing dependencies: {root}", flush=True)
         subprocess.run([sys.executable, "-m", "venv", str(root / ".venv")], check=True)
         subprocess.run([str(python), "-m", "pip", "install", str(root), "tomlkit>=0.13,<1", "json5>=0.10,<1"], check=True)
         # Preflight imports/config without making cloud calls or leaving a server running.
@@ -253,7 +253,7 @@ def install(settings: dict) -> None:
     finally:
         if not configured:
             shutil.rmtree(release)
-    print(f"安装完成。请在 {settings['client']} 刷新 MCP 或重启客户端；如提示信任，请在客户端确认。")
+    print(f"Install complete. Refresh MCP or restart {settings['client']}, and confirm the trust prompt if one appears.")
 
 
 def main() -> None:
@@ -270,5 +270,5 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
-        print(f"tcmcp 安装失败：{exc}", file=sys.stderr)
+        print(f"tcmcp install failed: {exc}", file=sys.stderr)
         sys.exit(1)

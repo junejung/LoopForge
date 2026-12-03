@@ -1,5 +1,5 @@
 {
-  "_comment": "将本文件合并到 ~/.codebuddy/settings.json 或 <project>/.codebuddy/settings.json",
+  "_comment": "Merge this file into ~/.codebuddy/settings.json or <project>/.codebuddy/settings.json",
   "hooks": {
     "SessionStart": [
       {

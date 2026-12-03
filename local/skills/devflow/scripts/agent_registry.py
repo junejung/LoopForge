@@ -12,40 +12,40 @@ MANIFEST_PATH = AGENT_ROOT / "manifest.json"
 def load_manifest() -> dict:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     if not isinstance(data.get("version"), str) or not data["version"]:
-        raise ValueError("Agent 清单缺少 version")
+        raise ValueError("agent manifest is missing version")
     roles = data.get("roles")
     if not isinstance(roles, list) or not roles:
-        raise ValueError("Agent 清单 roles 必须是非空数组")
+        raise ValueError("agent manifest roles must be a non-empty array")
     ids = set()
     stages = set()
     for role in roles:
         required = {"id", "kind", "file", "description", "access"}
         if not isinstance(role, dict) or not required.issubset(role):
-            raise ValueError("Agent 清单存在不完整的角色定义")
+            raise ValueError("agent manifest has an incomplete role definition")
         role_id = role["id"]
         if role_id in ids:
-            raise ValueError(f"Agent ID 重复: {role_id}")
+            raise ValueError(f"duplicate agent ID: {role_id}")
         ids.add(role_id)
         if role["kind"] not in {"stage", "helper"}:
-            raise ValueError(f"Agent 类型无效: {role_id}")
+            raise ValueError(f"invalid agent kind: {role_id}")
         if role["access"] not in {"read", "report", "write", "test-write"}:
-            raise ValueError(f"Agent access 无效: {role_id}")
+            raise ValueError(f"invalid agent access: {role_id}")
         if role["kind"] == "stage":
             stage = role.get("stage")
             if not stage or stage in stages:
-                raise ValueError(f"阶段缺失或重复: {stage}")
+                raise ValueError(f"stage missing or duplicated: {stage}")
             stages.add(stage)
             if not isinstance(role.get("input_stages"), list) or not isinstance(
                 role.get("workspace_evidence"), list
             ):
-                raise ValueError(f"阶段角色缺少输入定义: {role_id}")
+                raise ValueError(f"stage role has no input definition: {role_id}")
             if not isinstance(role.get("input_artifacts"), list):
-                raise ValueError(f"阶段角色缺少精确产物输入定义: {role_id}")
+                raise ValueError(f"stage role has no exact input artifact definition: {role_id}")
             if role.get("execution", "agent") not in {"agent", "coordinator"}:
-                raise ValueError(f"阶段 execution 无效: {role_id}")
+                raise ValueError(f"invalid stage execution: {role_id}")
         body = AGENT_ROOT / role["file"]
         if not body.is_file() or not body.read_text(encoding="utf-8").strip():
-            raise ValueError(f"Agent 正文不存在或为空: {role['file']}")
+            raise ValueError(f"agent body is missing or empty: {role['file']}")
     return data
 
 

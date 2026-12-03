@@ -1,43 +1,43 @@
 ---
-description: "查看 devflow 工作流当前进度"
-argument-hint: "TASK_SLUG 或 TASK_ID"
+description: "Show the current progress of a devflow workflow"
+argument-hint: "TASK_SLUG or TASK_ID"
 ---
 
 # /status-devflow
 
-## 用法
+## Usage
 ```
 /status-devflow {TASK_SLUG}
 /status-devflow {TASK_ID}
 ```
 
-## 参数识别
+## Argument resolution
 
-- 优先尝试按 TASK_SLUG 匹配：`{artifacts_root}/{TASK_SLUG}/workflow-state.json`
-- 若未匹配，按 TASK_ID 扫描 `{artifacts_root}/*/workflow-state.json`，匹配 `task_id` 字段
-- 两者均未匹配 → 输出"未找到对应工作流"并终止
+- Try matching by TASK_SLUG first: `{artifacts_root}/{TASK_SLUG}/workflow-state.json`
+- If nothing matches, scan `{artifacts_root}/*/workflow-state.json` by TASK_ID and match the `task_id` field
+- If neither matches → print "Workflow not found" and stop
 
-## Main Agent 动作
+## Main Agent actions
 
-1. **解析参数**：提取 TASK_SLUG 或 TASK_ID（必填，空则终止）
-2. **定位状态文件**：按上述参数识别规则定位 `workflow-state.json`
-3. **读取 JSON**：提取关键字段
-4. **输出一行进度摘要**：
+1. **Parse arguments**: extract TASK_SLUG or TASK_ID (required; stop if empty)
+2. **Locate the state file**: locate `workflow-state.json` using the argument resolution rules above
+3. **Read the JSON**: extract the key fields
+4. **Print a one-line progress summary**:
 
 ```
 task_slug: {task_slug} | stage: {current_stage} | status: {status} | retry: {retry_count} | last_error: {last_error || "none"}
 ```
 
-5. 若存在已完成阶段，追加各阶段状态简表：
+5. If any stages are complete, append a table of the stage statuses:
 
 ```
-| 阶段 | 状态 | 产物路径 |
+| Stage | Status | Artifact path |
 |------|------|---------|
 | TASK-02 | completed | {artifact_path} |
 | ... | ... | ... |
 ```
 
-## 注意
+## Notes
 
-- 本命令为只读操作，不修改任何文件
-- 不触发调度循环
+- This command is read-only and modifies no files
+- It does not trigger the dispatch loop

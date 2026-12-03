@@ -1,5 +1,5 @@
 {
-  "_comment": "将本文件合并到 ~/.claude/settings.json 或 <project>/.claude/settings.json",
+  "_comment": "Merge this file into ~/.claude/settings.json or <project>/.claude/settings.json",
   "hooks": {
     "SessionStart": [
       {

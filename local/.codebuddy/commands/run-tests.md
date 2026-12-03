@@ -1,47 +1,47 @@
 ---
-description: 单独执行测试阶段（spawn test-engineer 根据变更补充并运行必要测试）
+description: Run the testing stage on its own (spawn test-engineer to add and run the necessary tests based on the changes)
 argument-hint: [TASK_SLUG]
 allowed-tools: ["task", "read_file", "write_to_file", "execute_command", "codebase_search", "search_content"]
 ---
 
 # /run-tests
 
-## 用法
+## Usage
 ```
 /run-tests [TASK_SLUG]
 ```
 
-单独执行测试阶段（TASK-04），不启动完整 devflow 工作流。test-engineer 会根据实际变更和项目已有测试体系选择单元、集成/API 或 E2E 测试。
+Runs the testing stage (TASK-04) on its own, without starting the full devflow workflow. test-engineer chooses unit, integration/API, or E2E tests based on the actual changes and the project's existing test setup.
 
-适用于：
-- 代码审查已完成，只想补充和执行必要测试
-- 重新执行测试生成与验证
+Use it when you want to:
+- The code review is done and you only want to add and run the necessary tests
+- Rerun test generation and verification
 
-## 前置条件
+## Preconditions
 
-- `workflow-state.json` 存在且 `CODE-REVIEW` 已完成（PASSED）
-- `03-code/change-report.md` 存在
+- `workflow-state.json` exists and `CODE-REVIEW` is complete (PASSED)
+- `03-code/change-report.md` exists
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：环境检查
+### Step 1: Environment check
 
-1. 读取 `workflow-state.json` → 校验前置条件
-2. 未传 TASK_SLUG → 从 JSON 读取
+1. Read `workflow-state.json` → verify the preconditions
+2. If TASK_SLUG was not passed → read it from the JSON
 
-### 第二步：spawn test-engineer
+### Step 2: Spawn test-engineer
 
 ```
 Task(subagent_name="test-engineer", mode="bypassPermissions",
-     prompt="执行 TASK-04：根据实际变更和项目现有测试体系补充、执行并报告必要测试。workflow_state_path={path}")
+     prompt="Execute TASK-04: based on the actual changes and the project's existing test setup, add, run, and report the necessary tests. workflow_state_path={path}")
 ```
 
-### 第三步：等待完成
+### Step 3: Wait for completion
 
-test-engineer 完成后产出：
+When test-engineer finishes it produces:
 - `{artifacts_dir}/04-e2e/test-report.md`
 - `{artifacts_dir}/04-e2e/added-cases.md`
 
-### 完成提示
+### Completion message
 
-输出：测试阶段已完成，可执行 `/distill-knowledge` 进入知识沉淀阶段。
+Output: The testing stage is complete. Run `/distill-knowledge` to move on to the knowledge distillation stage.

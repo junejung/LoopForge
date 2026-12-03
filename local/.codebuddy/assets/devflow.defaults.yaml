@@ -1,5 +1,5 @@
-# === multi-agents-devflow 默认配置 ===
-# 用户可在 .codebuddy/devflow.config.yaml 中部分覆写
+# === multi-agents-devflow default configuration ===
+# Users can partially override these values in .codebuddy/devflow.config.yaml
 
 artifacts:
   root_dir: "{project_root}/artifacts"
@@ -12,126 +12,127 @@ e2e:
     - "__tests__/e2e"
     - "tests/integration"
 
-# 运行模式
+# Run mode
 solo:
-  auto_mode: true          # Solo 路径默认自动模式（跳过 manual 卡点）
+  auto_mode: true          # The Solo path defaults to auto mode (skips manual checkpoints)
 multi:
-  auto_mode: true          # 多 Agent 路径默认自动模式（brainstorming 后全流程自动）
-  # Token 优化（方案 2）：需求澄清完成后压缩 Main Agent 上下文，
-  # 丢弃 code-explorer 调研摘要 + brainstorming 对话历史（产物已落盘 requirement-report.md），
-  # 让派发循环从轻量上下文起步，避免一次性重上下文随 6+ 次派发反复重放。
+  auto_mode: true          # The multi-agent path defaults to auto mode (fully automatic after brainstorming)
+  # Token optimization (plan 2): after requirement clarification, compact the Main Agent's context.
+  # Drop the code-explorer research summary and the brainstorming conversation history (the output is already
+  # persisted in requirement-report.md) so the dispatch loop starts from a light context instead of
+  # replaying one heavy context across 6+ dispatches.
   compact_after_brainstorming: true
 
-# 手动模式门控（仅 auto_mode: false 时生效）
-# 配置哪些事件完成后需要暂停等待用户确认再继续
-# 用户可在 devflow.config.yaml 中覆写
+# Manual-mode gates (only effective when auto_mode: false)
+# Configure which events pause for user confirmation before continuing
+# Users can override this in devflow.config.yaml
 manual_gates:
-  - TASK-02_completed      # 技术方案完成后确认
-  - CODE-REVIEW_passed     # 代码审查通过后确认
-  - TASK-04_completed      # 测试完成后确认
+  - TASK-02_completed      # Confirm after the technical design is complete
+  - CODE-REVIEW_passed     # Confirm after code review passes
+  - TASK-04_completed      # Confirm after testing is complete
 
-# 知识沉淀
+# Knowledge distillation
 knowledge:
-  # 全局知识目录（跨需求可查阅）
+  # Global knowledge directory (searchable across requirements)
   global_dir: "{project_root}/artifacts/knowledge"
-  # 直接输出到 {global_dir}/{task_slug}.md
+  # Output goes directly to {global_dir}/{task_slug}.md
 
-# runtime_mode — 运行时模式，决定 Main Agent 如何派发子 agent
-#   固定值：ide — team-async 模式，team_create + send_message 异步常驻
-#   所有角色作为 team member 常驻，通过 send_message 通信
-#   写入 workflow-state.json 后全流程不可变
+# runtime_mode — runtime mode; determines how the Main Agent dispatches sub-agents
+#   Fixed value: ide — team-async mode, team_create + send_message with resident async members
+#   All roles stay resident as team members and communicate via send_message
+#   Immutable for the whole flow once written to workflow-state.json
 runtime_mode: ide
 
-# 并行度上限（sub-developer 同时派发数不超过此值）
+# Parallelism cap (the number of concurrently dispatched sub-developers must not exceed this value)
 max_parallel_sub_developers: 6
 
-# Routing Table（SSOT 唯一权威源，硬编码常量，不可被 devflow.config.yaml 覆写）
-# 其他文档（global.mdc §7.2 / leader.md §审核路由表 / start-workflow.md §阶段映射）
-# 均为本表的摘要引用，冲突时以本表为准。
+# Routing Table (the single source of truth; hardcoded constants that devflow.config.yaml cannot override)
+# Other documents (global.mdc §7.2 / leader.md §review routing table / start-workflow.md §stage mapping)
+# only summarize this table; if they conflict, this table wins.
 #
-# 流转模式：阶段完成 → 直接流转下一阶段（无 leader 门禁审核）
-# leader 仅在 medium/large 流程末尾做最终汇总；small 由 solo-developer 自行汇总
-# Phase 0 由 Main Agent 直接执行
+# Flow mode: stage complete → hand off directly to the next stage (no leader gate review)
+# The leader only produces the final summary at the end of medium/large flows; small flows are summarized by solo-developer itself
+# Phase 0 is executed directly by the Main Agent
 routing_table:
   workflow_initialized_small: solo-developer
-  workflow_initialized_other: main               # Main Agent 执行需求分析+澄清（TASK-01）
-  # TASK-01 路径（需求分析+澄清）
-  TASK-01_completed: architect                   # 需求分析完成 → 直接流转 architect 执行 TASK-02
-  # SOLO 路径（最终汇总由 solo-developer 自行完成，完成后直接发 workflow_completed）
+  workflow_initialized_other: main               # Main Agent runs requirement analysis + clarification (TASK-01)
+  # TASK-01 path (requirement analysis + clarification)
+  TASK-01_completed: architect                   # Requirement analysis done → hand off directly to architect for TASK-02
+  # SOLO path (solo-developer produces the final summary itself, then sends workflow_completed directly)
   SOLO_failed: solo-developer
-  SOLO_overflow: main                            # 升级回退 → Main Agent 重新 Phase 0 判定
-  # Multi 路径：阶段完成 → 直接流转下一阶段执行角色
-  TASK-02_completed: developer                   # 方案完成 → 直接流转 developer 执行 TASK-03
-  TASK-02_failed: architect                      # architect 自身失败 → 重试
-  TASK-03_completed: code-reviewer               # 编码完成 → 直接流转 code-reviewer（越界+acceptance 校验合并为 CODE-REVIEW 前置步骤）
-  TASK-03_failed: developer                      # developer 自身失败 → 重试
-  CODE-REVIEW_passed: test-engineer              # 代码审查通过 → 直接流转 test-engineer 执行 TASK-04
-  CODE-REVIEW_failed: developer                  # code-reviewer 打回 → developer 修复
-  TASK-04_completed: knowledge-engineer          # 测试完成 → 直接流转 knowledge-engineer 执行 TASK-05
-  TASK-04_failed: test-engineer                  # test-engineer 自身失败 → 重试
-  TASK-05_completed: leader                      # 知识沉淀完成 → leader 生成最终汇总（不审核）
-  TASK-05_failed: knowledge-engineer             # knowledge-engineer 自身失败 → 重试
+  SOLO_overflow: main                            # Escalation fallback → Main Agent redoes the Phase 0 size classification
+  # Multi path: stage complete → hand off directly to the next stage's role
+  TASK-02_completed: developer                   # Design done → hand off directly to developer for TASK-03
+  TASK-02_failed: architect                      # architect failed on its own → retry
+  TASK-03_completed: code-reviewer               # Coding done → hand off directly to code-reviewer (the out-of-bounds + acceptance checks are merged into CODE-REVIEW as a pre-step)
+  TASK-03_failed: developer                      # developer failed on its own → retry
+  CODE-REVIEW_passed: test-engineer              # Code review passed → hand off directly to test-engineer for TASK-04
+  CODE-REVIEW_failed: developer                  # code-reviewer rejected → developer fixes
+  TASK-04_completed: knowledge-engineer          # Testing done → hand off directly to knowledge-engineer for TASK-05
+  TASK-04_failed: test-engineer                  # test-engineer failed on its own → retry
+  TASK-05_completed: leader                      # Knowledge distillation done → leader writes the final summary (no review)
+  TASK-05_failed: knowledge-engineer             # knowledge-engineer failed on its own → retry
   workflow_completed: main
 
-# ===== Auto-Dispatch Hook 配置 =====
-# PreToolUse hook 拦截 member 的 send_message，若 event 在 routing_table 中
-# 且 payload 含 dispatch_prompt，则用 modifiedInput 把 recipient 改为下游角色——
-# 消息直达下游，main 不被唤醒，省掉 main 的 LLM 往返 token。
-# 已验证：modifiedInput 对 send_message 生效（2026-07-14 实测）。
+# ===== Auto-Dispatch Hook configuration =====
+# A PreToolUse hook intercepts a member's send_message. If the event is in routing_table
+# and the payload contains dispatch_prompt, it uses modifiedInput to rewrite the recipient to the downstream role.
+# The message goes straight downstream; main is not woken up, which saves main's LLM round-trip tokens.
+# Verified: modifiedInput takes effect on send_message (tested 2026-07-14).
 auto_dispatch:
   enabled: true
   hook_script: ".codebuddy/hooks/devflow-auto-dispatch.py"
-  # 可自动派发的 *_completed 事件（其余回 main）
+  # *_completed events that can be auto-dispatched (all others go back to main)
   events:
-    - TASK-01_completed      # main 自己 brainstorming 后发出（此条仍走 main，因 main 是发送方）
+    - TASK-01_completed      # Sent by main itself after brainstorming (still goes through main, since main is the sender)
     - TASK-02_completed      # architect → developer
     - TASK-03_completed      # developer → code-reviewer
     - CODE-REVIEW_passed     # code-reviewer → test-engineer
     - TASK-04_completed      # test-engineer → knowledge-engineer
     - TASK-05_completed      # knowledge-engineer → leader
-  # 不可自动派发（仍回 main）：
-  # - *_failed（需 main 判断 retry_count）
-  # - manual_gates 事件（auto_mode=false 时需用户确认）
-  # - workflow_completed（需 main 执行清理 shutdown + team_delete）
-  # - SOLO_overflow（需 main 重新 Phase 0）
+  # Not auto-dispatchable (still go back to main):
+  # - *_failed (main must check retry_count)
+  # - manual_gates events (need user confirmation when auto_mode=false)
+  # - workflow_completed (main must run cleanup shutdown + team_delete)
+  # - SOLO_overflow (main must redo Phase 0)
 
-# ===== 流程耗时优化建议（可选，非默认启用）=====
+# ===== Flow latency optimization hints (optional, not enabled by default) =====
 # optimization_hints:
-#   1. CODE-REVIEW 与 TASK-04 并行：code-reviewer 和 test-engineer 同时启动
-#      - 前提：test-engineer 基于 change-report（而非 review-report）编写用例
-#      - 可减少 ~20% 串行等待，但 review 发现的问题可能导致测试返工
-#   2. 延迟 spawn：已回退。当前按 size_class 预 spawn（small → 1 角色；medium/large → 6 角色），
-#      调度循环中零 spawn；SOLO_overflow 升级时补 spawn 6 个 multi 角色。
-#   [已实施] 3. 合并门禁：TASK-03 门禁已合并到 CODE-REVIEW 前置校验
-#   [已实施] 4. 移除 leader 门禁审核：各阶段完成后直接流转下一阶段
+#   1. Run CODE-REVIEW and TASK-04 in parallel: start code-reviewer and test-engineer together
+#      - Prerequisite: test-engineer writes cases from change-report (not review-report)
+#      - Cuts ~20% of serial waiting, but issues found in review may force test rework
+#   2. Deferred spawn: reverted. Roles are currently pre-spawned by size_class (small → 1 role; medium/large → 6 roles),
+#      with zero spawns in the dispatch loop; a SOLO_overflow escalation spawns the 6 multi roles.
+#   [Implemented] 3. Merged gates: the TASK-03 gate is merged into the CODE-REVIEW pre-checks
+#   [Implemented] 4. Removed leader gate review: each stage hands off directly to the next stage when complete
 
-# ===== 全局 Agent 规则（spawn 时注入 prompt） =====
-# 所有 team member spawn 时，Main Agent 必须将以下内容追加到 prompt 参数中。
-# 这样只需维护此处一份，无需在每个 agent .md 文件中重复。
+# ===== Global agent rules (injected into the prompt on spawn) =====
+# When spawning any team member, the Main Agent must append the following to the prompt parameter.
+# This way the rules are maintained in one place instead of repeated in every agent .md file.
 global_agent_rules: |
-  【全局通信规则 ⭐⭐⭐】
-  1. 完成任务后，必须通过 send_message(recipient="main", ...) 汇报。
-  2. recipient 必须是字符串 "main"（team lead / Main Agent）。
-  3. ⚠️ 严禁发给 "leader"！"leader" 是另一个 team member 角色，不是 team lead。
-  4. ⚠️ 严禁发给任何其他 team member（禁止 member 间直接通信）。
-  5. 发错目标会导致工作流卡死，没有任何恢复机制。
-  6. 发送后自然结束本轮 turn，保持常驻等待下次唤醒。
-  7. ⚠️ 汇报消息 content 必须是完整 JSON（Rule G7.5 格式），务必带全 event、stage、
-     next_target（含 subagent_name）、workflow_state_path。这样 main 无需重读
-     workflow-state.json 即可派发（Token 优化方案 3 的硬前提，缺字段会迫使 main 全量回读）。
-  8. ⭐ Auto-Dispatch（Token 优化方案 4）：完成任务时，content JSON 必须额外携带
-     "dispatch_prompt" 字段——这是你为下游角色预组装的任务指令。格式要求：
-     - 以"你是 {下游角色名}，执行 {任务名}。"开头
-     - 列出下游需要读取的前序产物路径（如 01-requirement/requirement-report.md）
-     - 列出你作为本阶段执行者的关键约束/决策摘要（1-3 条，引用而非内联全文）
-     - 列出输出产物路径
-     hook 会拦截你的 send_message，若 event 可自动派发，则用 modifiedInput 把
-     recipient 改为下游角色并注入 dispatch_prompt——消息直达下游，main 不被唤醒。
-     缺 dispatch_prompt 时 hook 放行给 main，main 自行组装（兜底）。
-     示例：
-     "dispatch_prompt": "你是 developer，执行 TASK-03。\n需求报告：01-requirement/requirement-report.md\n技术方案：02-design/tech-design.md\n执行计划：02-design/execution-plan.md\n产物目录：03-code/\n关键约束：严格按 execution-plan.md 的 parallel_tasks 落地；存量公开接口签名保持不变。\n请先读上述文件，再按 execution-plan.md 落地代码。"
+  [Global communication rules ⭐⭐⭐]
+  1. After finishing your task, you must report via send_message(recipient="main", ...).
+  2. recipient must be the string "main" (the team lead / Main Agent).
+  3. ⚠️ Never send to "leader"! "leader" is another team member role, not the team lead.
+  4. ⚠️ Never send to any other team member (direct member-to-member communication is forbidden).
+  5. Sending to the wrong target deadlocks the workflow, and there is no recovery mechanism.
+  6. After sending, end this turn naturally and stay resident, waiting for the next wake-up.
+  7. ⚠️ The report message content must be complete JSON (Rule G7.5 format) and must include event, stage,
+     next_target (with subagent_name), and workflow_state_path. This lets main dispatch without
+     rereading workflow-state.json (a hard prerequisite of token optimization plan 3; missing fields force main to reread everything).
+  8. ⭐ Auto-Dispatch (token optimization plan 4): when you finish a task, the content JSON must also carry
+     a "dispatch_prompt" field, the task instruction you pre-assemble for the downstream role. Format requirements:
+     - Start with "You are {downstream role name}, executing {task name}."
+     - List the paths of the upstream artifacts the downstream role needs to read (e.g. 01-requirement/requirement-report.md)
+     - Summarize the key constraints/decisions you made as this stage's executor (1-3 items, by reference rather than inlining the full text)
+     - List the output artifact paths
+     The hook intercepts your send_message; if the event can be auto-dispatched, it uses modifiedInput to rewrite the
+     recipient to the downstream role and injects dispatch_prompt. The message goes straight downstream; main is not woken up.
+     If dispatch_prompt is missing, the hook lets the message through to main, and main assembles it itself (fallback).
+     Example:
+     "dispatch_prompt": "You are developer, executing TASK-03.\nRequirement report: 01-requirement/requirement-report.md\nTechnical design: 02-design/tech-design.md\nExecution plan: 02-design/execution-plan.md\nArtifact directory: 03-code/\nKey constraints: implement strictly per the parallel_tasks in execution-plan.md; keep existing public interface signatures unchanged.\nRead the files above first, then implement the code per execution-plan.md."
 
-# Team Members（按 size_class 分流预 spawn）
+# Team Members (pre-spawned per size_class)
 team_members:
   solo:
     - solo-developer
@@ -143,7 +144,7 @@ team_members:
     - knowledge-engineer
     - leader
 
-# 依赖 Skills
+# Skill dependencies
 dependencies:
   skills:
     - brainstorming

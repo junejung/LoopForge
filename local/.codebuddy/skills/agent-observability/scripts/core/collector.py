@@ -1,9 +1,9 @@
-"""通用采集层。
+"""General collection layer.
 
-这一层负责最基础的观测数据采集：
-- 维护 Pre/PostToolUse 的配对关系，计算工具耗时
-- 解析 transcript 增量，提取 usage / model / tool 记录
-- 把 skill/rule 命中情况写入 session state
+This layer handles the most basic observability data collection:
+- maintain the Pre/PostToolUse pairing and compute tool latency
+- parse transcript increments and extract usage / model / tool records
+- write skill/rule hits into the session state
 """
 from __future__ import annotations
 
@@ -15,24 +15,24 @@ from typing import Any
 
 from . import agent_identity, scanner, state as st
 
-# 需要从 transcript 中提取的 token 字段
+# Token fields to extract from the transcript
 TOKEN_KEYS = (
     "input_tokens", "output_tokens", "cache_read_input_tokens",
     "cache_creation_input_tokens", "total_tokens",
 )
 
-# transcript 记录里可能携带模型名的字段
+# Fields in a transcript record that may carry the model name
 MODEL_KEYS = ("model", "requestModelName", "requestModelId")
 MESSAGE_ID_KEYS = ("messageId", "responseId", "requestId")
 
 
 def transcript_path(data: dict[str, Any]) -> str:
-    """从 hook payload 中提取 transcript 路径字段。"""
+    """Extract the transcript path field from the hook payload."""
     return str(data.get("transcript_path") or "")
 
 
 def read_stdin_json() -> dict:
-    """从 stdin 读取 JSON；失败时返回空字典。"""
+    """Read JSON from stdin; return an empty dict on failure."""
     import sys
     try:
         raw = sys.stdin.read()
@@ -46,7 +46,7 @@ def read_stdin_json() -> dict:
 
 
 def record_pre(pending_path: Path, data: dict) -> None:
-    """记录一条 PreToolUse，供后续 PostToolUse 计算耗时。"""
+    """Record a PreToolUse so a later PostToolUse can compute the latency."""
     pending = st.load_pending(pending_path)
     sid = data.get("session_id", "?")
     tool = data.get("tool_name", "?")
@@ -56,7 +56,7 @@ def record_pre(pending_path: Path, data: dict) -> None:
         "tool_name": tool,
         "session_id": sid,
     }
-    # 只保留最近 20 条 pending 记录
+    # Keep only the 20 most recent pending records
     if len(pending) > 20:
         for k in list(pending.keys())[:-20]:
             pending.pop(k, None)
@@ -64,7 +64,7 @@ def record_pre(pending_path: Path, data: dict) -> None:
 
 
 def record_post(pending_path: Path, data: dict) -> int | None:
-    """把 PostToolUse 与之前的 PreToolUse 配对，并返回耗时毫秒数。"""
+    """Pair a PostToolUse with its earlier PreToolUse and return the latency in milliseconds."""
     pending = st.load_pending(pending_path)
     tool = data.get("tool_name")
     sid = data.get("session_id", "?")
@@ -85,14 +85,14 @@ def parse_transcript_tail(
     max_lines: int = 50,
     last_offset: int = 0,
 ) -> dict[str, Any]:
-    """解析 transcript 的增量 JSONL 内容，提取 usage、model 与 tool 元数据。
+    """Parse the incremental JSONL content of a transcript and extract usage, model, and tool metadata.
 
-    返回结构：
+    Returned structure:
         {
-            "tokens": {...} or None,        # 最新累计 usage
-            "prev_tokens": {...} or None,   # 倒数第二条累计 usage（兼容字段）
+            "tokens": {...} or None,        # latest cumulative usage
+            "prev_tokens": {...} or None,   # second-to-last cumulative usage (compat field)
             "model": str or None,
-            "offset": int,                  # 当前 EOF
+            "offset": int,                  # current EOF
             "tool_records": [
                 {"offset": int, "timestamp_ms": int | None, "tool": str, "call_id": str | None, "message_id": str | None, "kind": str},
                 ...
@@ -103,8 +103,8 @@ def parse_transcript_tail(
             ],
         }
 
-    ``usage_records`` 会保留 ``last_offset`` 之后发现的全部 usage 项，
-    这样调用方可以回放窗口内每一次模型请求，而不只是最后一个快照。
+    ``usage_records`` keeps every usage item found after ``last_offset``,
+    so the caller can replay each model request in the window instead of only the last snapshot.
     """
     summary: dict[str, Any] = {
         "tokens": None,
@@ -193,10 +193,10 @@ def record_tool_usage(
     active_agent: str | None = None,
     collect_skills: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """把一次 tool 调用命中的 skill/rule 写入 session state。
+    """Write the skills/rules hit by one tool call into the session state.
 
     Returns:
-        (used_skills, used_rules): 本次工具调用命中的 skill/rule 名称列表。
+        (used_skills, used_rules): lists of the skill/rule names hit by this tool call.
     """
     tool = data.get("tool_name")
 
@@ -207,26 +207,26 @@ def record_tool_usage(
         used_skills: set[str] = set()
         used_rules: set[str] = set()
 
-        # 1) 可选的 skill 收集
+        # 1) Optional skill collection
         if collect_skills:
-            # 直接 use_skill 调用
+            # Direct use_skill call
             direct = scanner.extract_skill_from_tool_call(data)
             if direct:
                 st.bump_skill(sess, direct, via="use_skill", tool=tool,
                               meta=skills_meta.get(direct), agent=agent)
                 used_skills.add(direct)
 
-            # 路径推断
+            # Path inference
             path_skills, _ = scanner.extract_paths_from_tool_call(data)
             for s in path_skills:
                 st.bump_skill(sess, s, via="path-inferred", tool=tool,
                               meta=skills_meta.get(s), agent=agent)
                 used_skills.add(s)
 
-            # 子模块命中
+            # Submodule hits
             for hit in scanner.extract_submodule_hits(data):
                 skill_name = hit["skill"]
-                # unknown 仅代表“命中子模块但无法确定 skill 名称”，不写入实时 skill 字段
+                # unknown only means "a submodule was hit but the skill name could not be determined"; it is not written to the live skill field
                 if not skill_name or skill_name == "unknown":
                     continue
                 st.bump_skill(sess, skill_name, via="submodule", tool=tool,
@@ -234,19 +234,19 @@ def record_tool_usage(
                               submodule=hit["submodule"], agent=agent)
                 used_skills.add(skill_name)
 
-            # Bash skill 脚本
+            # Bash skill scripts
             for s in scanner.extract_bash_skill_scripts(data):
                 st.bump_skill(sess, s, via="bash-script", tool=tool,
                               meta=skills_meta.get(s), agent=agent)
                 used_skills.add(s)
 
-        # 2) 基于路径推断的 rule（始终开启）
+        # 2) Rules inferred from paths (always on)
         _, path_rules = scanner.extract_paths_from_tool_call(data)
         for r in path_rules:
             st.bump_rule(sess, r, via="path-inferred", tool=tool, meta=rules_meta.get(r), agent=agent)
             used_rules.add(r)
 
-        # 3) 当前激活的 rule（始终开启）
+        # 3) Currently active rules (always on)
         for r in scanner.active_rules_for_call(data, rules_meta, active_agent=agent):
             st.bump_rule(sess, r, via="active-rule", tool=tool, meta=rules_meta.get(r), agent=agent)
             used_rules.add(r)
@@ -264,14 +264,14 @@ def cache_inventory(
     skills_meta: dict,
     rules_meta: dict,
 ) -> None:
-    """把完整的 skill/rule inventory 缓存在 session state 中（在 SessionStart 调用）。"""
+    """Cache the full skill/rule inventory in the session state (called at SessionStart)."""
     def _update(state: dict[str, Any]) -> None:
         sess = st.ensure_session(state, sid)
         sess["_skills_meta"] = skills_meta
         sess["_rules_meta"] = rules_meta
         sess["_inventory_scanned_at"] = time.time()
 
-        # 为所有已知 skill/rule 预先初始化 count=0 的 usage 记录
+        # Pre-initialize a count=0 usage record for every known skill/rule
         for name, meta in skills_meta.items():
             rec = sess["skills"].setdefault(name, {
                 "count": 0, "first_ts": None, "last_ts": None,
@@ -299,7 +299,7 @@ def cache_inventory(
 
 
 def load_cached_inventory(state_path: Path, sid: str) -> tuple[dict, dict]:
-    """从 state 中读取缓存的 skill/rule inventory，避免在热路径里执行 rglob。"""
+    """Read the cached skill/rule inventory from the state, avoiding an rglob on the hot path."""
     state = st.load_state(state_path)
     sess = state.get(sid, {})
     if not isinstance(sess, dict):
@@ -311,7 +311,7 @@ def load_cached_inventory(state_path: Path, sid: str) -> tuple[dict, dict]:
 
 
 def get_session_usage(state_path: Path, sid: str) -> tuple[dict, dict]:
-    """返回某个 session 的 skill/rule usage 字典。"""
+    """Return the skill/rule usage dict of a session."""
     state = st.load_state(state_path)
     sess = state.get(sid, {})
     if not isinstance(sess, dict):
@@ -319,7 +319,7 @@ def get_session_usage(state_path: Path, sid: str) -> tuple[dict, dict]:
     return sess.get("skills", {}) or {}, sess.get("rules", {}) or {}
 
 def related_transcript_paths(sid: str, transcript_path: str) -> list[str]:
-    """收集当前 session 的主 transcript 以及所有 subagent transcript。"""
+    """Collect the current session's main transcript and all subagent transcripts."""
     paths: list[Path] = []
     current = Path(transcript_path).expanduser() if transcript_path else None
     if current and current.is_file():
@@ -362,7 +362,7 @@ def related_transcript_paths(sid: str, transcript_path: str) -> list[str]:
 
 
 def _transcript_size_signature(paths: list[str]) -> tuple[tuple[str, int], ...]:
-    """基于路径和文件大小生成 transcript 稳定性签名。"""
+    """Generate a transcript stability signature from the path and file size."""
     signature: list[tuple[str, int]] = []
     for path in paths:
         try:
@@ -381,7 +381,7 @@ def settled_related_transcript_paths(
     interval_s: float = 0.4,
     stable_rounds: int = 2,
 ) -> list[str]:
-    """在 replay 前短暂等待 transcript 文件停止增长。"""
+    """Wait briefly for the transcript file to stop growing before a replay."""
     deadline = time.monotonic() + max(0.0, max_wait_s)
     previous: tuple[tuple[str, int], ...] | None = None
     stable_count = 0
@@ -404,7 +404,7 @@ def settled_related_transcript_paths(
 
 
 def session_id_for_transcript_path(transcript_path: str) -> str | None:
-    """从 transcript 文件内容中反查 session id。"""
+    """Look up the session id from the transcript file content."""
     path = Path(transcript_path)
     try:
         with path.open("r", encoding="utf-8") as fp:
@@ -425,7 +425,7 @@ def session_id_for_transcript_path(transcript_path: str) -> str | None:
 
 
 def resolve_transcript_path_alias(sid: str, transcript_path: str) -> str:
-    """把别名 transcript 路径解析成当前 session 下的真实文件路径。"""
+    """Resolve an aliased transcript path to the real file path under the current session."""
     if not transcript_path:
         return ""
     current = Path(transcript_path).expanduser()
@@ -442,7 +442,7 @@ def resolve_transcript_path_alias(sid: str, transcript_path: str) -> str:
     return str(current)
 
 def compute_usage_delta(current: dict[str, int], prev: dict[str, int] | None) -> dict[str, int]:
-    """把一条 usage 记录归一化成当前要发出的 event payload。"""
+    """Normalize a usage record into the event payload to emit."""
     _ = prev
     out = dict(current)
     out["total"] = int(out.get("input", 0) or 0) + int(out.get("output", 0) or 0)
@@ -450,7 +450,7 @@ def compute_usage_delta(current: dict[str, int], prev: dict[str, int] | None) ->
 
 
 def normalize_tokens(tokens: dict[str, Any] | None) -> dict[str, int] | None:
-    """兼容多种 token 字段命名，并统一折叠成一套 schema。"""
+    """Accept multiple token field names and fold them into a single schema."""
     if not isinstance(tokens, dict):
         return None
 
@@ -480,7 +480,7 @@ def collect_transcript_entries(
     *,
     max_lines: int,
 ) -> dict[str, Any]:
-    """读取 transcript 增量，并返回带 source offset 的解析结果。"""
+    """Read a transcript increment and return the parse result with the source offset."""
     state_data = st.load_state(state_path)
     last_offset = st.get_transcript_offset(state_data, sid, transcript_path)
     tail = parse_transcript_tail(transcript_path, max_lines=max_lines, last_offset=last_offset)
@@ -548,7 +548,7 @@ def find_current_tool_message_id(
     *,
     max_lines: int = 80,
 ) -> str | None:
-    """找到当前 tool 事件应该归属的 message id。"""
+    """Find the message id the current tool event belongs to."""
     if not transcript_path or not tool_name:
         return None
     scan = collect_transcript_entries(
@@ -580,7 +580,7 @@ def find_current_tool_message_id(
 
 
 def tool_details_from_record(rec: dict[str, Any]) -> dict[str, Any]:
-    """把原始 tool 记录投影成日志里使用的紧凑 detail 结构。"""
+    """Project a raw tool record into the compact detail structure used in the log."""
     details: dict[str, Any] = {}
     call_id = str(rec.get("call_id") or "").strip() or None
     if call_id:
@@ -612,7 +612,7 @@ def tool_details_from_record(rec: dict[str, Any]) -> dict[str, Any]:
 
 
 def tool_record_merge_key(rec: dict[str, Any]) -> str:
-    """为一条 tool record 生成去重合并时使用的稳定 key。"""
+    """Generate the stable key used when deduplicating and merging a tool record."""
     call_id = str(rec.get("call_id") or "").strip()
     if call_id:
         return f"call_id:{call_id}"
@@ -624,7 +624,7 @@ def tool_record_merge_key(rec: dict[str, Any]) -> str:
 
 
 def merge_tool_records(tool_records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """对指向同一次调用的 tool 记录做去重合并。"""
+    """Deduplicate and merge tool records that point at the same call."""
     merged: dict[str, dict[str, Any]] = {}
     order: list[str] = []
     for rec in tool_records:
@@ -673,7 +673,7 @@ def merge_tool_records(tool_records: list[dict[str, Any]]) -> list[dict[str, Any
 
 
 def tool_context_claim_key(rec: dict[str, Any]) -> str:
-    """为 tool context 生成 claim 去重键，避免重复消费。"""
+    """Generate a claim dedup key for a tool context to avoid consuming it twice."""
     call_id = str(rec.get("call_id") or "").strip()
     if call_id:
         return f"tool_call|{call_id}"
@@ -695,7 +695,7 @@ def find_current_tool_context(
     max_lines: int = 80,
     claim: bool = False,
 ) -> dict[str, Any] | None:
-    """为当前 tool 调用解析最合适的 transcript 上下文块。"""
+    """Resolve the best-matching transcript context block for the current tool call."""
     if not tool_name:
         return None
     event_ts_ms = int(float(event_ts) * 1000) if event_ts else None
@@ -792,7 +792,7 @@ def find_current_tool_context(
 
 
 def extract_tool_call_id(data: dict[str, Any]) -> str | None:
-    """从事件 payload 或 tool_input 中提取 tool call id。"""
+    """Extract the tool call id from the event payload or tool_input."""
     for key in ("call_id", "callId", "tool_call_id", "toolCallId"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():
@@ -811,7 +811,7 @@ def find_fallback_usage_event(
     tool_event: dict[str, Any],
     usage_events: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """当找不到直接匹配的 tool usage 时，选一条兜底 usage 补齐 message_id。"""
+    """When no directly matching tool usage is found, pick a fallback usage to fill in message_id."""
     tool_name = str(tool_event.get("tool") or "").strip()
     transcript_path = str(tool_event.get("transcript_path") or "").strip()
     agent = str(tool_event.get("agent") or "main").strip() or "main"
@@ -841,12 +841,12 @@ def find_fallback_usage_event(
 
 
 def build_transcript_event_key(*, kind: str, tool: str, entry: dict[str, Any]) -> str:
-    """为 transcript 重放出的事件生成幂等键。"""
+    """Generate an idempotency key for an event replayed from the transcript."""
     _ = (kind, tool)
     return "|".join(["model_request", str(entry.get("offset", 0) or 0)])
 
 def _find_usage(obj: Any, _depth: int = 0) -> dict | None:
-    """递归查找 JSON 对象里的 token usage。"""
+    """Recursively find the token usage in a JSON object."""
     if _depth > 10:
         return None
     if isinstance(obj, dict):
@@ -868,10 +868,10 @@ def _find_usage(obj: Any, _depth: int = 0) -> dict | None:
 
 
 def _find_model(obj: Any, _depth: int = 0) -> str | None:
-    """递归查找 JSON 对象里的非空模型名。
+    """Recursively find a non-empty model name in a JSON object.
 
-    优先使用 `providerData.model` 或顶层 `model`，
-    其次回退到 `requestModelName` / `requestModelId`。
+    Prefers `providerData.model` or the top-level `model`,
+    then falls back to `requestModelName` / `requestModelId`.
     """
     if _depth > 10:
         return None
@@ -893,7 +893,7 @@ def _find_model(obj: Any, _depth: int = 0) -> str | None:
 
 
 def _find_message_id(obj: Any, _depth: int = 0) -> str | None:
-    """递归查找稳定的 message/request 分组标识。"""
+    """Recursively find a stable message/request grouping identifier."""
     if _depth > 10:
         return None
     if isinstance(obj, dict):
@@ -926,7 +926,7 @@ def _find_message_id(obj: Any, _depth: int = 0) -> str | None:
 
 
 def _find_timestamp_ms(obj: Any, _depth: int = 0) -> int | None:
-    """递归查找 transcript 中的毫秒级时间戳。"""
+    """Recursively find a millisecond timestamp in the transcript."""
     if _depth > 10:
         return None
     if isinstance(obj, dict):
@@ -951,7 +951,7 @@ def _find_timestamp_ms(obj: Any, _depth: int = 0) -> int | None:
 
 
 def _find_tool_records(obj: Any) -> list[dict[str, Any]]:
-    """从 transcript 记录里提取 tool 调用与 tool 结果片段。"""
+    """Extract tool-call and tool-result fragments from a transcript record."""
     out: list[dict[str, Any]] = []
     if not isinstance(obj, dict):
         return out

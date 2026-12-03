@@ -1,22 +1,22 @@
 ## Quickstart
 
-### 安装
+### Install
 
-将 `templates/settings-hook.json` 合并到 `~/.cursor/settings.json` 或 `<project>/.cursor/settings.json`。
+Merge `templates/settings-hook.json` into `~/.cursor/settings.json` or `<project>/.cursor/settings.json`.
 
-必须启用 hooks：`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`Stop`。
+The following hooks must be enabled: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`.
 
-### 查看输出
+### Check the output
 
-完成一次正常会话后检查：
+After one normal session, check:
 - `.cursor/skills/agent-observability/logs/metrics.ndjson`
 - `.cursor/skills/agent-observability/logs/.state.json`
 
-### 指定数据源路径（可选）
+### Specify data source paths (optional)
 
-`build_dashboard_data.py` 默认从 `<skill_root>/logs/metrics.ndjson` 与 `<skill_root>/logs/.state.json` 读取，**不传参数时行为完全不变**。
+By default `build_dashboard_data.py` reads `<skill_root>/logs/metrics.ndjson` and `<skill_root>/logs/.state.json`. **Behavior is completely unchanged when no arguments are passed.**
 
-如需从其它位置读取，可用 `--metrics-path` / `--state-path` 覆盖：
+To read from another location, override them with `--metrics-path` / `--state-path`:
 
 ```bash
 python3 scripts/build_dashboard_data.py \
@@ -25,26 +25,26 @@ python3 scripts/build_dashboard_data.py \
   --out dashboard/dashboard-data.json
 ```
 
-注意：
+Notes:
 
-- 两个参数都留空（或省略）时回退到 `<skill_root>/logs/` 下的默认文件。
-- 路径支持 `~` 展开（如上例的 `~/Downloads/...`）。
-- 输出 `dashboard-data.json` 的 `source.metrics_ndjson` / `source.state_json` 会**如实反映实际读取到的路径**，覆盖后自然指向你给定的文件，便于核对数据来源。
+- If both arguments are empty (or omitted), the defaults under `<skill_root>/logs/` are used.
+- Paths support `~` expansion (as in the `~/Downloads/...` example above).
+- `source.metrics_ndjson` / `source.state_json` in the output `dashboard-data.json` **report the paths actually read**, so after an override they point at the files you gave, which makes it easy to verify where the data came from.
 
-重点字段：
-- `event=tool`：工具耗时、`skill`、`rule`
-- `event=usage`：`tokens`、`model`、`cost_usd`
-- `event=stop`：会话尾部 flush 与总成本
+Key fields:
+- `event=tool`: tool latency, `skill`, `rule`
+- `event=usage`: `tokens`, `model`, `cost_usd`
+- `event=stop`: end-of-session flush and total cost
 
-### 导出最慢的工具调用（可选）
+### Export the slowest tool calls (optional)
 
-`--top-slow N` 会在生成 `dashboard-data.json` 的同时，额外在**终端**打印耗时最长的 N 次 `event=tool` 调用（工具名 + 耗时 ms，按耗时降序）。排查"哪次工具调用拖慢了会话"时不用再去翻原始 ndjson。
+`--top-slow N` generates `dashboard-data.json` and additionally prints the N slowest `event=tool` calls to the **terminal** (tool name + latency in ms, sorted by latency descending). When you are looking for "which tool call slowed the session down", you no longer have to dig through the raw ndjson.
 
 ```bash
 python3 scripts/build_dashboard_data.py --top-slow 5
 ```
 
-输出示例（排在 `wrote ...` 之后）：
+Example output (printed after `wrote ...`):
 
 ```
 top-slow 5 tool calls (by ms):
@@ -53,31 +53,31 @@ top-slow 5 tool calls (by ms):
   3. Read     310ms
 ```
 
-注意：
+Notes:
 
-- **默认不开启**：不传该参数时不会打印任何额外内容，原有输出一字不变。
-- **只读**：结果只打印到终端，不会写进 `dashboard-data.json`——输出结构与不开时完全一致，看板不受影响。
-- 只统计 `event=tool` 事件；`ms` 缺失或非数字时按 `0` 兜底，与看板其它统计口径一致。
-- `N` 大于实际 tool 事件数时取全部，不报错；没有任何 tool 事件时不打印该段。
+- **Off by default**: without the flag nothing extra is printed, and the existing output is unchanged character for character.
+- **Read-only**: the result is only printed to the terminal and never written to `dashboard-data.json`, so the output structure is identical to the default and the dashboard is unaffected.
+- Only `event=tool` events are counted; a missing or non-numeric `ms` falls back to `0`, consistent with the rest of the dashboard's statistics.
+- If `N` exceeds the number of tool events, all of them are shown without error; if there are no tool events, the section is not printed.
 
-### 自定义模型定价覆盖（可选）
+### Custom model pricing overrides (optional)
 
-内置价格表 `config/pricing.json` 覆盖不到的模型（自部署模型、内部代号、刚发布还没来得及收录的模型），
-`cost_usd` 会算不出来。给这些模型补单价不用改内置文件——写一份**只含差异**的覆盖文件即可。
+For models the built-in price table `config/pricing.json` does not cover (self-hosted models, internal code names, or newly released models not yet added),
+`cost_usd` cannot be computed. You do not need to edit the built-in file to add prices for them; write an override file that contains **only the differences**.
 
-**放哪**：默认 `<project_root>/.cursor/agent-observability/pricing.overrides.json`
-（`<project_root>` 是 `.cursor/` 所在的那一层，例如 `/Users/me/my-project`）。
+**Where**: by default `<project_root>/.cursor/agent-observability/pricing.overrides.json`
+(`<project_root>` is the directory that contains `.cursor/`, e.g. `/Users/me/my-project`).
 
-刻意放在 `skills/` 树**之外**，原因有三：
+It is deliberately placed **outside** the `skills/` tree, for three reasons:
 
-- `scripts/build-classic-hosts.py` 会整棵同步 `.cursor/skills` 到 `.claude/` `.cursor/`，
-  放树内会让每次改动都产生 `--check` drift，还会把你的单价复制进生成的宿主包；
-- `config/pricing.json` 属于 skill 自带资产，后续更新会把它冲掉，覆盖文件不会；
-- 它是纯数据文件，删除或改名即可停用，不需要重启任何东西（hook 每次都是新进程）。
+- `scripts/build-classic-hosts.py` syncs the whole `.cursor/skills` tree to `.claude/` and `.cursor/`,
+  so putting the file inside the tree would cause `--check` drift on every change and copy your prices into the generated host bundles;
+- `config/pricing.json` is an asset shipped with the skill and later updates would overwrite it; the override file is not touched;
+- it is a plain data file: delete or rename it to disable it, and nothing needs restarting (each hook invocation is a fresh process).
 
-**格式**：键是模型名（匹配时忽略大小写与首尾空格），值是要覆盖的字段。
-单位与 `config/pricing.json` 完全一致——**USD / 1M tokens**，可用字段只有四个：
-`input`、`output`、`cache_read`、`cache_write`。
+**Format**: keys are model names (matched case-insensitively, ignoring leading/trailing whitespace) and values are the fields to override.
+Units are exactly the same as `config/pricing.json`: **USD / 1M tokens**, and only four fields are allowed:
+`input`, `output`, `cache_read`, `cache_write`.
 
 ```json
 {
@@ -86,26 +86,26 @@ top-slow 5 tool calls (by ms):
 }
 ```
 
-**合并是字段级的**：上面这份只改 `output`——`my-model` 的 `input`/`cache_read`/`cache_write`
-沿用内置值（内置表里没有 `my-model` 时，未覆盖的字段按 0 计），`gpt-4o` 的 `input` 仍是内置的 `2.5`。
-可以新增内置表里不存在的模型，但**不能删除**内置的模型或字段（合并只能加不能减）。
+**Merging is field-level**: the file above only changes `output`. `my-model` keeps the built-in values for `input`/`cache_read`/`cache_write`
+(if the built-in table has no `my-model`, fields you did not override count as 0), and `gpt-4o`'s `input` is still the built-in `2.5`.
+You can add models that are not in the built-in table, but you **cannot remove** built-in models or fields (merging can only add, never subtract).
 
-**两个环境变量**（都支持 `~` 展开）：
+**Two environment variables** (both support `~` expansion):
 
-| 环境变量 | 作用 | 优先级 |
+| Environment variable | Effect | Priority |
 |---|---|---|
-| `AOBS_PRICES_PATH` | **替换**整张基础表（不再读内置 `config/pricing.json`） | 低 |
-| `AOBS_PRICING_OVERRIDES_PATH` | 在上面那张基础表之上**叠加**一份补丁，指向任意路径 | 高 |
+| `AOBS_PRICES_PATH` | **Replaces** the whole base table (the built-in `config/pricing.json` is no longer read) | Low |
+| `AOBS_PRICING_OVERRIDES_PATH` | **Layers** a patch on top of that base table, pointing at any path | High |
 
-两者同时设置时，覆盖文件里的字段最终生效。
+When both are set, the fields in the override file take effect last.
 
-> ⚠️ **只对新事件生效，不回溯**：`cost_usd` 在 hook 期就写进了 `metrics.ndjson`，
-> 补价之后只有**之后新产生**的 usage 事件按新价格计算，已经落盘的历史成本不会被重算。
+> ⚠️ **Applies to new events only; not retroactive**: `cost_usd` is written into `metrics.ndjson` at hook time,
+> so after you add a price only usage events **generated afterwards** are priced with it; historical costs already on disk are not recomputed.
 
-**出问题会静默降级**：覆盖文件不存在、JSON 非法、顶层不是对象、字段值不是数字，
-四种情况都自动退回纯内置价格表——不报错、不打印、hook 照常退出 0
-（否则一个手误的格式问题会让整条 hook 链路不可用）。所以"改了没生效"通常意味着文件没被读到，
-先跑一次诊断：
+**Problems degrade silently**: if the override file does not exist, the JSON is invalid, the top level is not an object, or a field value is not a number,
+the code falls back to the pure built-in price table in all four cases, with no error and no output, and the hook still exits 0
+(otherwise a single formatting typo would break the whole hook chain). So "I changed it but it had no effect" usually means the file was not read.
+Run a diagnostic first:
 
 ```bash
 python3 - <<'PY'
@@ -118,77 +118,75 @@ print("gpt-4o :", emitter.load_prices().get("gpt-4o"))
 PY
 ```
 
-`path` 是实际读取的位置（不是你以为的那个），`loaded` 为空说明文件没读到或全被判为坏字段。
+`path` is the location actually read (not the one you assumed); an empty `loaded` means the file was not read or every field was judged invalid.
 
-**看板上的提示**：「建议关注」卡片第 4 条「模型定价」会列出**完全没命中价格表**的模型
-（模型名 + 缺少成本的 usage 事件数）。模糊匹配（最长子串）命中的模型能算出成本，不会出现在里面。
-处置方式就是把该模型写进覆盖文件；所有模型都有价时这条显示 green。
+**Hint on the dashboard**: item 4, "Model pricing", in the "Needs attention" card lists the models that **matched nothing in the price table**
+(model name + number of usage events missing a cost). Models matched by fuzzy matching (longest substring) can be costed and do not appear there.
+The fix is to add the model to the override file; when every model has a price, this item shows green.
 
-### 常见问题
+### FAQ
 
-- 没有日志：检查 hook 命令路径。
-- `ms` 为空：通常是 pre/post 未配对。
-- 没有 `usage`：`transcript_path` 缺失、tail 无 usage，或增量已去重。
+- No logs: check the hook command path.
+- Empty `ms`: usually an unpaired pre/post.
+- No `usage`: `transcript_path` is missing, the tail has no usage, or the increment was already deduplicated.
 
-### 已知问题（未修复）
+### Known issues (unfixed)
 
-- **工具失败事件的 `raw_response` 经常缺失（PostToolUse 与 transcript 落盘之间的时序竞争）**：
-  真实 CodeBuddy CLI 场景下实测复现过——一次会故意制造失败的 `Bash` 调用（`exitCode=1`，
-  transcript 里 `function_call_result.providerData.toolResult.rawResponse` 确实带了
-  `is_error:true`/`exitCode:1`/`tool_error_code`），但最终写进 `metrics.ndjson` 的
-  `tool` 事件的 `tool_details` 里完全没有 `raw_response` 字段。
-  用实测时间戳定位到根因：PostToolUse hook 记录这次调用的时间是 `ts=...396.524`，
-  但 transcript 里 `function_call_result` 真正落盘的时间是 `timestamp=...396.609`——
-  **晚了 85ms**。hook 触发时去扫 transcript 文件的那一刻，CLI 还没来得及把执行结果
-  那条记录写盘，`find_current_tool_context()`（`core/collector.py`）只能看到
-  `function_call`（请求），看不到 `function_call_result`（结果）。已经单独验证过
-  `merge_tool_records()` / `tool_details_from_record()` 的合并逻辑本身没问题——
-  只要数据真的已经在文件里，能正确解析出完整 `raw_response`；问题纯粹是读的时机
-  比 CLI 写盘早了一步。`collect_transcript_entries()` 用的是持久化的增量字节 offset
-  游标，错过这次窗口后不会在后续调用里回头补扫，所以这次机会永久丢失，直接后果是
-  `build_dashboard_data.py` 的 `tool_call_failed()`（无论怎么改判定逻辑）都拿不到
-  数据，"工具失败率"/`failures` 列表对这类快速失败调用会漏检。
-  复现方式：让 CodeBuddy 执行一个必然快速失败的命令（如 `ls /path/does/not/exist`，
-  越快的命令越容易复现，因为 hook 触发与 transcript 落盘之间的竞争窗口更紧张），
-  对比 `metrics.ndjson` 里该 `tool` 事件的 `tool_details.raw_response` 是否存在，
-  和对应 transcript `.jsonl` 里 `function_call`/`function_call_result` 两条记录各自
-  的 `timestamp` 先后。
+- **The `raw_response` of failed tool events is often missing (a race between PostToolUse and the transcript being flushed to disk)**:
+  Reproduced in a real CodeBuddy CLI scenario: a `Bash` call that deliberately fails (`exitCode=1`;
+  the transcript's `function_call_result.providerData.toolResult.rawResponse` does carry
+  `is_error:true`/`exitCode:1`/`tool_error_code`), yet the `tool` event finally written to `metrics.ndjson`
+  has no `raw_response` field at all in its `tool_details`.
+  Measured timestamps pin down the root cause: the PostToolUse hook recorded the call at `ts=...396.524`,
+  but the `function_call_result` was actually flushed to the transcript at `timestamp=...396.609`,
+  **85ms later**. At the moment the hook fired and scanned the transcript file, the CLI had not yet written the
+  record containing the execution result, so `find_current_tool_context()` (`core/collector.py`) could only see the
+  `function_call` (the request) and not the `function_call_result` (the result). It has been verified separately that the merge logic in
+  `merge_tool_records()` / `tool_details_from_record()` is fine:
+  once the data is really in the file, the complete `raw_response` is parsed correctly. The problem is purely that the read happens
+  one step before the CLI writes to disk. `collect_transcript_entries()` uses a persisted incremental byte-offset
+  cursor, and once this window is missed it never goes back to rescan in later calls, so the chance is lost for good. The direct consequence is that
+  `tool_call_failed()` in `build_dashboard_data.py` (however its decision logic is changed) gets no
+  data, so the "tool failure rate" and the `failures` list miss these fast-failing calls.
+  To reproduce: have CodeBuddy run a command that is certain to fail quickly (such as `ls /path/does/not/exist`;
+  the faster the command, the easier the reproduction, because the race window between hook firing and transcript flush is tighter),
+  then check whether `tool_details.raw_response` exists on that `tool` event in `metrics.ndjson`,
+  and compare the `timestamp` order of the `function_call` and `function_call_result` records in the matching transcript `.jsonl`.
 
-  **影响范围（已精确定位，不是猜测）**：`raw_response` 在 `build_dashboard_data.py`
-  里只有两处消费者——`tool_call_failed()`（喂给 `build_daily_and_sessions()` 的
-  `day.failures` 计数和 `session.status`）和 `build_failures()`（"工具失败面板"的
-  数据源）。真实数据统计过：107 次 tool 事件里只有 2 次带 `raw_response`，且只有
-  `Bash` 调用会带这个字段（Read/Edit/Write/SendMessage 等其它工具从不带，不受
-  此问题影响）。缺失时 `tool_call_failed()` 默认判"未失败"，所以效果是**恒定
-  漏报，不会误报**——工具失败率/失败面板/会话状态列显示的"正常"可能掩盖了真实
-  发生过的 Bash 失败。turns、duration、dispatch、cost、token、skill/rule 命中、
-  devflow 阶段耗时、会话列表本身完全不受影响，是纯观测盲区，不影响 devflow 实际
-  执行行为。
+  **Scope of impact (pinned down precisely, not guessed)**: `raw_response` has only two consumers in `build_dashboard_data.py`:
+  `tool_call_failed()` (which feeds the `day.failures` count and `session.status` in `build_daily_and_sessions()`) and `build_failures()` (the data source of the
+  "tool failure panel"). Measured on real data: only 2 of 107 tool events carried `raw_response`, and only
+  `Bash` calls carry this field (other tools such as Read/Edit/Write/SendMessage never do and are not affected by
+  this issue). When it is missing, `tool_call_failed()` defaults to "not failed", so the effect is **consistent
+  under-reporting, never false alarms**: the tool failure rate, failure panel, and session status column may show "normal" and hide Bash failures that really
+  happened. Turns, duration, dispatch, cost, tokens, skill/rule hits,
+  devflow stage durations, and the session list itself are completely unaffected. It is a pure observability blind spot and does not affect how devflow actually
+  runs.
 
-  **三次修复尝试均已失败，均已回滚（详见下方"已尝试且已放弃的修复方向"）**：
-  真正阻塞方向 A 的证据很反常——三次独立测试里，预算从 160ms 加到 500ms 再加到
-  2000ms，实测缺口每次都精确地"比预算多几十到一百多毫秒"（206/564/2151ms），
-  不像是在等一个独立发生的固定延迟，更像是**hook 自己的同步等待在阻塞 CLI 落盘**
-  ——等得越久，结果来得越晚。这个因果关系还没验证清楚，在验证清楚之前，继续在
-  hook 里加同步等待大概率是死路，不建议再尝试。
+  **Three fix attempts have all failed and all were rolled back (see "Fix directions tried and abandoned" below)**:
+  The evidence that really blocks direction A is unusual: across three independent tests, as the budget grew from 160ms to 500ms to
+  2000ms, the measured gap was each time exactly "a few tens to a hundred-plus milliseconds more than the budget" (206/564/2151ms).
+  That does not look like waiting for a separate fixed delay; it looks more like **the hook's own synchronous wait blocking the CLI's flush to disk**,
+  so the longer it waits, the later the result arrives. This causality has not been verified. Until it is, adding more synchronous waiting
+  in the hook is most likely a dead end and is not recommended.
 
-### 已尝试且已放弃的修复方向（供以后参考，避免重复踩坑）
+### Fix directions tried and abandoned (for future reference, to avoid repeating the same mistakes)
 
-1. **方向 A：PostToolUse 里同步有界重试**（`claim=False` 轮询直到等到 `raw_response`
-   或超时，只对 `tool_name=="Bash"` 生效）。三次真实端到端验证，预算 160ms/500ms/
-   2000ms 全部失败，且"缺口≈预算+常数"的规律强烈暗示等待本身可能在拖慢 CLI
-   落盘（见上文）。不建议在搞清楚这层因果关系之前继续加大预算。
-2. **方向 B：推迟到 `pending_tool_emits` 重试队列，下次 hook 触发或 session Stop
-   时再补**（`claim=False` 探测 + 延后 `claim=True`，避免过早消费掉 call_id）。
-   逻辑和单元测试都通过，但端到端验证暴露了一个更深的、独立于这次修复的既有
-   架构问题：`find_current_tool_context()`（工具上下文查询）和
-   `emit_transcript_events()`（usage token 扫描）共用同一个持久化字节偏移游标
-   （`core/state.py` 里只按 `(sid, transcript_path)` 区分，不分用途）。
-   `emit_transcript_events()` 每次 `handle_post()` 都无条件推进这个游标，一旦
-   推过某段内容，后续任何工具上下文重试在这段范围内都会**彻底找不到任何数据**
-   （不只是缺 `raw_response`，连 `call_id`/`arguments` 都没了）——比不修复更糟。
-   真实验证过两次：两条端到端测试调用最终落盘时 `tool_details`完全是空的。
-   要让方向 B 真正可行，必须先给工具上下文查询一个独立于 usage 扫描的游标，
-   这是范围更大、需要认真设计的改动，还没有细化方案。
+1. **Direction A: a synchronous bounded retry inside PostToolUse** (poll with `claim=False` until `raw_response` appears
+   or a timeout, applied only to `tool_name=="Bash"`). Three real end-to-end verifications with budgets of 160ms/500ms/
+   2000ms all failed, and the "gap ≈ budget + constant" pattern strongly suggests the waiting itself may slow down the CLI's
+   flush to disk (see above). Do not increase the budget further until this causality is understood.
+2. **Direction B: defer to a `pending_tool_emits` retry queue and fill in on the next hook trigger or session Stop**
+   (probe with `claim=False`, then claim later with `claim=True`, to avoid consuming the call_id too early).
+   The logic and unit tests pass, but end-to-end verification exposed a deeper, pre-existing architectural problem independent of this fix:
+   `find_current_tool_context()` (the tool context lookup) and
+   `emit_transcript_events()` (the usage token scan) share the same persisted byte-offset cursor
+   (`core/state.py` keys it only by `(sid, transcript_path)`, not by purpose).
+   `emit_transcript_events()` advances this cursor unconditionally on every `handle_post()`; once it moves
+   past a section, any later tool-context retry within that range finds **no data at all**
+   (not just a missing `raw_response`; even `call_id`/`arguments` are gone), which is worse than not fixing it.
+   Verified for real twice: for both end-to-end test calls, `tool_details` was completely empty when finally written to disk.
+   To make direction B viable, the tool context lookup first needs its own cursor, independent of the usage scan.
+   That is a larger change that needs careful design, and no concrete plan exists yet.
 
-以上两个方向的实现和回滚记录详见会话 memory（`project-agent-observability-raw-response-race`）。
+For the implementation and rollback record of the two directions above, see the session memory (`project-agent-observability-raw-response-race`).

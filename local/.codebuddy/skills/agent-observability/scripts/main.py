@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-observability 的 hook 入口。"""
+"""Hook entrypoint for agent-observability."""
 from __future__ import annotations
 
 import sys

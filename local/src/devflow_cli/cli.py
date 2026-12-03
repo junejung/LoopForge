@@ -13,7 +13,7 @@ from .targets import load
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         prog="loopforge",
-        description="安装和维护 DevFlow Classic / Portable 工作流",
+        description="Install and maintain DevFlow Classic / Portable workflows",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     result.add_argument("--version", action="version", version=__version__)
@@ -21,51 +21,51 @@ def parser() -> argparse.ArgumentParser:
     for command in ("install", "update"):
         item = sub.add_parser(
             command,
-            help=("安装完整的宿主原生 Classic 工作流" if command == "install"
-                  else "更新已安装的 Classic 工作流"),
+            help=("Install the full host-native Classic workflow" if command == "install"
+                  else "Update the installed Classic workflow"),
             formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         )
         item.add_argument("host", choices=HOSTS)
         item.add_argument(
             "--edition", choices=EDITIONS, default=DEFAULT_EDITION,
-            help="Portable 使用 skills/；Classic 使用完整的宿主原生 .xxx/ 包",
+            help="Portable uses skills/; Classic uses the full host-native .xxx/ bundle",
         )
         item.add_argument("--project-root", type=Path, default=Path.cwd())
         item.add_argument(
             "--force", action="store_true",
-            help="覆盖冲突文件或软链接；install 时可替换同宿主的另一 edition",
+            help="overwrite conflicting files or symlinks; install may replace the other edition on the same host",
         )
-    skills = sub.add_parser("skills", help="安装和维护 Portable Agent Skills")
+    skills = sub.add_parser("skills", help="Install and maintain Portable Agent Skills")
     skills_sub = skills.add_subparsers(dest="skills_command", required=True)
     for command in ("install", "update"):
         item = skills_sub.add_parser(
             command,
-            help=("安装 Portable Agent Skills" if command == "install"
-                  else "更新 Portable Agent Skills"),
+            help=("Install Portable Agent Skills" if command == "install"
+                  else "Update Portable Agent Skills"),
         )
         item.add_argument("host", choices=HOSTS)
         item.add_argument("--project-root", type=Path, default=Path.cwd())
         item.add_argument(
             "--force", action="store_true",
-            help="覆盖冲突文件或软链接；install 时可替换同宿主的另一 edition",
+            help="overwrite conflicting files or symlinks; install may replace the other edition on the same host",
         )
-    item = skills_sub.add_parser("status", help="查看 Portable Agent Skills 状态")
+    item = skills_sub.add_parser("status", help="Show Portable Agent Skills status")
     item.add_argument("host", choices=HOSTS, nargs="?")
     item.add_argument("--project-root", type=Path, default=Path.cwd())
     item.add_argument("--json", action="store_true")
-    item = skills_sub.add_parser("uninstall", help="卸载 Portable Agent Skills")
+    item = skills_sub.add_parser("uninstall", help="Uninstall Portable Agent Skills")
     item.add_argument("host", choices=HOSTS)
     item.add_argument("--project-root", type=Path, default=Path.cwd())
-    item = sub.add_parser("editions", help="显示两个 edition 的事实源和宿主入口")
+    item = sub.add_parser("editions", help="Show the source of truth and host entry points of both editions")
     item.add_argument("--json", action="store_true")
     item = sub.add_parser(
-        "plan", help="安装前只读预览，不写入项目",
+        "plan", help="Read-only preview before installing; writes nothing to the project",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     item.add_argument("host", choices=HOSTS)
     item.add_argument(
         "--edition", choices=EDITIONS, default=DEFAULT_EDITION,
-        help="要预览的 edition",
+        help="edition to preview",
     )
     item.add_argument("--json", action="store_true")
     item = sub.add_parser("status")
@@ -142,7 +142,7 @@ def main(argv=None) -> int:
             )
             print(
                 f"Next: reopen {host_label(args.host)} and run "
-                f"{entrypoint_for(args.edition, args.host)} <你的需求>"
+                f"{entrypoint_for(args.edition, args.host)} <your request>"
             )
             if args.host == "pi" and args.edition == "portable":
                 print("Note: Pi isolated mode also needs the public extension: pi install npm:pi-subagents")
@@ -166,7 +166,7 @@ def main(argv=None) -> int:
                 )
                 print(
                     f"Next: reopen {host_label(args.host)} and run "
-                    f"{entrypoint_for('portable', args.host)} <你的需求>"
+                    f"{entrypoint_for('portable', args.host)} <your request>"
                 )
                 if args.host == "pi":
                     print("Note: Pi isolated mode also needs the public extension: pi install npm:pi-subagents")

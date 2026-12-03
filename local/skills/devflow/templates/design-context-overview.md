@@ -1,18 +1,18 @@
 <!-- devflow-template: design-context-overview@1.0 -->
-# 设计实现总览
+# Design implementation overview
 
-## 设计来源与目标
+## Design source and goals
 
-{{记录设计链接、截图或文件来源，以及目标页面和用户结果}}
+{{Record the design links, screenshots, or files used, plus the target page and the user outcome}}
 
-## 页面结构
+## Page structure
 
-{{说明页面层级、主要区域和关键交互关系}}
+{{Describe the page hierarchy, main regions, and key interactions between them}}
 
-## 响应式与状态
+## Responsive behavior and states
 
-{{说明断点、加载、空态、错误态和交互状态}}
+{{Describe breakpoints and the loading, empty, error, and interaction states}}
 
-## 验收视口
+## Acceptance viewports
 
-{{列出需要视觉回验的视口尺寸和环境}}
+{{List the viewport sizes and environments for visual verification}}

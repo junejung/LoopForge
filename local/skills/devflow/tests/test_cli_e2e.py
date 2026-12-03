@@ -26,8 +26,8 @@ def cli(*args, cwd=None):
 def complete_template(path: Path, evidence: str) -> None:
     text = path.read_text(encoding="utf-8")
     text = re.sub(
-        r"\{\{无接口变动时写“无接口变动”；[^{}]+\}\}",
-        "无接口变动",
+        r"\{\{Write \"No API changes\" if[^{}]+\}\}",
+        "No API changes",
         text,
     )
     text = re.sub(r"\{\{[^{}]+\}\}", evidence, text)
@@ -63,14 +63,14 @@ class CliEndToEndTests(unittest.TestCase):
             ).stdout.strip())
             prompt = cli(
                 "prepare", "--state", state_path, "--stage", "SOLO",
-                "--emit-prompt", "--request", "规范化用户输入并验证",
+                "--emit-prompt", "--request", "Normalize user input and verify it",
             ).stdout
-            self.assertIn("完成前自检", prompt)
+            self.assertIn("Pre-completion self-check", prompt)
             cli("start", "--state", state_path, "--stage", "SOLO")
             artifact_root = state_path.parent
             complete_template(
                 artifact_root / "01-solo/solo-report.md",
-                "修改 `app.py` 并运行 `python3 -m unittest -v`，结果 passed。",
+                "Changed `app.py` and ran `python3 -m unittest -v`; result passed.",
             )
             cli(
                 "finish", "--state", state_path, "--stage", "SOLO",
@@ -81,7 +81,7 @@ class CliEndToEndTests(unittest.TestCase):
             cli("start", "--state", state_path, "--stage", "SUMMARY")
             complete_template(
                 artifact_root / "workflow-summary.md",
-                "交付完成；`python3 -m unittest -v` 已通过，无剩余风险。",
+                "Delivery complete; `python3 -m unittest -v` passed, no remaining risks.",
             )
             cli(
                 "finish", "--state", state_path, "--stage", "SUMMARY",

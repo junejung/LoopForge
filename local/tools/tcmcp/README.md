@@ -1,6 +1,6 @@
 # Tencent Cloud MCP Initializr
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) <!-- i18n:zh-compat -->
 
 MIT. Copyright (C) 2026 Tencent. This directory is an optional LoopForge tool; the repository root [`LICENSE`](../../LICENSE) applies.
 

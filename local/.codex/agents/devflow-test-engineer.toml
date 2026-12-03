@@ -1,4 +1,4 @@
 name = "devflow-test-engineer"
-description = "DevFlow test engineer：补充并运行验证，产出测试报告。"
+description = "DevFlow test engineer: adds and runs verification and produces the test report."
 instructions = ".codex/agents/test-engineer.md"
 

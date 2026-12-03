@@ -1,22 +1,22 @@
-# TASK-03 门禁：代码实现（developer 自检 + leader 他审）
+# TASK-03 gate: code implementation (developer self-check + leader independent review)
 
-> ⚠️ **已合并到 CODE-REVIEW 阶段前置校验**（code-reviewer Step 0）。
-> TASK-03 完成后不再经 leader 独立门禁审核，直接流转到 code-reviewer。
-> 本文件保留作为参考，越界检查 + acceptance 完成度两项硬门禁已搬到 `code-reviewer.md` Step 0 和 `gate-code-review.md`。
+> ⚠️ **Merged into the CODE-REVIEW pre-checks** (code-reviewer Step 0).
+> After TASK-03 completes there is no separate leader gate review; the flow goes straight to code-reviewer.
+> This file is kept for reference. The two hard gates, the out-of-scope check and acceptance completeness, have moved to `code-reviewer.md` Step 0 and `gate-code-review.md`.
 
-## 硬门禁（自动检查）
+## Hard gates (automatic checks)
 
-- [ ] 产物文件存在：`{artifacts_dir}/03-code/change-report.md`
-- [ ] YAML front matter 完整（task_id, stage, author, date, run_mode）
-- [ ] **越界检查**：实际变更文件 ⊆ execution-plan.md 中所有 PT-XX 的 `files_whitelist` 并集（任一越界文件 → 直接打回）
-- [ ] **acceptance 完成度**：所有 PT 的 acceptance 项均已验证且结果为 PASS（change-report.md 中 Acceptance 验证结果表格无 FAIL 项）⭐
-- [ ] **API 文档产物校验** ⭐：只要本次需求涉及 HTTP API 接口的**新增、修改或删除**（含路由变更、请求/响应结构变更、接口行为变更），则 `{artifacts_dir}/03-code/api-docs.md` 必须存在且非空（缺失 → 直接打回要求 developer 执行 Step 6.5 补生成）
-- [ ] workflow-state.json 中 `stages.TASK-03.artifact_path` 指向 change-report.md，`parallel_tasks_summary` 已写入
+- [ ] Artifact file exists: `{artifacts_dir}/03-code/change-report.md`
+- [ ] YAML front matter is complete (task_id, stage, author, date, run_mode)
+- [ ] **Out-of-scope check**: actually changed files ⊆ the union of every PT-XX's `files_whitelist` in execution-plan.md (any out-of-scope file → send back immediately)
+- [ ] **Acceptance completeness**: every PT's acceptance items have been verified and the result is PASS (the Acceptance verification results table in change-report.md has no FAIL entries) ⭐
+- [ ] **API documentation artifact check** ⭐: whenever this requirement **adds, modifies, or deletes** an HTTP API endpoint (including route changes, request/response structure changes, and endpoint behavior changes), `{artifacts_dir}/03-code/api-docs.md` must exist and be non-empty (missing → send back immediately and ask the developer to run Step 6.5 to generate it)
+- [ ] In workflow-state.json, `stages.TASK-03.artifact_path` points to change-report.md and `parallel_tasks_summary` has been written
 
-## 软门禁（AI 判断）
+## Soft gates (AI judgment)
 
-- [ ] 所有代码变更均可回溯到技术方案（无越界修改）
-- [ ] 已完成自检（方案对照、功能正确性、编码规范、安全性）
-- [ ] 各 sub-developer 局部报告已汇总且未私自写回 workflow-state.json
-- [ ] 无 SQL 注入风险（所有 SQL 使用参数化查询）
-- [ ] 无硬编码凭证
+- [ ] Every code change is traceable to the technical design (no out-of-scope edits)
+- [ ] The self-check is done (design comparison, functional correctness, coding standards, security)
+- [ ] Each sub-developer's partial report is consolidated and none of them wrote back to workflow-state.json on its own
+- [ ] No SQL injection risk (all SQL uses parameterized queries)
+- [ ] No hard-coded credentials

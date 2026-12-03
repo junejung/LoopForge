@@ -1,44 +1,44 @@
 ---
-description: 单独执行知识沉淀（spawn knowledge-engineer 执行 TASK-05）
+description: Run knowledge distillation on its own (spawn knowledge-engineer to execute TASK-05)
 argument-hint: [TASK_SLUG]
 allowed-tools: ["task", "use_skill", "read_file", "write_to_file", "execute_command", "codebase_search", "search_content"]
 ---
 
 # /distill-knowledge
 
-## 用法
+## Usage
 ```
 /distill-knowledge [TASK_SLUG]
 ```
 
-单独执行知识沉淀阶段（TASK-05），不启动完整 devflow 工作流。适用于：
-- 测试已完成，只想做知识沉淀
-- 对已有流程产物补充知识提炼
+Runs the knowledge distillation stage (TASK-05) on its own, without starting the full devflow workflow. Use it when you want to:
+- Testing is done and you only want knowledge distillation
+- Add knowledge distillation to the artifacts of an existing flow
 
-## 前置条件
+## Preconditions
 
-- `workflow-state.json` 存在且 TASK-02 ~ TASK-04 + CODE-REVIEW 已完成
-- 各阶段产物文件存在
+- `workflow-state.json` exists and TASK-02 ~ TASK-04 + CODE-REVIEW are complete
+- The artifact files of each stage exist
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：环境检查
+### Step 1: Environment check
 
-1. 读取 `workflow-state.json` → 校验前置条件
-2. 未传 TASK_SLUG → 从 JSON 读取
+1. Read `workflow-state.json` → verify the preconditions
+2. If TASK_SLUG was not passed → read it from the JSON
 
-### 第二步：spawn knowledge-engineer
+### Step 2: Spawn knowledge-engineer
 
 ```
 Task(subagent_name="knowledge-engineer", mode="bypassPermissions",
-     prompt="执行 TASK-05 知识沉淀。workflow_state_path={path}")
+     prompt="Execute TASK-05 knowledge distillation. workflow_state_path={path}")
 ```
 
-### 第三步：等待完成
+### Step 3: Wait for completion
 
-knowledge-engineer 完成后产出：
-- `{ARTIFACTS_ROOT}/knowledge/{task_slug}.md`（全局知识文件）
+When knowledge-engineer finishes it produces:
+- `{ARTIFACTS_ROOT}/knowledge/{task_slug}.md` (the global knowledge file)
 
-### 完成提示
+### Completion message
 
-输出：知识沉淀已完成。全部阶段执行完毕，可用 `/status-devflow` 查看工作流状态。
+Output: Knowledge distillation is complete. All stages have finished; use `/status-devflow` to check the workflow status.

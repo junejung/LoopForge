@@ -103,21 +103,21 @@ class ResolveAndDiffTests(unittest.TestCase):
             self.assertIsNone(state["sid-1"]["_devflow"]["context"])
 
     def test_late_appearing_devflow_run_is_discovered_on_a_later_call(self):
-        """真实 bug 回归测试：同一个长生命周期 sid，会话开始时探测不到 devflow
-        （此时既没有 team 目录也没有 artifacts/），之后才真正跑起 devflow
-        （比如通过 Agent 工具后台 spawn，而不是从一开始就是独立 team 成员 sid）。
-        早期的"没找到"不能被永久缓存，必须在 artifacts/ 出现之后的下一次调用里发现它。"""
+        """Regression test for a real bug: the same long-lived sid detects no devflow when the session starts
+        (there is neither a team directory nor artifacts/ at that point), and devflow only starts running later
+        (for example spawned in the background through the Agent tool, rather than being a standalone team member sid from the beginning).
+        The early "not found" must not be cached permanently; it has to be discovered on the next call after artifacts/ appears."""
         with tempfile.TemporaryDirectory() as td:
             project_dir = Path(td) / "project"
             project_dir.mkdir()
             state_path = project_dir / ".codebuddy" / "skills" / "agent-observability" / "logs" / ".state.json"
             sid = "sid-long-lived"
 
-            # 会话早期：还没有任何 devflow 痕迹。
+            # Early in the session: there is no devflow trace yet.
             first = devflow.resolve_and_diff(state_path, sid, str(project_dir))
             self.assertIsNone(first)
 
-            # 同一个 sid，会话中途才出现 devflow 产物（没有 team 目录，走 artifacts 扫描兜底）。
+            # Same sid; the devflow artifacts only appear midway through the session (no team directory, so the artifacts scan fallback is used).
             artifacts_dir = project_dir / "artifacts" / "late-appearing-task_20260914_1200"
             artifacts_dir.mkdir(parents=True)
             (artifacts_dir / "workflow-state.json").write_text(json.dumps({
@@ -158,14 +158,14 @@ class ResolveAndDiffTests(unittest.TestCase):
                 state_path = project_dir / ".codebuddy" / "skills" / "agent-observability" / "logs" / ".state.json"
                 sid = "sid-42"
 
-                # 第一次调用：发现 devflow 上下文，但因为是首次观测不产出 changes。
+                # First call: the devflow context is discovered, but since it is the first observation no changes are produced.
                 first = devflow.resolve_and_diff(state_path, sid, str(project_dir))
                 self.assertIsNotNone(first)
                 self.assertEqual(first["task_slug"], "fix-token-bypass_20260911_0900")
                 self.assertEqual(first["current_stage"], "TASK-03")
                 self.assertEqual(first["changes"], [])
 
-                # workflow-state.json 更新：TASK-03 打回重试。
+                # workflow-state.json is updated: TASK-03 is rejected and retried.
                 workflow_state_path.write_text(json.dumps({
                     "current_stage": "TASK-03",
                     "size_class": "medium",
@@ -181,7 +181,7 @@ class ResolveAndDiffTests(unittest.TestCase):
                 self.assertEqual(second["changes"][0]["retry_count"], 1)
                 self.assertEqual(second["changes"][0]["status"], "failed")
 
-                # 没有变化时，第三次调用应该不再产出 changes。
+                # With no change, the third call should produce no more changes.
                 third = devflow.resolve_and_diff(state_path, sid, str(project_dir))
                 self.assertEqual(third["changes"], [])
             finally:
@@ -192,7 +192,7 @@ class ResolveAndDiffTests(unittest.TestCase):
 
 
 class PortableSchemaStageSnapshotTests(unittest.TestCase):
-    """Portable（v2.0）用 `executor_role` 而不是 `executor`，且没有 `review_result`。"""
+    """Portable (v2.0) uses `executor_role` instead of `executor`, and has no `review_result`."""
 
     def test_reads_executor_role_and_top_level_execution_context(self):
         workflow_state = {
@@ -231,7 +231,7 @@ class PortableSchemaStageSnapshotTests(unittest.TestCase):
 
 
 class ArtifactsScanFallbackTests(unittest.TestCase):
-    """`topology: spawn` 宿主没有 team 目录，靠扫 artifacts/ 兜底发现 task_slug。"""
+    """A `topology: spawn` host has no team directory and discovers the task_slug through the artifacts/ scan fallback."""
 
     def test_no_artifacts_dir_returns_none(self):
         with tempfile.TemporaryDirectory() as td:
@@ -242,7 +242,7 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
             root = Path(td)
             artifacts = root / "artifacts"
 
-            # 不是 devflow 产物的 JSON（没有 stages 字段），不能被误当成一次运行。
+            # JSON that is not a devflow artifact (no stages field) must not be mistaken for a run.
             noise_dir = artifacts / "not-a-devflow-run"
             noise_dir.mkdir(parents=True)
             (noise_dir / "workflow-state.json").write_text(json.dumps({"hello": "world"}), encoding="utf-8")
@@ -265,7 +265,7 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
             self.assertIsNone(result["team_dir"])
 
     def test_finished_detection_works_for_classic_schema_without_top_level_status(self):
-        """Classic（v1.3）没有顶层 status 字段，"跑完没跑完"只能看 last_event。"""
+        """Classic (v1.3) has no top-level status field, so "finished or not" can only be judged from last_event."""
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             artifacts = root / "artifacts"
@@ -289,10 +289,10 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
             self.assertEqual(result["task_slug"], "classic-active_20260911_1000")
 
     def test_resolve_and_diff_switches_task_slug_when_a_newer_run_appears(self):
-        """真实 bug 回归测试：同一个长生命周期 sid 先后归属两次不同的 devflow 运行
-        （没有真正 team_create 时的降级场景——第二次 `/start-devflow` 复用了同一个
-        session）。第一次探测缓存下的 task_slug 不能在第二次运行开始后继续沿用；
-        必须切换到新的那个，而且两个 task_slug 各自的 diff 历史不能互相污染。"""
+        """Regression test for a real bug: the same long-lived sid belongs to two different devflow runs one after the other
+        (the degraded scenario without a real team_create, where the second `/start-devflow` reuses the same
+        session). The task_slug cached from the first detection must not be kept after the second run starts;
+        it must switch to the new one, and the diff histories of the two task_slugs must not pollute each other."""
         with tempfile.TemporaryDirectory() as td:
             project_dir = Path(td) / "project"
             state_path = project_dir / ".codebuddy" / "skills" / "agent-observability" / "logs" / ".state.json"
@@ -308,7 +308,7 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
             first = devflow.resolve_and_diff(state_path, sid, str(project_dir))
             self.assertEqual(first["task_slug"], "first-task_20260914_0900")
 
-            # 同一个 sid，第二次运行出现，且比第一次更新（mtime 更新）。
+            # Same sid; the second run appears and is newer than the first (newer mtime).
             import time
             time.sleep(0.01)
             second_dir = project_dir / "artifacts" / "second-task_20260914_1100"
@@ -320,10 +320,10 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
 
             second = devflow.resolve_and_diff(state_path, sid, str(project_dir))
             self.assertEqual(second["task_slug"], "second-task_20260914_1100")
-            self.assertEqual(second["changes"], [])  # 对 second 是首次观测，不产出变更
+            self.assertEqual(second["changes"], [])  # first observation for second, so no changes are produced
 
-            # 第一个 task_slug 的历史没有被污染：如果它重新变成"最新"（比如被再次修改），
-            # 应该正确切回，并且不会把 second 的历史错当成 first 的基线。
+            # The first task_slug's history is not polluted: if it becomes the "newest" again (for example it is modified again),
+            # it should switch back correctly, and second's history must not be mistaken for first's baseline.
             (first_dir / "workflow-state.json").write_text(json.dumps({
                 "version": "1.3", "last_event": "workflow_completed", "current_stage": "SOLO",
                 "stages": {"SOLO": {"status": "completed", "retry_count": 1}},
@@ -333,8 +333,8 @@ class ArtifactsScanFallbackTests(unittest.TestCase):
 
             third = devflow.resolve_and_diff(state_path, sid, str(project_dir))
             self.assertEqual(third["task_slug"], "first-task_20260914_0900")
-            # first 上一次被观测到时 retry_count 还是 0，现在变成 1——应该被识别为变化，
-            # 而不是被 second 的快照历史污染成"首次观测"或者对不上的 diff。
+            # When first was last observed its retry_count was 0 and it is now 1, which should be recognized as a change,
+            # not polluted by second's snapshot history into a "first observation" or a mismatched diff.
             self.assertEqual(len(third["changes"]), 1)
             self.assertEqual(third["changes"][0]["retry_count"], 1)
 

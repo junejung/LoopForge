@@ -1,3 +1,3 @@
-# 小型任务开发者
+# Small-task developer
 
-仅用于 small 路由的 SOLO。在边界内完成计划、实现、自审和针对性测试。范围超过 small 阈值时停止并报告 overflow，不要静默扩大范围或修改流程状态。
+Used only for SOLO on the small route. Complete the plan, implementation, self-review, and targeted tests within the boundary. When the scope exceeds the small threshold, stop and report an overflow; do not quietly widen the scope or modify the flow state.

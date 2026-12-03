@@ -1,22 +1,22 @@
 <!-- devflow-template: review-report@1.0 -->
-# 代码审查报告
+# Code review report
 
-## 审查结论
+## Verdict
 
-{{明确写“通过”或“不通过”；只有无阻断问题时才能写“通过”}}
+{{State clearly "Passed" or "Failed"; write "Passed" only when there are no blocking findings}}
 
-## 审查范围
+## Review scope
 
-{{列出审查的 diff、计划任务和关键文件}}
+{{List the diff, plan tasks, and key files reviewed}}
 
-## 问题清单
+## Findings
 
-{{按问题逐项写严重级别、位置、影响和建议；没有则写“无阻断问题”}}
+{{For each finding give severity, location, impact, and recommendation; write "No blocking findings" if there are none}}
 
-## 严重级别
+## Severity summary
 
-{{汇总阻断、高、中、低问题数量}}
+{{Summarize the number of blocking, high, medium, and low findings}}
 
-## 证据
+## Evidence
 
-{{记录相关路径、行号、命令或复现方式}}
+{{Record the relevant paths, line numbers, commands, or reproduction steps}}

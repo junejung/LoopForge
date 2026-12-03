@@ -1,30 +1,30 @@
 <!-- devflow-template: solo-report@1.1 -->
-# 小型任务报告
+# Small task report
 
-## 范围
+## Scope
 
-{{说明任务边界并确认仍符合 small 标准}}
+{{Describe the task boundary and confirm it still meets the small criteria}}
 
-## 计划
+## Plan
 
-{{列出目标文件、修改动作和完成条件}}
+{{List the target files, the changes to make, and the completion conditions}}
 
-## 变更
+## Changes
 
-{{说明实际修改及涉及文件}}
+{{Describe the changes actually made and the files involved}}
 
-## 自审
+## Self review
 
-{{记录缺陷检查结果和证据}}
+{{Record the results of the defect check and the evidence}}
 
-## 测试
+## Tests
 
-{{记录实际运行的命令与结果}}
+{{Record the commands actually run and their results}}
 
-## API 接口文档
+## API documentation
 
-{{无接口变动时写“无接口变动”；有新增、修改或删除时生成文档并写“已生成：`01-solo/api-docs.md`”}}
+{{Write "No API changes" if no endpoints changed; if any were added, changed, or removed, generate the documentation and write "Generated: `01-solo/api-docs.md`"}}
 
-## 剩余风险
+## Remaining risks
 
-{{没有则写“无”}}
+{{Write "None" if there are none}}

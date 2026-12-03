@@ -1,46 +1,46 @@
 ---
 name: tech-design
-description: 通用技术方案撰写技能。根据需求输入（需求分析报告或口头描述）自动生成结构完整的技术方案 Markdown 文档。当用户说"帮我写技术方案"、"出一个技术设计文档"、"写一份 design doc"、"给这个需求出方案"时使用本技能。
+description: General-purpose technical design writing skill. Automatically generates a complete technical design Markdown document from a requirement input (a requirement analysis report or a verbal description). Use when the user says things like "help me write a technical design", "produce a technical design document", "write a design doc", or "come up with a design for this requirement".
 ---
 
-# 技术方案撰写技能
+# Technical Design Writing Skill
 
-## 工作流程
+## Workflow
 
-### 第一步：解析需求输入
+### Step 1: Parse the requirement input
 
-根据输入类型进行处理：
+Handle the input according to its type:
 
-- **需求分析报告**：读取报告文件，提取需求背景、功能点、约束条件
-- **口头描述**：直接理解用户描述，若信息不足以支撑方案撰写，追问以下关键信息：
-  - 核心功能是什么？
-  - 涉及哪些系统/模块？
-  - 有无性能/安全特殊要求？
-  - 预计数据量级？
+- **Requirement analysis report**: read the report file and extract the requirement background, features, and constraints
+- **Verbal description**: take the user's description as given. If it is not enough to support a design, ask for the following key information:
+  - What is the core functionality?
+  - Which systems/modules are involved?
+  - Are there special performance or security requirements?
+  - What is the expected data volume?
 
-### 第二步：加载方案模板
+### Step 2: Load the design template
 
-读取通用技术方案模板：[references/general.md](references/general.md)
+Read the general technical design template: [references/general.md](references/general.md)
 
-### 第三步：撰写技术方案
+### Step 3: Write the technical design
 
-按照模板结构生成技术方案，注意：
+Generate the design following the template structure, keeping in mind:
 
-- 架构图、流程图、时序图统一使用 Mermaid 语法绘制
-- 不涉及的章节（如灰度策略、第三方依赖）直接删除，不强行填写
-- 若某章节信息不足，标注"待补充"并说明需要哪些信息
-- 方案中的估算数据（性能指标、数据量等）需标注来源或假设依据
+- Draw architecture diagrams, flowcharts, and sequence diagrams in Mermaid syntax
+- Delete sections that do not apply (such as rollout strategy or third-party dependencies) instead of filling them in
+- If a section lacks enough information, mark it "TBD" and state what information is needed
+- Estimates in the design (performance metrics, data volumes, etc.) must cite a source or the assumption behind them
 
-### 第四步：保存文档
+### Step 4: Save the document
 
-将生成的技术方案保存为 Markdown 文件：
+Save the generated technical design as a Markdown file:
 
-- 若用户已指定输出路径，保存到指定路径
-- 若用户未指定路径，询问保存位置
-- 文件名建议：`tech-design-[需求名称].md`
+- If the user specified an output path, save to that path
+- If the user did not specify a path, ask where to save it
+- Suggested file name: `tech-design-[requirement-name].md`
 
-## 注意事项
+## Notes
 
-- 方案内容应具体、可落地，避免空泛描述
-- 关键技术决策需说明"为什么选这个，为什么不选那个"
-- 复杂方案优先用图表表达，文字辅助说明
+- The design should be specific and actionable; avoid vague descriptions
+- For key technical decisions, explain why this option was chosen and why the others were not
+- For complex designs, prefer diagrams and use text to support them

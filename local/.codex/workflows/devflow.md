@@ -1,10 +1,10 @@
 # Codex DevFlow
 
-`.codex/` 是 Codex 独立工作流资产，不是 `.codebuddy/` 的符号链接或运行时代理。
+`.codex/` is the standalone Codex workflow asset set; it is not a symlink or a runtime proxy for `.codebuddy/`.
 
-## 资产边界
+## Asset boundary
 
-Codex devflow 只读取：
+Codex devflow reads only:
 
 - `.codex/assets/devflow.defaults.yaml`
 - `.codex/runtime/start-workflow.md`
@@ -16,29 +16,29 @@ Codex devflow 只读取：
 - `.codex/checklists/*.md`
 - `.codex/skills/devflow-codex/SKILL.md`
 
-`.codebuddy/` 保留给 CodeBuddy 使用。Codex 工作流不得在运行时读取
-`.codebuddy/` 的 agents、rules、runtime、commands、hooks 或 settings。
+`.codebuddy/` is reserved for CodeBuddy. The Codex workflow must not read the agents, rules, runtime, commands, hooks, or settings
+of `.codebuddy/` at runtime.
 
-medium/large 需求必须先由主 Codex 线程执行 TASK-01：读取并使用
-`superpowers:brainstorming` 做需求分析与澄清，产物写入
-`artifacts/{task_slug}/01-requirement/requirement-report.md`，再进入 TASK-02。
-small 路径进入 SOLO，不执行 TASK-01。
+For medium/large requirements, the main Codex thread must first run TASK-01: read and use
+`superpowers:brainstorming` for requirement analysis and clarification, write the artifact to
+`artifacts/{task_slug}/01-requirement/requirement-report.md`, and only then move on to TASK-02.
+The small path goes to SOLO and does not run TASK-01.
 
-## Codex 适配差异
+## Codex adaptation differences
 
-- Codex 不注册仓库内 `slash start-devflow` 命令。
-- 用 `$devflow-codex start ...` 或自然语言触发。
-- 主 Codex 线程负责 orchestration。
-- TASK-02 及之后必须使用 Codex `multi_agent_v1.spawn_agent` 派发角色 agent。
-- 不使用 `team_create`、`send_message`、`team_delete`。
-- `workflow-state.json` 是阶段交接、恢复和审计的唯一状态。
+- Codex does not register the repository's `slash start-devflow` command.
+- Trigger it with `$devflow-codex start ...` or in natural language.
+- The main Codex thread is responsible for orchestration.
+- From TASK-02 onward, role agents must be dispatched with Codex `multi_agent_v1.spawn_agent`.
+- Do not use `team_create`, `send_message`, or `team_delete`.
+- `workflow-state.json` is the only state for stage handoff, recovery, and audit.
 
-## 恢复检查
+## Recovery checks
 
-新线程无法识别 skill 时，检查：
+When a new thread cannot recognize the skills, check:
 
-1. `.agents/skills/devflow-codex` 是否指向 `../../.codex/skills/devflow-codex`
-2. `.agents/skills/superpowers-brainstorming` 是否指向 `../../.codex/skills/superpowers/brainstorming`
-3. `.codex/skills/devflow-codex/SKILL.md` 是否存在且权限为 `644`
-4. `.codex/skills/superpowers/brainstorming/SKILL.md` 是否存在
-5. `.codex` 是否为真实目录，而不是指向 `.codebuddy` 的符号链接
+1. Whether `.agents/skills/devflow-codex` points to `../../.codex/skills/devflow-codex`
+2. Whether `.agents/skills/superpowers-brainstorming` points to `../../.codex/skills/superpowers/brainstorming`
+3. Whether `.codex/skills/devflow-codex/SKILL.md` exists with permissions `644`
+4. Whether `.codex/skills/superpowers/brainstorming/SKILL.md` exists
+5. Whether `.codex` is a real directory rather than a symlink to `.codebuddy`

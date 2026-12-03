@@ -1,44 +1,44 @@
 ---
-description: "单独执行方案设计（spawn architect 执行 TASK-02）"
+description: "Run solution design on its own (spawn architect to execute TASK-02)"
 argument-hint: "[TASK_SLUG]"
 ---
 
 # /design-solution
 
-## 用法
+## Usage
 ```
 /design-solution [TASK_SLUG]
 ```
 
-单独执行方案设计阶段（TASK-02），不启动完整 devflow 工作流。适用于：
-- 需求分析已完成，只想做技术方案设计
-- 重新生成 tech-design.md + execution-plan.md
+Runs the solution design stage (TASK-02) on its own, without starting the full devflow workflow. Use it when you want to:
+- Requirement analysis is done and you only want the technical design
+- Regenerate tech-design.md + execution-plan.md
 
-## 前置条件
+## Preconditions
 
-- `workflow-state.json` 存在且 `TASK-01` 已完成（或 `01-requirement/requirement-report.md` 存在）
-- `size_class ∈ {medium, large}`（small 走 solo 路径）
+- `workflow-state.json` exists and `TASK-01` is complete (or `01-requirement/requirement-report.md` exists)
+- `size_class ∈ {medium, large}` (small goes through the solo path)
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：环境检查
+### Step 1: Environment check
 
-1. 读取 `workflow-state.json` → 校验前置条件
-2. 未传 TASK_SLUG → 从 JSON 读取
+1. Read `workflow-state.json` → verify the preconditions
+2. If TASK_SLUG was not passed → read it from the JSON
 
-### 第二步：spawn architect
+### Step 2: Spawn architect
 
 ```
 Agent(subagent_type="devflow-architect",
-     prompt="执行 TASK-02 技术方案设计。workflow_state_path={path}")
+     prompt="Execute the TASK-02 technical design. workflow_state_path={path}")
 ```
 
-### 第三步：等待完成
+### Step 3: Wait for completion
 
-architect 完成后产出：
+When architect finishes it produces:
 - `{artifacts_dir}/02-design/tech-design.md`
 - `{artifacts_dir}/02-design/execution-plan.md`
 
-### 完成提示
+### Completion message
 
-输出：方案设计已完成，可执行 `/develop-code` 进入代码开发阶段。
+Output: Solution design is complete. Run `/develop-code` to move on to the coding stage.

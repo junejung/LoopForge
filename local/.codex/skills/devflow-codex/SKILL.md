@@ -1,83 +1,83 @@
 ---
 name: devflow-codex
-description: 在 Codex 中运行 devflow。用户提到 devflow、start/resume/status/abort devflow、多 agent 工作流，或要求“按 Codex devflow 跑”时使用。
+description: Run devflow in Codex. Use when the user mentions devflow, start/resume/status/abort devflow, the multi-agent workflow, or asks to "run it with Codex devflow".
 ---
 
-# DevFlow Codex 工作流
+# DevFlow Codex workflow
 
-这是 Codex 原生工作流入口。Codex 运行时只读取 `.codex/`，不读取
-`.codebuddy/`。
+This is the native Codex workflow entry point. At runtime Codex reads only `.codex/` and does not read
+`.codebuddy/`.
 
-`.codex/` 与 `.codebuddy/` 是两套独立工作流资产；二者应保持流程契约一致，
-但互不作为运行时依赖。
+`.codex/` and `.codebuddy/` are two independent sets of workflow assets; they should keep the same flow contract,
+but neither is a runtime dependency of the other.
 
-## 必读文件
+## Required reading
 
-启动或恢复前必须读取：
+Before starting or resuming, you must read:
 
 1. `.codex/assets/devflow.defaults.yaml`
 2. `.codex/runtime/start-workflow.md`
 3. `.codex/runtime/workflow-state-spec.md`
-4. TASK-01 需求澄清时读取 `.codex/skills/superpowers/brainstorming/SKILL.md`
-5. TASK-05 知识沉淀时读取 `.codex/skills/knowledge-distillation/SKILL.md`
-6. 当前阶段对应的 `.codex/agents/<role>.md`
-7. 当前阶段需要的 `.codex/rules/` 和 `.codex/checklists/`
+4. For TASK-01 requirement clarification, read `.codex/skills/superpowers/brainstorming/SKILL.md`
+5. For TASK-05 knowledge distillation, read `.codex/skills/knowledge-distillation/SKILL.md`
+6. The `.codex/agents/<role>.md` for the current stage
+7. The `.codex/rules/` and `.codex/checklists/` the current stage needs
 
-## 在 Codex 中如何触发
+## How to trigger it in Codex
 
-Codex 不会自动把仓库里的命令文件注册进 `/` 菜单。请用自然语言或显式
-skill 触发：
+Codex does not automatically register the command files in the repository into the `/` menu. Trigger it in natural language or with an explicit
+skill name:
 
 ```text
-$devflow-codex start 需求描述...
+$devflow-codex start <requirement description>...
 $devflow-codex status TASK_SLUG
 $devflow-codex resume TASK_SLUG
 $devflow-codex abort TASK_SLUG
 ```
 
-也可以直接说：
+You can also just say:
 
 ```text
-用 devflow 跑这个需求：...
+Run this requirement with devflow: ...
 ```
 
-## 编排规则
+## Orchestration rules
 
-- 主 Codex 线程是唯一 orchestrator。
-- `workflow-state.json` 是阶段交接和审计的唯一持久化状态。
-- 不使用 CodeBuddy 的 `team_create`、`send_message`、`team_delete`。
-- medium/large 的 TASK-01 必须使用 `superpowers:brainstorming` 做需求澄清，
-  且必须等待用户明确回答或确认后才能进入 TASK-02。
-- TASK-02 及之后的角色阶段必须通过 Codex `multi_agent_v1.spawn_agent`
-  派发；只有工具不存在或返回 unavailable/not found 时，才允许主线程内联执行
-  并在 `workflow-state.json.decisions[]` 记录降级原因。
-- 阶段产物和状态 schema 必须保持 devflow 兼容。
+- The main Codex thread is the only orchestrator.
+- `workflow-state.json` is the only persisted state for stage handoff and audit.
+- Do not use CodeBuddy's `team_create`, `send_message`, or `team_delete`.
+- TASK-01 of medium/large must use `superpowers:brainstorming` for requirement clarification,
+  and must wait for an explicit answer or confirmation from the user before moving on to TASK-02.
+- Role stages from TASK-02 onward must be dispatched through Codex `multi_agent_v1.spawn_agent`;
+  only when the tool does not exist or returns unavailable/not found may the main thread execute inline,
+  recording the reason for the fallback in `workflow-state.json.decisions[]`.
+- Stage artifacts and the state schema must stay devflow-compatible.
 
-## 启动协议
+## Startup protocol
 
-按 `.codex/runtime/start-workflow.md` 执行：
+Follow `.codex/runtime/start-workflow.md`:
 
-1. 初始化 `artifacts/{task_slug}/` 和 `workflow-state.json`。
-2. Phase 0 做需求草图、影响扫描和规模判定。
-3. small 进入 SOLO。
-4. medium/large 先由主 Codex 线程调用 `superpowers:brainstorming` 完成
-   TASK-01 需求分析与澄清，写入 `01-requirement/requirement-report.md`，
-   经用户确认后再进入 TASK-02。
-5. TASK-02 起使用 `multi_agent_v1.spawn_agent` 派发对应角色。
-6. 如果用户要求先确认方案，停在 TASK-03 前。
+1. Initialize `artifacts/{task_slug}/` and `workflow-state.json`.
+2. Phase 0 does a requirement sketch, an impact scan, and a size classification.
+3. small goes to SOLO.
+4. For medium/large, the main Codex thread first calls `superpowers:brainstorming` to complete
+   the TASK-01 requirement analysis and clarification, writes `01-requirement/requirement-report.md`,
+   and moves on to TASK-02 only after the user confirms.
+5. From TASK-02 onward, dispatch the corresponding role with `multi_agent_v1.spawn_agent`.
+6. If the user asks to confirm the design first, stop before TASK-03.
 
-## 阶段协议
+## Stage protocol
 
-每个阶段：
+For every stage:
 
-1. 先读取 `workflow-state.json`。
-2. 读取 `.codex/agents/<role>.md`。
-3. 写入阶段开始状态。
-4. 产出对应 artifact。
-5. 更新 `workflow-state.json`。
-6. 返回主线程，由主线程按 routing table 决定下一阶段。
+1. Read `workflow-state.json` first.
+2. Read `.codex/agents/<role>.md`.
+3. Write the stage-start state.
+4. Produce the corresponding artifact.
+5. Update `workflow-state.json`.
+6. Return to the main thread, which decides the next stage per the routing table.
 
-## 完成协议
+## Completion protocol
 
-结束时生成 `workflow-summary.md`，更新 summary 字段，保留全部产物，并向用户
-汇总改动、验证、审查和知识沉淀结果。
+At the end, generate `workflow-summary.md`, update the summary fields, keep all artifacts, and summarize
+the changes, verification, review, and knowledge distillation results for the user.

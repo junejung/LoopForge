@@ -2,17 +2,18 @@
 """
 devflow Auto-Dispatch Hook (PreToolUse)
 
-拦截 team member 的 send_message 调用。若消息是 *_completed 事件且
-routing_table 中有确定性下一目标，则用 modifiedInput 把 recipient 从 "main"
-改成下一个角色，并注入 dispatch_prompt——消息直达下游，main 不被唤醒。
+Intercepts a team member's send_message call. If the message is a *_completed event and
+the routing_table has a deterministic next target, it uses modifiedInput to change the recipient
+from "main" to the next role and injects dispatch_prompt: the message goes straight downstream
+and main is not woken.
 
-Fallback（仍发 main）的场景：
-  - *_failed（需 main 判断 retry_count）
-  - manual_gates 事件（auto_mode=false 时需用户确认）
-  - workflow_completed（需 main 执行清理）
-  - SOLO_overflow（需 main 重新 Phase 0）
+Fallback (still sent to main) scenarios:
+  - *_failed (main must check retry_count)
+  - manual_gates events (the user must confirm when auto_mode=false)
+  - workflow_completed (main must run cleanup)
+  - SOLO_overflow (main must rerun Phase 0)
   - shutdown_request / shutdown_response
-  - payload 缺少 dispatch_prompt 或 next_target
+  - payload is missing dispatch_prompt or next_target
 """
 import json
 import os
@@ -22,10 +23,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-# ── 诊断日志 ──
-# 写入 .codebuddy/hooks/logs/auto-dispatch.log（JSONL，每行一条事件）
-# 记录每次 hook 拦截的：tool_name / sender / recipient / event / 决策（dispatch|fallback|passthrough）/ 原因 / 时间戳
-# 便于排查"消息送达但 member 不执行"等问题
+# ── Diagnostic log ──
+# Written to .codebuddy/hooks/logs/auto-dispatch.log (JSONL, one event per line)
+# Records each hook interception: tool_name / sender / recipient / event / decision (dispatch|fallback|passthrough) / reason / timestamp
+# Helps troubleshoot problems such as "the message was delivered but the member did not act"
 
 
 def _project_root() -> str:
@@ -36,7 +37,7 @@ _LOG_DIR = Path(_project_root()) / ".codebuddy" / "hooks" / "logs"
 
 
 def _log_hook(record: dict) -> None:
-    """追加一条 JSONL 诊断日志。失败静默，绝不影响派发流程。"""
+    """Append one JSONL diagnostic log record. Failures are silent and never affect dispatch."""
     try:
         _LOG_DIR.mkdir(parents=True, exist_ok=True)
         log_path = _LOG_DIR / "auto-dispatch.log"
@@ -47,7 +48,7 @@ def _log_hook(record: dict) -> None:
         pass
 
 
-# ── routing_table（与 devflow.defaults.yaml 同步，SSOT 副本） ──
+# ── routing_table (kept in sync with devflow.defaults.yaml; an SSOT copy) ──
 ROUTING_TABLE = {
     "TASK-01_completed": "architect",
     "TASK-02_completed": "developer",
@@ -57,14 +58,14 @@ ROUTING_TABLE = {
     "TASK-05_completed": "leader",
 }
 
-# manual_gates（与 devflow.defaults.yaml 同步）
+# manual_gates (kept in sync with devflow.defaults.yaml)
 MANUAL_GATES = {
     "TASK-02_completed",
     "CODE-REVIEW_passed",
     "TASK-04_completed",
 }
 
-# 必须回 main 的事件（不可自动派发）
+# Events that must go back to main (cannot be auto-dispatched)
 FALLBACK_EVENTS = {
     "workflow_completed",
     "SOLO_overflow",
@@ -156,7 +157,7 @@ def _read_auto_mode() -> bool:
 
 
 def _append_decision(state_path: str, event: str, action: str) -> None:
-    """向 workflow-state.json 的 decisions[] 追加审计记录。"""
+    """Append an audit record to decisions[] in workflow-state.json."""
     if not state_path:
         return
     try:
@@ -178,7 +179,7 @@ def _append_decision(state_path: str, event: str, action: str) -> None:
         with open(p, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
     except Exception:
-        pass  # 审计失败不阻塞派发
+        pass  # An audit failure does not block dispatch
 
 
 def _now_iso() -> str:
@@ -186,7 +187,7 @@ def _now_iso() -> str:
 
 
 def main() -> int:
-    # ── 解析 hook 输入 ──
+    # ── Parse the hook input ──
     try:
         data = json.loads(sys.stdin.read())
     except (json.JSONDecodeError, IOError) as e:
@@ -196,7 +197,7 @@ def main() -> int:
 
     tool_name = data.get("tool_name", "")
     if tool_name not in ("send_message", "SendMessage"):
-        # 非 send_message 工具，不干预
+        # Not a send_message tool; do not interfere
         print(json.dumps({"continue": True}))
         return 0
 
@@ -205,7 +206,7 @@ def main() -> int:
     sender = tool_input.get("from", "") or data.get("agent_name", "") or "unknown"
     original_recipient = tool_input.get("recipient", "")
 
-    # shutdown_request / shutdown_response 照常发给 main
+    # shutdown_request / shutdown_response go to main as usual
     if msg_type != "message":
         _log_hook({
             "decision": "passthrough", "reason": f"non_message_type:{msg_type}",
@@ -223,7 +224,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 解析 content JSON
+    # Parse the content JSON
     try:
         payload = json.loads(content_raw)
     except (json.JSONDecodeError, ValueError) as e:
@@ -245,9 +246,9 @@ def main() -> int:
 
     event = str(payload.get("event", ""))
 
-    # ── 判定是否可自动派发 ──
+    # ── Decide whether it can be auto-dispatched ──
 
-    # 1. event 必须在 routing_table 中
+    # 1. event must be in the routing_table
     next_role = ROUTING_TABLE.get(event)
     if not next_role:
         _log_hook({
@@ -257,7 +258,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 2. failed 事件 → 回 main
+    # 2. failed event → back to main
     if event.endswith("_failed"):
         _log_hook({
             "decision": "fallback_to_main", "reason": "failed_event_needs_main_retry",
@@ -266,7 +267,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 3. fallback 事件 → 回 main
+    # 3. fallback event → back to main
     if event in FALLBACK_EVENTS:
         _log_hook({
             "decision": "fallback_to_main", "reason": f"fallback_event:{event}",
@@ -275,7 +276,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 4. 读配置：检查 auto_mode 和 manual_gates
+    # 4. Read the config: check auto_mode and manual_gates
     try:
         auto_mode = _read_auto_mode()
     except Exception:
@@ -288,7 +289,7 @@ def main() -> int:
             print(json.dumps({"continue": True}))
             return 0
 
-    # auto_mode=false 时，manual_gates 事件需回 main 等用户确认
+    # When auto_mode=false, manual_gates events go back to main to wait for user confirmation
     if not auto_mode and event in MANUAL_GATES:
         _log_hook({
             "decision": "fallback_to_main", "reason": "manual_gate_auto_mode_off",
@@ -297,7 +298,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 5. payload 必须含 dispatch_prompt
+    # 5. payload must contain dispatch_prompt
     dispatch_prompt = payload.get("dispatch_prompt")
     if not dispatch_prompt or not isinstance(dispatch_prompt, str):
         _log_hook({
@@ -307,7 +308,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # 6. next_target.subagent_name 必须与 routing_table 一致
+    # 6. next_target.subagent_name must match the routing_table
     next_target = payload.get("next_target") or {}
     payload_target = next_target.get("subagent_name", "")
     if payload_target != next_role:
@@ -319,7 +320,7 @@ def main() -> int:
         print(json.dumps({"continue": True}))
         return 0
 
-    # ── 自动派发：modifiedInput 重定向 recipient + 注入 dispatch_prompt ──
+    # ── Auto-dispatch: redirect the recipient via modifiedInput + inject dispatch_prompt ──
 
     state_path = payload.get("workflow_state_path", "")
     _append_decision(state_path, event, f"auto-dispatched → {next_role}")

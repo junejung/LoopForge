@@ -1,71 +1,71 @@
 ---
-description: "Git 准备：拉取最新代码并创建新分支"
-argument-hint: "[分支名] [基准分支(默认自动检测)]"
+description: "Git prepare: pull the latest code and create a new branch"
+argument-hint: "[branch name] [base branch (auto-detected by default)]"
 ---
 
 # /git-prepare
 
-## 用法
+## Usage
 ```
 /git-prepare feat/my-feature
 /git-prepare feat/my-feature develop
 ```
 
-拉取最新代码并创建新开发分支。独立于 devflow 主流程，可在 `/start-devflow` 前使用。
+Pulls the latest code and creates a new development branch. Independent of the main devflow flow; can be used before `/start-devflow`.
 
-## 参数
+## Arguments
 
-| 参数 | 必填 | 默认值 | 说明 |
+| Argument | Required | Default | Description |
 |------|------|--------|------|
-| 分支名 | 是 | — | 新分支名称（如 `feat/xxx`、`fix/xxx`） |
-| 基准分支 | 否 | 自动检测 | 从哪个分支拉取并创建（如 `develop`、`main`、`master`） |
+| branch name | Yes | — | Name of the new branch (such as `feat/xxx`, `fix/xxx`) |
+| base branch | No | Auto-detected | Which branch to pull from and branch off (such as `develop`, `main`, `master`) |
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：参数解析
+### Step 1: Parse arguments
 
-1. 提取分支名（必填，未传则提示用户输入）
-2. 提取基准分支；未传时标记为“待自动检测”
+1. Extract the branch name (required; if missing, ask the user to enter one)
+2. Extract the base branch; if not passed, mark it as "pending auto-detection"
 
-### 第二步：检查工作区状态
+### Step 2: Check the working tree state
 
 ```bash
 git status --porcelain
 ```
 
-- 有未提交更改 → 提示用户选择：stash / commit / abort
-- 无更改 → 继续
+- Uncommitted changes → ask the user to choose: stash / commit / abort
+- No changes → continue
 
-### 第三步：拉取远端并确定基准分支
+### Step 3: Fetch the remote and determine the base branch
 
 ```bash
 git fetch origin
 git symbolic-ref --quiet --short refs/remotes/origin/HEAD
 ```
 
-- 用户已传基准分支 → 使用用户值
-- 否则优先使用 `origin/HEAD` 指向的分支，并去掉 `origin/` 前缀
-- 若远端未配置 HEAD → 依次检查本地 `main`、`master`
-- 仍无法确定 → 停止并询问用户，不猜测其他分支
+- The user passed a base branch → use the user's value
+- Otherwise prefer the branch that `origin/HEAD` points to, with the `origin/` prefix stripped
+- If the remote has no HEAD configured → check local `main`, then `master`, in that order
+- Still cannot determine it → stop and ask the user; do not guess another branch
 
-### 第四步：更新基准分支
-
-```bash
-git checkout {基准分支}
-git pull origin {基准分支}
-```
-
-### 第五步：创建新分支
+### Step 4: Update the base branch
 
 ```bash
-git checkout -b {分支名}
+git checkout {base branch}
+git pull origin {base branch}
 ```
 
-### 完成提示
+### Step 5: Create the new branch
 
-输出：已从 `{基准分支}` 创建并切换到新分支 `{分支名}`。可以开始开发或执行 `/start-devflow`。
+```bash
+git checkout -b {branch name}
+```
 
-## 注意事项
+### Completion message
 
-- 所有 git 命令使用 `requires_approval: false`（工作区内安全操作）
-- 不会自动 push 新分支到远端（创建仅在本地）
+Output: Created and switched to the new branch `{branch name}` from `{base branch}`. You can start developing or run `/start-devflow`.
+
+## Notes
+
+- Use `requires_approval: false` for all git commands (safe operations inside the working tree)
+- The new branch is not pushed to the remote automatically (it is created locally only)

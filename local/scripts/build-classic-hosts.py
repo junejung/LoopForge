@@ -57,18 +57,23 @@ def adapt(text: str, host: str) -> str:
         result = result.replace("spawn_agent", "Agent")
         result = result.replace("Task(", "Agent(")
         result = result.replace("subagent_name=", "subagent_type=")
-    result = result.replace("Team 模式", "独立 Subagent 模式")
+    result = re.sub(r"\bTeam[ -]mode\b", "isolated Subagent mode", result)
     result = result.replace("team-async", "isolated-subagent")
-    result = result.replace("team member", "阶段 subagent")
-    result = result.replace("检查 inbox", "检查当前完整阶段提示")
-    result = result.replace("保持阶段 subagent 常驻，等待下次唤醒", "结束当前执行，是否恢复由主 Agent 决定")
+    result = re.sub(r"\b([Tt])eam member", lambda m: ("S" if m.group(1) == "T" else "s") + "tage subagent", result)
+    result = result.replace("Check inbox", "Check the full stage prompt")
+    # Runs after the "team member" rewrite above, so it matches the rewritten wording.
+    result = re.sub(
+        r"keep the stage subagent resident,? (?:and )?waiting for the next wake-?up",
+        "finish here; the main Agent decides whether to resume",
+        result,
+    )
     result = re.sub(r',?\s*team_name="[^"]*"', "", result)
     result = re.sub(r',?\s*mode="bypassPermissions"', "", result)
     result = re.sub(r'`use_skill\("([^"]+)"\)`', r'`/\1`', result)
     tool = "Task" if host == "cursor" else "Agent"
     result = re.sub(
         r'`send_message\(recipient="?<?([a-zA-Z0-9-]+)>?"?[^`]*\)`',
-        rf'`{tool}(subagent_type="devflow-\1", prompt=<完整阶段提示>)`',
+        rf'`{tool}(subagent_type="devflow-\1", prompt=<full stage prompt>)`',
         result,
     )
     result = re.sub(r'subagent_type="(?!devflow-)([a-z][a-z0-9-]+)"', r'subagent_type="devflow-\1"', result)
@@ -92,23 +97,25 @@ def render_command(source: Path, host: str) -> str:
     meta = command_frontmatter(raw)
     if source.name == "start-devflow.md":
         runtime = (ROOT / ".codex/runtime/start-workflow.md").read_text(encoding="utf-8")
-        body = "# /start-devflow\n\n按以下 Classic 工作流启动用户提供的需求。\n\n" + adapt(runtime, host)
+        body = "# /start-devflow\n\nStart the user-provided requirement using the Classic workflow below.\n\n" + adapt(runtime, host)
     elif source.name == "resume-devflow.md":
         body = adapt("""# /resume-devflow
 
-读取 `artifacts/<task-slug>/workflow-state.json`，保留已有产物和 task_slug。
-根据 `current_stage`、`last_event` 和 `next_target` 找到首个未完成阶段，使用宿主
-Agent 工具创建该阶段对应的全新 `devflow-<role>` subagent，并把状态路径、允许输入、
-必需输出和失败信息一次性放入完整提示。阶段返回后更新状态并继续路由。
+Read `artifacts/<task-slug>/workflow-state.json` and keep the existing artifacts and task_slug.
+Use `current_stage`, `last_event` and `next_target` to find the first unfinished stage, use the host
+Agent tool to create a brand-new `devflow-<role>` subagent for that stage, and put the state path,
+allowed inputs, required outputs and failure details into the full stage prompt in one go. When the
+stage returns, update the state and continue routing.
 
-不得扫描或恢复其他任务的 subagent，不得删除已有产物，不得把失败阶段标成完成。
+Do not scan or resume subagents of other tasks, do not delete existing artifacts, and do not mark a failed stage as complete.
 """, host)
     elif source.name == "abort-devflow.md":
         body = """# /abort-devflow
 
-定位指定任务的 `workflow-state.json`，将 `summary.status` 更新为 `aborted`，记录时间
-和用户给出的原因，并停止继续派发新阶段。保留状态和已有产物供审计；不得删除项目
-文件或其他任务数据。当前宿主仍有对应 subagent 运行时，只停止该精确任务。
+Locate the `workflow-state.json` of the given task, set `summary.status` to `aborted`, record the time
+and the reason the user gave, and stop dispatching new stages. Keep the state and existing artifacts
+for audit; do not delete project files or other tasks' data. If the host still has a subagent
+running for this task, stop only that exact task.
 """
     else:
         body = adapt(strip_frontmatter(raw), host)
@@ -174,18 +181,19 @@ def expected(host: str) -> Dict[str, bytes]:
     host_name = "Cursor" if host == "cursor" else "Claude Code"
     readme = f"""# DevFlow Classic for {host_name}
 
-本目录是由 `.codebuddy` 参考工作流和 Classic 公共契约生成的 {host_name} 宿主包。
-它属于 Classic edition，不依赖 `skills/devflow` Portable edition。不要直接修改；
-修改参考工作流或适配规则后运行 `python3 scripts/build-classic-hosts.py --write`。
+This directory is the {host_name} host bundle generated from the `.codebuddy` reference workflow
+and the shared Classic contract. It belongs to the Classic edition and does not depend on the
+`skills/devflow` Portable edition. Do not edit it directly; after changing the reference workflow
+or the adaptation rules, run `python3 scripts/build-classic-hosts.py --write`.
 
-## 常用命令
+## Common commands
 
-- 启动：`/start-devflow <需求>`
-- 恢复：`/resume-devflow <task_slug>`
-- 状态：`/status-devflow <task_slug>`
-- 终止：`/abort-devflow <task_slug>`
+- Start: `/start-devflow <requirement>`
+- Resume: `/resume-devflow <task_slug>`
+- Status: `/status-devflow <task_slug>`
+- Abort: `/abort-devflow <task_slug>`
 
-单阶段命令见 `commands/`，状态和产物协议见 `runtime/`。
+See `commands/` for the single-stage commands and `runtime/` for the state and artifact protocol.
 """
     files["README.md"] = readme.encode("utf-8")
     marker = {"version": 1, "edition": "classic", "host": host, "generator": "scripts/build-classic-hosts.py"}
@@ -205,7 +213,7 @@ def safe_to_replace(target: Path) -> bool:
 def write_host(host: str) -> None:
     target = ROOT / f".{host}"
     if not safe_to_replace(target):
-        raise SystemExit(f"拒绝覆盖非生成目录: {target}")
+        raise SystemExit(f"refusing to overwrite a directory that was not generated: {target}")
     if target.exists():
         shutil.rmtree(target)
     for relative, data in expected(host).items():
@@ -217,11 +225,12 @@ def write_host(host: str) -> None:
 def check_host(host: str) -> list:
     target = ROOT / f".{host}"
     wanted = expected(host)
-    # __pycache__/*.pyc 是运行 Python 工具（比如 validate.sh 里的 py_compile）时的
-    # 正常副作用，不是宿主包内容本身；add_tree() 生成期望清单时已经排除了同样的
-    # 东西（见上面 134 行），这里扫描"实际有什么"必须用一样的排除规则，否则任何
-    # 在 .claude/.cursor 下跑过一次 Python 语法检查就会把这些缓存文件误判成
-    # "unmanaged extra"。
+    # __pycache__/*.pyc files are a normal side effect of running Python tools (for
+    # example py_compile in validate.sh), not part of the host bundle itself.
+    # add_tree() already excludes them when it builds the expected list (see above),
+    # so scanning "what is actually there" must use the same exclusion rule;
+    # otherwise any Python syntax check run under .claude/.cursor would make these
+    # cache files show up as "unmanaged extra".
     actual = {
         str(path.relative_to(target)): path.read_bytes()
         for path in target.rglob("*")
@@ -239,7 +248,7 @@ def check_host(host: str) -> list:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="生成或检查 DevFlow Classic Cursor/Claude 宿主包")
+    parser = argparse.ArgumentParser(description="Generate or check the DevFlow Classic Cursor/Claude host bundles")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--check", action="store_true")

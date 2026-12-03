@@ -8,5 +8,5 @@ def describe() -> str:
 def materialize(edition, stage) -> None:
     from devflow_cli.core import materialize_portable
     if edition != "portable":
-        raise ValueError("Hermes Agent 只支持 Portable edition")
+        raise ValueError("Hermes Agent supports only the Portable edition")
     materialize_portable(HOST, stage)

@@ -1,4 +1,4 @@
 name = "devflow-developer"
-description = "DevFlow developer：按技术方案实现变更并产出变更报告。"
+description = "DevFlow developer: implements the changes per the technical design and produces the change report."
 instructions = ".codex/agents/developer.md"
 

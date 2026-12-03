@@ -71,7 +71,7 @@ def asset_root() -> Path:
     for candidate in candidates:
         if (candidate / "skills/devflow/SKILL.md").is_file() and (candidate / ".codebuddy").is_dir():
             return candidate.resolve()
-    raise DevFlowError("找不到 DevFlow 安装资产；请从源码目录运行或重新安装 loopforge CLI 包")
+    raise DevFlowError("DevFlow install assets not found; run from the source directory or reinstall the loopforge CLI package")
 
 
 def load_state(project: Path) -> dict:
@@ -81,9 +81,9 @@ def load_state(project: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise DevFlowError(f"安装状态损坏: {path}: {exc}") from exc
+        raise DevFlowError(f"install state is corrupt: {path}: {exc}") from exc
     if data.get("version") != STATE_VERSION or not isinstance(data.get("installations"), dict):
-        raise DevFlowError(f"不支持的安装状态版本: {path}")
+        raise DevFlowError(f"unsupported install state version: {path}")
     return data
 
 
@@ -176,14 +176,14 @@ def materialize_portable(host: str, stage: Path) -> None:
         for name in manifest["skill_sets"]["portable"]:
             copy_skill(skills_root / name, target / name)
         return
-    raise DevFlowError(f"不支持的宿主: {host}")
+    raise DevFlowError(f"unsupported host: {host}")
 
 
 def materialize_classic(host: str, stage: Path) -> None:
     source_relative = source_for("classic", host)
     source = asset_root() / source_relative
     if not source.is_dir():
-        raise DevFlowError(f"Classic 宿主包不存在: {host}")
+        raise DevFlowError(f"Classic host bundle does not exist: {host}")
     shutil.copytree(source, stage / source_relative)
     if host == "codex":
         links = stage / ".agents/skills"
@@ -212,17 +212,17 @@ def installation_key(host: str, edition: str) -> str:
 
 def validate_choice(host: str, edition: str) -> None:
     if host not in HOSTS:
-        raise DevFlowError(f"未知宿主 {host}；可选: {', '.join(HOSTS)}")
+        raise DevFlowError(f"unknown host {host}; choose from: {', '.join(HOSTS)}")
     if edition not in EDITIONS:
-        raise DevFlowError(f"未知 edition {edition}；可选: {', '.join(EDITIONS)}")
+        raise DevFlowError(f"unknown edition {edition}; choose from: {', '.join(EDITIONS)}")
     if host not in hosts_for(edition):
         available = [item for item in EDITIONS if host in hosts_for(item)]
         hint = (
-            f"；Pi 只有 Portable，请运行: loopforge skills install {host}"
+            f"; Pi has only Portable, run: loopforge skills install {host}"
             if host == "pi" and "portable" in available
-            else f"；{host} 可用 edition: {', '.join(available)}"
+            else f"; editions available for {host}: {', '.join(available)}"
         )
-        raise DevFlowError(f"{edition} edition 不支持宿主 {host}{hint}")
+        raise DevFlowError(f"the {edition} edition does not support host {host}{hint}")
 
 
 def path_present(path: Path) -> bool:
@@ -266,7 +266,7 @@ def apply_install(
     validate_choice(host, edition)
     project = project.resolve()
     if not project.is_dir():
-        raise DevFlowError(f"项目目录不存在: {project}")
+        raise DevFlowError(f"project directory does not exist: {project}")
     state = load_state(project)
     key = installation_key(host, edition)
     other_edition = "classic" if edition == "portable" else "portable"
@@ -274,13 +274,13 @@ def apply_install(
     if other in state["installations"]:
         if update_only:
             raise DevFlowError(
-                f"{host} 当前安装的是 {other_edition} edition；"
-                f"update 不能切换 edition，请使用 install --force"
+                f"{host} currently has the {other_edition} edition installed; "
+                f"update cannot switch editions, use install --force"
             )
         if not force:
             raise DevFlowError(
-                f"{host} 当前安装的是 {other_edition} edition；"
-                f"如需切换到 {edition}，请添加 --force"
+                f"{host} currently has the {other_edition} edition installed; "
+                f"to switch to {edition}, add --force"
             )
         # Materialize the target before removing the current edition so a broken
         # installer package cannot destroy an otherwise healthy installation.
@@ -291,7 +291,7 @@ def apply_install(
         plan = build_plan(host, edition)
     previous = state["installations"].get(key)
     if update_only and previous is None:
-        raise DevFlowError(f"尚未安装 {edition}/{host}")
+        raise DevFlowError(f"{edition}/{host} is not installed")
     old_files = {item["path"]: item for item in (previous or {}).get("files", [])}
     conflicts = []
     for relative, (data, _mode) in plan.items():
@@ -326,7 +326,7 @@ def apply_install(
     conflicts = sorted(set(conflicts))
     if conflicts and not force:
         preview = ", ".join(conflicts[:8])
-        raise DevFlowError(f"检测到用户文件冲突，未修改任何内容: {preview}")
+        raise DevFlowError(f"detected conflicts with user files; nothing was changed: {preview}")
     installed = unchanged = 0
     records = []
     for relative, old in old_files.items():
@@ -373,7 +373,7 @@ def uninstall(project: Path, host: str, edition: Optional[str] = None) -> Tuple[
         if item.get("host") == host and (edition is None or item.get("edition") == edition)
     ]
     if not matches:
-        raise DevFlowError(f"尚未安装 {host}")
+        raise DevFlowError(f"{host} is not installed")
     removed = 0
     preserved = []
     for key in matches:
@@ -435,7 +435,7 @@ def doctor(project: Path) -> List[str]:
         return [str(exc)]
     for required in ("skills/manifest.json", "skills/devflow/SKILL.md", ".codebuddy", ".codex", ".cursor", ".claude"):
         if not (root / required).exists():
-            problems.append(f"安装资产缺失: {required}")
+            problems.append(f"install asset is missing: {required}")
     for row in status_rows(project):
         if row["changed"] or row["missing"]:
             problems.append(f"{row['key']}: changed={row['changed']} missing={row['missing']}")

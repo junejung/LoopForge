@@ -1,67 +1,67 @@
 ---
-description: "Git 提交：暂存、提交并推送代码变更"
-argument-hint: "[提交信息]"
+description: "Git commit: stage, commit, and push code changes"
+argument-hint: "[commit message]"
 ---
 
 # /git-commit
 
-## 用法
+## Usage
 ```
 /git-commit "feat: add comment API endpoints"
 /git-commit
 ```
 
-暂存所有变更、生成提交信息并推送到远端。独立于 devflow 主流程，可在流程完成后使用。
+Stages all changes, generates a commit message, and pushes to the remote. Independent of the main devflow flow; can be used after the flow completes.
 
-## 参数
+## Arguments
 
-| 参数 | 必填 | 默认值 | 说明 |
+| Argument | Required | Default | Description |
 |------|------|--------|------|
-| 提交信息 | 否 | 自动生成 | commit message（遵循 Conventional Commits 格式） |
+| commit message | No | Auto-generated | The commit message (follows the Conventional Commits format) |
 
-## Main Agent 动作
+## Main Agent actions
 
-### 第一步：检查当前状态
+### Step 1: Check the current state
 
 ```bash
 git status
 git diff --stat
 ```
 
-- 无变更 → 提示"没有需要提交的变更"并结束
-- 有变更 → 继续
+- No changes → say "There are no changes to commit" and finish
+- Changes exist → continue
 
-### 第二步：生成提交信息（未传时）
+### Step 2: Generate a commit message (when none was passed)
 
-如果用户未提供提交信息：
-1. 读取 `git diff --stat` 分析变更范围
-2. 如果存在 `workflow-state.json`，读取 task_slug 和需求描述
-3. 自动生成 Conventional Commits 格式的提交信息
-4. 展示给用户确认
+If the user did not provide a commit message:
+1. Read `git diff --stat` to analyze the scope of the changes
+2. If `workflow-state.json` exists, read the task_slug and the requirement description
+3. Generate a Conventional Commits style message automatically
+4. Show it to the user for confirmation
 
-### 第三步：暂存并提交
+### Step 3: Stage and commit
 
 ```bash
 git add -A
-git commit -m "{提交信息}"
+git commit -m "{commit message}"
 ```
 
-### 第四步：推送到远端
+### Step 4: Push to the remote
 
 ```bash
 git push origin HEAD
 ```
 
-- 如果是新分支（远端不存在），使用 `git push -u origin HEAD`
-- 推送失败 → 提示用户处理冲突
+- If it is a new branch (it does not exist on the remote), use `git push -u origin HEAD`
+- Push fails → ask the user to resolve the conflicts
 
-### 完成提示
+### Completion message
 
-输出：已提交并推送到远端分支 `{当前分支}`。变更摘要：{N} 个文件变更。
+Output: Committed and pushed to the remote branch `{current branch}`. Change summary: {N} files changed.
 
-## 注意事项
+## Notes
 
-- `git add` 和 `git commit` 使用 `requires_approval: false`
-- `git push` 使用 `requires_approval: true`（推送到远端需确认）
-- 提交信息遵循 Conventional Commits 格式：`type(scope): description`
+- Use `requires_approval: false` for `git add` and `git commit`
+- Use `requires_approval: true` for `git push` (pushing to the remote needs confirmation)
+- Commit messages follow the Conventional Commits format: `type(scope): description`
   - type: feat / fix / docs / style / refactor / test / chore

@@ -1,9 +1,9 @@
-"""Agent 身份解析层。
+"""Agent identity resolution layer.
 
-这一层负责统一解析“当前是谁在工作、又把任务派给了谁”：
-- 从 tool 调用参数里提取 agent 线索
-- 从 team inbox / mailbox 中补偿推断 agent 身份
-- 把解析结果写回 session state，供后续日志归因复用
+This layer resolves, in one place, "who is working right now and who the task was dispatched to":
+- extract agent hints from tool-call arguments
+- fall back to inferring the agent identity from the team inbox / mailbox
+- write the result back to the session state so later log attribution can reuse it
 """
 from __future__ import annotations
 
@@ -28,18 +28,20 @@ INITIAL_ASSIGNMENT_RE = re.compile(
     re.I,
 )
 ROLE_DECLARATION_RE = re.compile(
-    r"角色[：:]\s*(?P<role>[a-z0-9][a-z0-9\-]*)",
+    # i18n:zh-compat: "角色：" is the legacy Chinese marker; keep it next to the English one
+    r"(?:角色|role in this devflow)[：:]\s*(?P<role>[a-z0-9][a-z0-9\-]*)",
     re.I,
 )
-# devflow TASK-03 并行 fan-out 时，developer 会以 Task(name="sub-developer-PT-01", ...)
-# 派发多条并行轨道。轨道号只在 transcript 文件名（= Task 的 name 参数）里出现，
-# 按 subagent_name 归一化后会被折成同一个 "developer" —— 这是有意的（用于按角色汇总），
-# 轨道号需要单独提取，见 pt_id_from_transcript_path。
+# During devflow TASK-03 parallel fan-out, the developer dispatches several parallel tracks as
+# Task(name="sub-developer-PT-01", ...). The track number appears only in the transcript file name
+# (= the Task's name parameter); normalizing by subagent_name folds them all into the same "developer",
+# which is intentional (it aggregates by role), so the track number must be extracted separately;
+# see pt_id_from_transcript_path.
 PT_TRACK_RE = re.compile(r"-((?:PT|pt)-\d+)$")
 
 
 def normalize_role_name(name: str | None) -> Optional[str]:
-    """把角色名归一化成稳定标识，例如把实例名折叠回基础角色名。"""
+    """Normalize a role name to a stable identifier, e.g. fold an instance name back to its base role name."""
     if not isinstance(name, str):
         return None
     cand = name.strip().lower()
@@ -58,7 +60,7 @@ def normalize_role_name(name: str | None) -> Optional[str]:
 
 
 def resolve_teams_root() -> Path:
-    """解析 CodeBuddy team inbox 的根目录。"""
+    """Resolve the root directory of the CodeBuddy team inbox."""
     config_dir = (os.environ.get("CODEBUDDY_CONFIG_DIR") or "").strip()
     if config_dir:
         return Path(config_dir).expanduser() / "teams"
@@ -66,7 +68,7 @@ def resolve_teams_root() -> Path:
 
 
 def resolve_team_dir(cwd: str, sid: str, cached_team_dir: str | None = None) -> Path | None:
-    """根据 session id 和 cwd 找到当前会话对应的 team 目录。"""
+    """Find the team directory for the current session from the session id and cwd."""
     if cached_team_dir:
         cached = Path(cached_team_dir).expanduser()
         if (cached / "config.json").is_file():
@@ -112,7 +114,7 @@ def read_recent_messages(
     *,
     max_per_mailbox: int = 30,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """按 mailbox 增量读取最近消息，并返回新的 offset 游标。"""
+    """Incrementally read recent mailbox messages and return the new offset cursor."""
     inbox_dir = team_dir / "inboxes"
     if not inbox_dir.is_dir():
         return [], offsets or {}
@@ -149,7 +151,7 @@ def read_recent_messages(
 
 
 def infer_identity_from_messages(messages: list[dict[str, Any]]) -> tuple[Optional[str], Optional[str], dict[str, Any]]:
-    """根据 inbox 消息流推断当前 agent 与派发目标。"""
+    """Infer the current agent and the dispatch target from the inbox message stream."""
     current: Optional[str] = None
     dispatched: Optional[str] = None
     evidence: Optional[str] = None
@@ -188,7 +190,7 @@ def infer_identity_from_messages(messages: list[dict[str, Any]]) -> tuple[Option
 
 
 def safe_agent_from_provider(record: dict[str, Any]) -> str | None:
-    """当 transcript 自己带有 providerData 时，直接读取其中的 agent。"""
+    """When the transcript carries its own providerData, read the agent from it directly."""
     provider = record.get("providerData")
     if not isinstance(provider, dict):
         return None
@@ -199,7 +201,7 @@ def safe_agent_from_provider(record: dict[str, Any]) -> str | None:
 
 
 def role_from_content_items(content: Any) -> str | None:
-    """从 transcript content 文本中提取更具体的业务角色名。"""
+    """Extract a more specific business role name from the transcript content text."""
     if not isinstance(content, list):
         return None
     for item in content:
@@ -220,7 +222,7 @@ def role_from_content_items(content: Any) -> str | None:
 
 @lru_cache(maxsize=256)
 def role_for_subagent_transcript(transcript_path: str) -> str | None:
-    """从 subagent transcript 前几行推断更准确的角色名。"""
+    """Infer a more accurate role name from the first few lines of a subagent transcript."""
     path = Path(transcript_path)
     try:
         with path.open("r", encoding="utf-8") as fp:
@@ -233,8 +235,8 @@ def role_for_subagent_transcript(transcript_path: str) -> str | None:
                 except Exception:
                     continue
 
-                # 对 subagent transcript，优先信任务分配文本里的具体角色，
-                # 再回退到 providerData.agent，避免 general-purpose 覆盖业务角色。
+                # For a subagent transcript, trust the specific role in the task-assignment text first,
+                # then fall back to providerData.agent, so general-purpose does not override the business role.
                 content_role = role_from_content_items(record.get("content"))
                 if content_role:
                     return content_role
@@ -248,7 +250,7 @@ def role_for_subagent_transcript(transcript_path: str) -> str | None:
 
 
 def agent_for_transcript_path(transcript_path: str, fallback: str | None = None) -> str:
-    """把 transcript 路径映射回实际对应的 agent 身份。"""
+    """Map a transcript path back to the agent identity it belongs to."""
     parts = Path(transcript_path).parts
     if "subagents" in parts:
         return role_for_subagent_transcript(transcript_path) or Path(transcript_path).stem
@@ -256,11 +258,11 @@ def agent_for_transcript_path(transcript_path: str, fallback: str | None = None)
 
 
 def pt_id_from_transcript_path(transcript_path: str) -> str | None:
-    """从并行 sub-developer 的 transcript 文件名里提取 PT 轨道号（如 "PT-01"）。
+    """Extract the PT track number (such as "PT-01") from a parallel sub-developer's transcript file name.
 
-    按事件自己的 transcript_path 推断，而不是写一个共享的 session 级"当前 PT"指针——
-    devflow 一次可以并行派发最多 6 条 sub-developer 轨道，它们在同一个 sid 下
-    真·并发运行，任何"当前是哪条轨道"的可变共享状态在并发场景下都是错的。
+    It is inferred from the event's own transcript_path rather than from a shared session-level "current PT" pointer:
+    devflow can dispatch up to 6 sub-developer tracks in parallel, which run truly
+    concurrently under the same sid, so any mutable shared state recording "which track is current" is wrong under concurrency.
     """
     parts = Path(transcript_path).parts
     if "subagents" not in parts:
@@ -276,7 +278,7 @@ def merge_agent_identity_from_inbox(
     active_agent: str | None,
     dispatched: str | None,
 ) -> tuple[str, str | None]:
-    """在基于 tool 的推断之上，再叠加 mailbox/inbox 的证据。"""
+    """Layer mailbox/inbox evidence on top of the tool-based inference."""
 
     def _update(state: dict[str, Any]) -> tuple[str, str | None]:
         sess = st.ensure_session(state, sid)
@@ -321,7 +323,7 @@ def resolve_active_agent_for_event(
     cwd: str,
     data: dict[str, Any],
 ) -> tuple[str, str | None]:
-    """优先用 tool 线索、其次用 inbox 线索，解析事件对应的 agent。"""
+    """Resolve the agent for an event, preferring tool hints and then inbox hints."""
     tracker = AgentIdentityResolver()
     active_agent, dispatched = tracker.track(state_path, sid, data)
     if scanner.is_brainstorming_call(data):
@@ -342,7 +344,7 @@ def resolve_active_agent_for_event(
 
 
 class AgentIdentityResolver:
-    """基于 tool 调用内容做一轮 agent 身份推断。"""
+    """Run one round of agent identity inference based on the tool-call content."""
     def __init__(self, known_agents: set[str] | None = None):
         self.known_agents = known_agents or set()
 
@@ -445,9 +447,9 @@ class AgentIdentityResolver:
 
     def _extract_from_task(self, tool_input: dict) -> Optional[str]:
         sub = (
-            # Claude Code 的 Agent 工具（非 CodeBuddy 原生 Task/team_create）用的是
-            # subagent_type 字段，不是 subagent_name——不认这个字段会导致 dispatch
-            # 统计漏掉所有走 Agent 工具派发的场景。
+            # Claude Code's Agent tool (not CodeBuddy's native Task/team_create) uses the
+            # subagent_type field, not subagent_name; not recognizing it would make dispatch
+            # statistics miss every dispatch that goes through the Agent tool.
             tool_input.get("subagent_type")
             or tool_input.get("subagent_name")
             or tool_input.get("name")
@@ -477,7 +479,7 @@ class AgentIdentityResolver:
 
 
 def _config_matches_cwd(config: dict[str, Any], cwd: str) -> bool:
-    """判断 team 配置中的成员 cwd 是否覆盖当前工作目录。"""
+    """Check whether a member cwd in the team config covers the current working directory."""
     members = config.get("members")
     if not isinstance(members, list):
         return False
@@ -491,7 +493,7 @@ def _config_matches_cwd(config: dict[str, Any], cwd: str) -> bool:
 
 
 def _paths_equal(a: str, b: str) -> bool:
-    """按归一化绝对路径语义比较两个路径是否相等。"""
+    """Compare two paths for equality using normalized absolute-path semantics."""
     try:
         return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
     except Exception:
@@ -499,7 +501,7 @@ def _paths_equal(a: str, b: str) -> bool:
 
 
 def _normalize_message(item: Any, mailbox_name: str, mailbox_role: str | None, index: int) -> dict[str, Any] | None:
-    """把原始 inbox 消息归一化成统一可推断的结构。"""
+    """Normalize a raw inbox message into a uniform, inferable structure."""
     if not isinstance(item, dict):
         return None
 
@@ -527,7 +529,7 @@ def _normalize_message(item: Any, mailbox_name: str, mailbox_role: str | None, i
 
 
 def _extract_next_target(payload: dict[str, Any] | None) -> Optional[str]:
-    """从 payload 中提取下一跳要派发给的角色。"""
+    """Extract the role to dispatch to next from the payload."""
     if not isinstance(payload, dict):
         return None
     next_target = payload.get("next_target") or {}
@@ -537,7 +539,7 @@ def _extract_next_target(payload: dict[str, Any] | None) -> Optional[str]:
 
 
 def _coerce_payload(text: Any) -> dict[str, Any] | None:
-    """把文本内容尽量解析成 JSON 字典。"""
+    """Parse text content into a JSON dict where possible."""
     if isinstance(text, dict):
         return text
     if not isinstance(text, str):
@@ -555,7 +557,7 @@ def _coerce_payload(text: Any) -> dict[str, Any] | None:
 
 
 def _is_shutdown_message(payload: dict[str, Any] | None, summary: str, text: Any) -> bool:
-    """识别一条 inbox 消息是否表示 agent 关闭或退出。"""
+    """Detect whether an inbox message means the agent is shutting down or exiting."""
     if isinstance(payload, dict) and str(payload.get("type") or "").lower() == "shutdown_request":
         return True
     summary_low = summary.lower() if isinstance(summary, str) else ""
@@ -564,15 +566,16 @@ def _is_shutdown_message(payload: dict[str, Any] | None, summary: str, text: Any
 
 
 def _is_standby_message(payload: dict[str, Any] | None, text: Any) -> bool:
-    """识别“先创建成员、待命等待唤醒”的消息；这类消息不代表成员已开始工作。"""
+    """Detect the "create the member first, then stand by until woken" message; such a message does not mean the member has started working."""
     if isinstance(payload, dict) and (payload.get("event") or payload.get("dispatch_prompt")):
         return False
     text_low = text.lower() if isinstance(text, str) else ""
+    # i18n:zh-compat: "待命" is the legacy Chinese spawn prompt ("standby")
     return "待命" in text_low or "standby" in text_low or "stand by" in text_low
 
 
 def _parse_timestamp(value: Any) -> float:
-    """把消息时间字段解析成 Unix 时间戳。"""
+    """Parse a message time field into a Unix timestamp."""
     if not isinstance(value, str) or not value.strip():
         return datetime.now(timezone.utc).timestamp()
     try:
@@ -582,7 +585,7 @@ def _parse_timestamp(value: Any) -> float:
 
 
 def _load_json(path: Path) -> Any:
-    """安全读取 JSON 文件，失败时返回 ``None``。"""
+    """Read a JSON file safely, returning ``None`` on failure."""
     try:
         return json.loads(path.read_text("utf-8"))
     except Exception:
@@ -590,7 +593,7 @@ def _load_json(path: Path) -> Any:
 
 
 def _safe_int(value: Any) -> int:
-    """把任意值尽量转成整数，失败时返回 0。"""
+    """Convert any value to an integer where possible, returning 0 on failure."""
     try:
         return int(value or 0)
     except Exception:

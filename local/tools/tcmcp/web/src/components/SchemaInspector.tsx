@@ -47,7 +47,7 @@ export function SchemaInspector({
     return (
       <div className="empty-card schema-empty">
         <div className="empty-icon">{"{}"}</div>
-        <p className="empty">勾选左侧产品后，这里显示模型将看到的 tools/list。</p>
+        <p className="empty">Select products on the left to see the tools/list the model will receive.</p>
       </div>
     );
   }
@@ -64,15 +64,15 @@ export function SchemaInspector({
       <div className="inspector-toolbar">
         <div className="tabs" role="tablist">
           <button className={`tab${mode === "grouped" ? " on" : ""}`} onClick={() => onMode("grouped")}>
-            按产品
+            By product
           </button>
           <button className={`tab${mode === "flat" ? " on" : ""}`} onClick={() => onMode("flat")}>
-            扁平列表
+            Flat list
           </button>
         </div>
         <input
           className="search"
-          placeholder="搜索工具名或描述"
+          placeholder="Search tool name or description"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -129,7 +129,7 @@ function ToolCard({
   return (
     <div className={`tool-card${dim ? " dim" : ""}${expanded ? " open" : ""}`}>
       <div className="tool-top">
-        <label className="switch" title={tool.enabled ? "从生成结果中移除" : "重新加入"}>
+        <label className="switch" title={tool.enabled ? "Remove from the generated project" : "Add back"}>
           <input type="checkbox" checked={tool.enabled} onChange={onToggle} />
           <span />
         </label>
@@ -164,7 +164,7 @@ function ToolCard({
             </div>
           ))}
           <details>
-            <summary>查看原始 JSON</summary>
+            <summary>View raw JSON</summary>
             <pre className="raw">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
           </details>
         </div>

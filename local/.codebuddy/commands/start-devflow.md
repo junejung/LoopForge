@@ -1,119 +1,119 @@
 ---
-description: 启动 devflow 多智能体开发工作流
-argument-hint: [需求标题] | 需求描述
+description: Start the devflow multi-agent development workflow
+argument-hint: [requirement title] | requirement description
 allowed-tools: ["use_skill", "task", "team_create", "send_message", "read_file", "write_to_file", "search_content", "list_dir", "execute_command", "ask_followup_question", "codebase_search"]
 ---
 
 # /start-devflow
 
-## 用法
+## Usage
 ```
-/start-devflow {需求描述}
-/start-devflow 需求标题：{标题}\n需求描述：{描述}
+/start-devflow {requirement description}
+/start-devflow Requirement title: {title}\nRequirement description: {description}
 ```
 
-支持传入 `TASK_ID` 或 `TASK_SLUG`；未传 TASK_ID 时由 Main Agent Phase 0 自动生成。
+`TASK_ID` or `TASK_SLUG` may be passed in; when no TASK_ID is passed, the Main Agent generates one automatically in Phase 0.
 
-## Main Agent 动作（严格顺序）
+## Main Agent actions (strict order)
 
-### 第零步：清理本任务同名 Team（安全清理）⚠️
+### Step 0: Clean up a same-named Team for this task (safe cleanup) ⚠️
 
-启动新工作流前，**只清理与本次任务同名的残留 team**，防止误删其他正在运行的并行任务：
+Before starting a new workflow, **clean up only a leftover team with the same name as this task**, so that other parallel tasks that are running are not deleted by mistake:
 
-1. 解析本次任务的 `TASK_SLUG`（从参数或 Phase 0 生成）
-2. 计算本次 team 名称：`multi-agents-devflow-${TASK_SLUG}`
-3. 扫描 `.codebuddy/teams/` 目录，检查是否存在**同名** team 目录
-4. 若存在同名残留 team：
-   - 尝试执行 `team_delete()` 清理该特定 team
-   - 若 `team_delete()` 失败，则直接删除 `.codebuddy/teams/multi-agents-devflow-${TASK_SLUG}/` 目录
-5. 确认同名 team 已清理后，方可继续后续步骤
+1. Resolve this task's `TASK_SLUG` (from the arguments or generated in Phase 0)
+2. Compute this team's name: `multi-agents-devflow-${TASK_SLUG}`
+3. Scan the `.codebuddy/teams/` directory for a team directory with the **same name**
+4. If a leftover team with the same name exists:
+   - Try to clean up that specific team with `team_delete()`
+   - If `team_delete()` fails, delete the `.codebuddy/teams/multi-agents-devflow-${TASK_SLUG}/` directory directly
+5. Only after confirming the same-named team is gone may you continue
 
-> ⛔ **禁止清理其他 team**：多个 IDE 实例或多个 CodeBuddy Code 进程可能同时运行不同任务，每个任务有独立的 team。
-> 只有与本次 `TASK_SLUG` 完全匹配的 team 才能被清理，其余 team 不得触碰。
+> ⛔ **Never clean up other teams**: several IDE instances or CodeBuddy Code processes may be running different tasks at the same time, and each task has its own team.
+> Only a team that exactly matches this `TASK_SLUG` may be cleaned up; do not touch any other team.
 
-**异常处理**：
-- 若 `.codebuddy/teams/` 目录不存在 → 跳过此步
-- 若存在非 `multi-agents-devflow-` 前缀的目录 → 忽略（非 devflow team）
-- 若存在其他 `multi-agents-devflow-{OTHER_SLUG}` 目录 → 不清理（属于其他任务）
+**Exception handling**:
+- If the `.codebuddy/teams/` directory does not exist → skip this step
+- If a directory without the `multi-agents-devflow-` prefix exists → ignore it (not a devflow team)
+- If another `multi-agents-devflow-{OTHER_SLUG}` directory exists → do not clean it up (it belongs to another task)
 
-### 第一步：解析参数 + 配置读取
+### Step 1: Parse arguments + read configuration
 
-1. **解析参数**：提取 title（可空）+ requirement（必填，空则终止）+ TASK_ID（可选）
-2. **读取配置**（仅 `assets/devflow.defaults.yaml`；可选 `devflow.config.yaml`）
+1. **Parse arguments**: extract title (may be empty) + requirement (required; stop if empty) + TASK_ID (optional)
+2. **Read configuration** (only `assets/devflow.defaults.yaml`; optionally `devflow.config.yaml`)
 
-> ⛔ **禁止启动前校验 agent/skill 文件存在性**：这些文件由框架维护，不会凭空消失。
-> 不必要的 read_file 会显著增加首次响应延迟。
+> ⛔ **Do not check that the agent/skill files exist before starting**: these files are maintained by the framework and do not vanish.
+> Unnecessary read_file calls noticeably increase the first-response latency.
 
-### 第二步：Phase 0 初始化 + 大小判定（Main Agent 直接执行）
+### Step 2: Phase 0 initialization + size classification (done directly by the Main Agent)
 
-Main Agent 直接完成 Phase 0，**不派发给 leader**：
-1. 解析需求输入，生成 TASK_SLUG
-2. 创建 `artifacts_dir` 目录骨架
-3. 3 维度打分 → `size_class` 判定
-4. 初始化 `workflow-state.json`
+The Main Agent completes Phase 0 directly and **does not dispatch it to leader**:
+1. Parse the requirement input and generate the TASK_SLUG
+2. Create the `artifacts_dir` directory skeleton
+3. Score on 3 dimensions → decide `size_class`
+4. Initialize `workflow-state.json`
 
-### 第二步续：创建 Team + 按 size_class 预 spawn 角色
+### Step 2 (continued): Create the Team + pre-spawn roles by size_class
 
-1. `team_create(team_name="multi-agents-devflow-${TASK_SLUG}")` 创建团队
-2. 按 Phase 0 判定的 `size_class` 分流，一条 assistant message 内预 spawn 该模式所需角色：
-   - `small` → spawn 1 角色：`solo-developer`（最终汇总由其自行完成，不 spawn leader）
-   - `medium / large` → spawn 6 角色：`architect` / `developer` / `code-reviewer` / `test-engineer` / `knowledge-engineer` / `leader`（不 spawn `solo-developer`）
-   - 每个角色的 prompt 必须注入 `devflow.defaults.yaml` 中的 `global_agent_rules`
-   - 格式：`"待命，监听 main 唤醒。\n\n" + global_agent_rules`
+1. `team_create(team_name="multi-agents-devflow-${TASK_SLUG}")` creates the team
+2. Branch on the `size_class` decided in Phase 0 and pre-spawn the roles that mode needs in a single assistant message:
+   - `small` → spawn 1 role: `solo-developer` (it does the final summary itself; do not spawn leader)
+   - `medium / large` → spawn 6 roles: `architect` / `developer` / `code-reviewer` / `test-engineer` / `knowledge-engineer` / `leader` (do not spawn `solo-developer`)
+   - Each role's prompt must inject the `global_agent_rules` from `devflow.defaults.yaml`
+   - Format: `"Standby, listening for a wake-up from main.\n\n" + global_agent_rules`
    - `mode="bypassPermissions"`
 
-> ⭐ `global_agent_rules` 确保所有 agent 明确知道：完成后必须 `send_message(recipient="main")`，严禁发给 "leader" 或其他 member。
-> Phase 0 由 Main Agent 完成后直接继续，不等 leader。
-> `SOLO_overflow` 时补 spawn 6 个 multi 角色，再派发 architect。
+> ⭐ `global_agent_rules` makes sure every agent knows exactly: on completion it must `send_message(recipient="main")`, and must never send to "leader" or any other member.
+> After the Main Agent finishes Phase 0 it continues directly, without waiting for leader.
+> On `SOLO_overflow`, spawn the 6 multi roles as well, then dispatch architect.
 
-### 第三步：需求分析 + 澄清（Main Agent 直接执行）⭐⭐⭐
+### Step 3: Requirement analysis + clarification (done directly by the Main Agent) ⭐⭐⭐
 
-**触发条件**：`size_class ∈ {medium, large}`（small 跳过此步，直接进入第四步调度循环派发 solo-developer）
+**Trigger**: `size_class ∈ {medium, large}` (small skips this step and goes straight to the Step 4 dispatch loop to dispatch solo-developer)
 
-**执行流程**：
+**Procedure**:
 
-#### 3.1 AI 自主需求分析
-Main Agent 自主完成（不与用户交互）：
-1. 阅读项目结构、相关模块代码、现有接口定义
-2. 识别需求涉及的模块、服务、数据库表、上下游依赖
-3. 梳理技术约束、兼容性要求、架构限制
-4. 分析结果暂存上下文，作为 brainstorming 输入
+#### 3.1 Autonomous AI requirement analysis
+The Main Agent does this on its own (no user interaction):
+1. Read the project structure, the relevant module code, and the existing interface definitions
+2. Identify the modules, services, database tables, and upstream/downstream dependencies the requirement touches
+3. Work out technical constraints, compatibility requirements, and architectural limits
+4. Hold the analysis result in context as input to brainstorming
 
-#### 3.2 需求澄清 — brainstorming
-Main Agent 调用 `use_skill("brainstorming")`，注入 devflow 上下文覆盖：
-- 产物输出到 `{artifacts_dir}/01-requirement/requirement-report.md`（⛔ 禁止写到默认路径）
-- 跳过 writing-plans 调用（任务拆分由 architect 统一负责）
-- 产物包含：AI 需求分析结果 + 澄清 Q&A + 收敛结论 + 排除项
+#### 3.2 Requirement clarification — brainstorming
+The Main Agent calls `use_skill("brainstorming")` and injects the devflow context override:
+- Write the output to `{artifacts_dir}/01-requirement/requirement-report.md` (⛔ never write to the default path)
+- Skip the writing-plans call (task splitting is handled by architect alone)
+- The output includes: the AI requirement analysis + the clarification Q&A + the converged conclusions + the excluded items
 
-#### 3.3 自动流转
-完成后直接进入第四步调度循环，派发 architect 执行 TASK-02。
-（⛔ 不再展示规划摘要等用户确认，brainstorming 多轮对话本身已完成充分确认）
+#### 3.3 Automatic handoff
+When done, go straight into the Step 4 dispatch loop and dispatch architect to execute TASK-02.
+(⛔ Do not show a planning summary for user confirmation again; the brainstorming multi-turn dialogue has already provided enough confirmation)
 
-### 第四步：进入调度循环
+### Step 4: Enter the dispatch loop
 
-通过 `send_message(recipient=<role>)` 唤醒 team member，按 Routing Table（SSOT：`devflow.defaults.yaml`）驱动：
+Wake the team member with `send_message(recipient=<role>)` and drive by the Routing Table (SSOT: `devflow.defaults.yaml`):
 
-| event | 动作 |
+| event | Action |
 |-------|------|
-| `size_class == small` | `send_message(recipient="solo-developer", ...)` 唤醒 Solo |
-| `size_class ∈ {medium, large}` | 第三步执行需求分析+澄清（TASK-01） |
-| `TASK-01_completed` | `send_message(recipient="architect", ...)` 直接派发方案设计（TASK-02） |
-| `TASK-02_completed` | `send_message(recipient="developer", ...)` 直接派发编码（TASK-03） |
-| `TASK-02_failed` | `send_message(recipient="architect", ...)` 重试 |
-| `TASK-03_completed` | `send_message(recipient="code-reviewer", ...)` 直接派发代码审查（越界+acceptance 前置校验） |
-| `TASK-03_failed` | `send_message(recipient="developer", ...)` 重试 |
-| `CODE-REVIEW_passed` | `send_message(recipient="test-engineer", ...)` 直接派发测试（TASK-04） |
-| `CODE-REVIEW_failed` | `send_message(recipient="developer", ...)` 打回修复（含 review 意见） |
-| `TASK-04_completed` | `send_message(recipient="knowledge-engineer", ...)` 直接派发知识沉淀（TASK-05） |
-| `TASK-04_failed` | `send_message(recipient="test-engineer", ...)` 重试 |
-| `TASK-05_completed` | `send_message(recipient="leader", ...)` 最终汇总 |
-| `TASK-05_failed` | `send_message(recipient="knowledge-engineer", ...)` 重试 |
-| `SOLO_failed` | `send_message(recipient="solo-developer", ...)` 重试 |
-| `SOLO_overflow` | Main Agent 直接重新 Phase 0（强制 medium/large）→ 补 spawn 6 个 multi 角色 → 派发 architect |
-| `workflow_completed` | 执行清理（shutdown_request → team_delete） |
+| `size_class == small` | `send_message(recipient="solo-developer", ...)` wakes Solo |
+| `size_class ∈ {medium, large}` | Step 3 runs requirement analysis + clarification (TASK-01) |
+| `TASK-01_completed` | `send_message(recipient="architect", ...)` dispatches the solution design (TASK-02) directly |
+| `TASK-02_completed` | `send_message(recipient="developer", ...)` dispatches coding (TASK-03) directly |
+| `TASK-02_failed` | `send_message(recipient="architect", ...)` retry |
+| `TASK-03_completed` | `send_message(recipient="code-reviewer", ...)` dispatches the code review directly (out-of-scope + acceptance pre-checks) |
+| `TASK-03_failed` | `send_message(recipient="developer", ...)` retry |
+| `CODE-REVIEW_passed` | `send_message(recipient="test-engineer", ...)` dispatches testing (TASK-04) directly |
+| `CODE-REVIEW_failed` | `send_message(recipient="developer", ...)` sends back for fixes (with the review comments) |
+| `TASK-04_completed` | `send_message(recipient="knowledge-engineer", ...)` dispatches knowledge distillation (TASK-05) directly |
+| `TASK-04_failed` | `send_message(recipient="test-engineer", ...)` retry |
+| `TASK-05_completed` | `send_message(recipient="leader", ...)` final summary |
+| `TASK-05_failed` | `send_message(recipient="knowledge-engineer", ...)` retry |
+| `SOLO_failed` | `send_message(recipient="solo-developer", ...)` retry |
+| `SOLO_overflow` | The Main Agent reruns Phase 0 directly (forced to medium/large) → spawns the 6 multi roles → dispatches architect |
+| `workflow_completed` | Run cleanup (shutdown_request → team_delete) |
 
-> ⚠️ 无 leader 门禁审核：各阶段完成后直接流转下一阶段执行角色。leader 仅在流程末尾做最终汇总。
+> ⚠️ There is no leader gate review: when each stage completes, the flow goes directly to the next stage's executing role. The leader only produces the final summary at the end of the flow.
 
-全流程自动流转，brainstorming 后不再有人工卡点。
+The whole flow advances automatically; there are no manual checkpoints after brainstorming.
 
-中断后用 `/resume-devflow {TASK_SLUG}` 续跑。
+After an interruption, resume with `/resume-devflow {TASK_SLUG}`.

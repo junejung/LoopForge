@@ -24,7 +24,7 @@ def cleanup(project_root: Path, team_name: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="删除一个确定名称的 CodeBuddy DevFlow Team")
+    parser = argparse.ArgumentParser(description="Delete one CodeBuddy DevFlow team by its exact name")
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--team-name", required=True)
     args = parser.parse_args()

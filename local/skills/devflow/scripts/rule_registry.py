@@ -18,33 +18,33 @@ IGNORED_DIRECTORIES = {
 def _rule_path(relative: str) -> Path:
     path = (RULES_ROOT / relative).resolve()
     if SKILL_ROOT.resolve() not in (path, *path.parents):
-        raise ValueError(f"规则文件越出 Skill 根目录: {relative}")
+        raise ValueError(f"rule file escapes the skill root: {relative}")
     return path
 
 
 def load_manifest() -> dict:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     if not isinstance(data.get("version"), str) or not data["version"]:
-        raise ValueError("规则清单缺少 version")
+        raise ValueError("rule manifest is missing version")
     stage_rules = data.get("stage_rules")
     profiles = data.get("profiles")
     if not isinstance(stage_rules, dict) or not isinstance(profiles, list):
-        raise ValueError("规则清单缺少 stage_rules 或 profiles")
+        raise ValueError("rule manifest is missing stage_rules or profiles")
     ids = set()
     for relative in stage_rules.values():
         if not _rule_path(relative).is_file():
-            raise ValueError(f"阶段规则不存在: {relative}")
+            raise ValueError(f"stage rule not found: {relative}")
     for profile in profiles:
         required = {"id", "title", "file", "stages", "signals"}
         if not isinstance(profile, dict) or not required.issubset(profile):
-            raise ValueError("专项规则定义不完整")
+            raise ValueError("incomplete profile rule definition")
         if profile["id"] in ids:
-            raise ValueError(f"专项规则 ID 重复: {profile['id']}")
+            raise ValueError(f"duplicate profile rule ID: {profile['id']}")
         ids.add(profile["id"])
         if not _rule_path(profile["file"]).is_file():
-            raise ValueError(f"专项规则文件不存在: {profile['file']}")
+            raise ValueError(f"profile rule file not found: {profile['file']}")
         if not isinstance(profile["stages"], list) or not isinstance(profile["signals"], dict):
-            raise ValueError(f"专项规则 stages/signals 无效: {profile['id']}")
+            raise ValueError(f"invalid stages/signals for profile rule: {profile['id']}")
     return data
 
 
@@ -55,7 +55,7 @@ PROFILES: Dict[str, dict] = {item["id"]: item for item in MANIFEST["profiles"]}
 def stage_rule(stage: str) -> str:
     relative = MANIFEST["stage_rules"].get(stage)
     if relative is None:
-        raise ValueError(f"阶段没有规则定义: {stage}")
+        raise ValueError(f"no rule defined for stage: {stage}")
     return _rule_path(relative).read_text(encoding="utf-8").strip()
 
 
@@ -181,7 +181,7 @@ def applicable_rules(
     explicit = list(dict.fromkeys(explicit_profiles or []))
     unknown = [profile_id for profile_id in explicit if profile_id not in PROFILES]
     if unknown:
-        raise ValueError(f"未知专项规则: {', '.join(unknown)}")
+        raise ValueError(f"unknown profile rules: {', '.join(unknown)}")
 
     selected = []
     for profile in MANIFEST["profiles"]:

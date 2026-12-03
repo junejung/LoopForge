@@ -36,12 +36,12 @@ const emptyCatalog = (): ResourceCatalog => ({
 const PRODUCT_ORDER = ["redis", "cdb", "tdsqlc", "tke", "cls", "cos"] as const;
 
 const PRODUCT_STEP: Record<string, { title: string; short: string }> = {
-  redis: { title: "绑定 Redis", short: "Redis" },
-  cdb: { title: "绑定 CDB", short: "CDB" },
-  tdsqlc: { title: "绑定 TDSQL-C", short: "TDSQL-C" },
-  tke: { title: "绑定 TKE", short: "TKE" },
-  cls: { title: "绑定 CLS", short: "CLS" },
-  cos: { title: "绑定 COS", short: "COS" },
+  redis: { title: "Bind Redis", short: "Redis" },
+  cdb: { title: "Bind CDB", short: "CDB" },
+  tdsqlc: { title: "Bind TDSQL-C", short: "TDSQL-C" },
+  tke: { title: "Bind TKE", short: "TKE" },
+  cls: { title: "Bind CLS", short: "CLS" },
+  cos: { title: "Bind COS", short: "COS" },
 };
 
 type WizardStep = { id: string; title: string; short: string; product?: string };
@@ -53,12 +53,12 @@ function buildSteps(selected: string[]): WizardStep[] {
     ...PRODUCT_STEP[id],
   }));
   return [
-    { id: "welcome", title: "开始", short: "指引" },
-    { id: "project", title: "项目配置", short: "项目" },
-    { id: "products", title: "项目与产品", short: "产品" },
+    { id: "welcome", title: "Get started", short: "Guide" },
+    { id: "project", title: "Project settings", short: "Project" },
+    { id: "products", title: "Select products", short: "Products" },
     ...resourceSteps,
-    { id: "schema", title: "MCP Schema", short: "预览" },
-    { id: "install", title: "安装与部署", short: "安装" },
+    { id: "schema", title: "MCP Schema", short: "Preview" },
+    { id: "install", title: "Install and deploy", short: "Install" },
   ];
 }
 
@@ -139,7 +139,7 @@ export function App() {
 
   async function onFetchProduct(product: string, fetchRegion: string) {
     if (!fetchRegion) {
-      setProductErrors((prev) => ({ ...prev, [product]: "先选一个地域再拉取。" }));
+      setProductErrors((prev) => ({ ...prev, [product]: "Select a region before fetching." }));
       return;
     }
     setProductErrors((prev) => ({ ...prev, [product]: "" }));
@@ -277,7 +277,7 @@ export function App() {
     try {
       const result = await createInstallation(selection);
       if (latestSelection.current !== selection) {
-        setGenError("选择已变化，请重新生成安装命令。");
+        setGenError("The selection changed; generate the install command again.");
         return;
       }
       setInstallation(result);
@@ -302,7 +302,7 @@ export function App() {
       await copyText(installCommand);
       setCopiedInstall(true);
     } catch {
-      setInstallCopyError("复制失败，请手动选择下方命令复制。");
+      setInstallCopyError("Copy failed; select the command below and copy it manually.");
     }
   }
 
@@ -315,15 +315,15 @@ export function App() {
     }
   }
   const slug = projectSlug(name);
-  const mcpConfigPreview = mcpSnippet(slug, "填写 SecretId", "填写 SecretKey");
-  const mcpConfigCopy = mcpSnippet(slug, secretId.trim() || "填写 SecretId", secretKey.trim() || "填写 SecretKey");
+  const mcpConfigPreview = mcpSnippet(slug, "Enter SecretId", "Enter SecretKey");
+  const mcpConfigCopy = mcpSnippet(slug, secretId.trim() || "Enter SecretId", secretKey.trim() || "Enter SecretKey");
   const dockerCommandsPreview = dockerRunSnippet(slug);
   const dockerCommandsCopy = dockerRunSnippet(slug, {
     secretId: secretId.trim(),
     secretKey: secretKey.trim(),
     authToken,
   });
-  const httpMcpPreview = httpMcpSnippet(slug, "填写 TCMCP_AUTH_TOKEN");
+  const httpMcpPreview = httpMcpSnippet(slug, "Enter TCMCP_AUTH_TOKEN");
   const httpMcpCopy = httpMcpSnippet(slug, authToken);
 
   async function copyMcpConfig() {
@@ -397,7 +397,7 @@ export function App() {
           </span>
           <div>
             <h1>Tencent Cloud MCP Initializr</h1>
-            <span>安装向导 · 按产品与资源生成 MCP 项目</span>
+            <span>Setup wizard · generate an MCP project from products and resources</span>
           </div>
         </div>
         <div className="status">
@@ -414,7 +414,7 @@ export function App() {
         </div>
       </header>
 
-      <ol className="stepper" aria-label="安装步骤">
+      <ol className="stepper" aria-label="Setup steps">
         {steps.map((s, i) => (
           <li key={s.id} className={i === step ? "on" : i < step ? "done" : ""}>
             <button
@@ -436,27 +436,27 @@ export function App() {
           {error ? <div className="err">{error}</div> : null}
           {current.id === "welcome" ? (
             <section className="intro">
-              <p className="eyebrow">安装向导</p>
-              <h2>一步一个产品，生成精简的运维 MCP</h2>
+              <p className="eyebrow">Setup wizard</p>
+              <h2>Generate a lean operations MCP, one product at a time</h2>
               <p className="lead">
-                只把你勾选的产品和云资源打进项目。资源 ID 写在配置里，模型只能看到别名，避免工具太多产生幻觉。
+                Only the products and cloud resources you select go into the project. Resource IDs live in the config and the model only sees aliases, so too many tools cannot make it hallucinate.
               </p>
               <ul className="guide">
                 <li>
-                  <strong>1. 项目配置</strong>
-                  <span>名称和环境别名</span>
+                  <strong>1. Project settings</strong>
+                  <span>Name and target alias</span>
                 </li>
                 <li>
-                  <strong>2. 项目与产品</strong>
-                  <span>选择 Redis / CDB / TDSQL-C / TKE / CLS</span>
+                  <strong>2. Select products</strong>
+                  <span>Choose from Redis / CDB / TDSQL-C / TKE / CLS</span>
                 </li>
                 <li>
-                  <strong>3. 云资源绑定</strong>
-                  <span>每个产品单独一步：拉取后点击资源即可绑定</span>
+                  <strong>3. Bind cloud resources</strong>
+                  <span>One step per product: fetch, then click a resource to bind it</span>
                 </li>
                 <li>
                   <strong>4. MCP Schema</strong>
-                  <span>预览工具，生成一键安装命令</span>
+                  <span>Preview the tools and generate a one-line install command</span>
                 </li>
               </ul>
             </section>
@@ -464,21 +464,21 @@ export function App() {
 
           {current.id === "project" ? (
             <section>
-              <h2>项目配置</h2>
-              <p className="hint">这些信息会出现在生成项目的 README 和 mcp.json 里。</p>
+              <h2>Project settings</h2>
+              <p className="hint">These details appear in the README and mcp.json of the generated project.</p>
               <div className="grid-2">
-                <Field label="项目名">
+                <Field label="Project name">
                   <input value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
-                <Field label="环境别名 target">
+                <Field label="Target alias (target)">
                   <input className="mono" value={target} onChange={(e) => setTarget(e.target.value)} />
                 </Field>
               </div>
-              <Field label="说明">
+              <Field label="Description">
                 <input value={description} onChange={(e) => setDescription(e.target.value)} />
               </Field>
               <div className="callout">
-                下一步会填写云 API 密钥。密钥只用于当次拉取资源，<strong>不会写入 zip、也不会落盘</strong>。
+                Enter your cloud API key here. It is only used to fetch resources for this request and is <strong>never written into the zip or to disk</strong>.
               </div>
               <div className="grid-2">
                 <Field label="SecretId">
@@ -488,16 +488,16 @@ export function App() {
                   <input type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} autoComplete="off" />
                 </Field>
               </div>
-              <Field label="云项目 ProjectId（可选过滤）">
-                <input value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="留空则不过滤" />
+              <Field label="Cloud ProjectId (optional filter)">
+                <input value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder="Leave empty for no filter" />
               </Field>
             </section>
           ) : null}
 
           {current.id === "products" ? (
             <section>
-              <h2>项目与产品</h2>
-              <p className="hint">只勾选这个 MCP 真正需要的产品。选得越少，模型越不容易用错工具。工具会在下一步绑定资源后才写入 zip，现在看到「待绑定」是正常的。</p>
+              <h2>Select products</h2>
+              <p className="hint">Select only the products this MCP really needs; the fewer there are, the less likely the model is to pick the wrong tool. Tools are written into the zip only after you bind resources in the next step, so seeing "not bound yet" now is normal.</p>
               <div className="product-grid">
                 {(meta?.products ?? []).map((p) => (
                   <ProductCard
@@ -509,16 +509,16 @@ export function App() {
                   />
                 ))}
               </div>
-              {!products.length ? <p className="field-err">至少选择一个产品才能继续。</p> : null}
+              {!products.length ? <p className="field-err">Select at least one product to continue.</p> : null}
             </section>
           ) : null}
 
           {resourceProduct ? (
             <section>
               <h2>{current.title}</h2>
-              <p className="hint">选一个地域拉取，点击左侧资源即可绑定；换一个地域再拉、再点。右侧是已经绑定的全部资源。</p>
+              <p className="hint">Pick a region and fetch, then click a resource on the left to bind it. Switch regions to fetch and bind more. The right side lists everything already bound.</p>
               {!secretId || !secretKey ? (
-                <div className="callout">还没填 SecretId / SecretKey。请回到「项目配置」补上，否则无法拉取。</div>
+                <div className="callout">SecretId / SecretKey are missing. Go back to "Project settings" and enter them, otherwise nothing can be fetched.</div>
               ) : null}
               <ResourcePanel
                 products={[resourceProduct]}
@@ -546,29 +546,29 @@ export function App() {
           {current.id === "schema" ? (
             <section>
               <h2>MCP Schema</h2>
-              <p className="hint">这里就是生成后模型看到的 tools/list。关掉不需要的工具，enum 来自你绑定的别名。</p>
+              <p className="hint">This is the tools/list the model will see after generation. Turn off tools you do not need; the enums come from the aliases you bound.</p>
               <SchemaInspector preview={preview} mode={mode} onMode={setMode} onToggleTool={toggleTool} />
             </section>
           ) : null}
 
           {current.id === "install" && downloaded ? (
             <section>
-              <p className="eyebrow">生成成功</p>
-              <h2>安装与部署</h2>
-              <p className="hint">选择你的客户端，复制命令到终端运行，即可自动下载项目、安装依赖并配置 MCP。</p>
+              <p className="eyebrow">Generated</p>
+              <h2>Install and deploy</h2>
+              <p className="hint">Choose your client and run the copied command in a terminal to download the project, install dependencies, and configure MCP automatically.</p>
 
               {installation ? (
                 <div className="download-help one-click-install">
                   <div className="download-help-head">
                     <div>
-                      <strong>一键安装到本机</strong>
-                      <p>支持 macOS / Linux，需要 Python 3.11+。保留其他 MCP 服务，生成配置快照和一键回滚脚本。</p>
+                      <strong>One-line install on this machine</strong>
+                      <p>Supports macOS / Linux and requires Python 3.11+. Other MCP servers are kept, and a config snapshot and a one-step rollback script are generated.</p>
                     </div>
                     <button className="btn primary" type="button" onClick={copyInstallCommand}>
-                      {copiedInstall ? "已复制" : "复制安装命令"}
+                      {copiedInstall ? "Copied" : "Copy install command"}
                     </button>
                   </div>
-                  <Field label="Agent 客户端">
+                  <Field label="Agent client">
                     <select value={agentClient} onChange={(e) => { setAgentClient(e.target.value as AgentClient); setCopiedInstall(false); }}>
                       <option value="cursor">Cursor</option>
                       <option value="codebuddy">CodeBuddy</option>
@@ -578,29 +578,29 @@ export function App() {
                   </Field>
                   <pre>{installCommand}</pre>
                   {installCopyError ? <p className="field-err">{installCopyError}</p> : null}
-                  <p>运行时在终端输入 SecretId / SecretKey，输入和粘贴内容会正常显示。密钥仅保存在本机客户端配置中。安装后刷新 MCP 或重启客户端。</p>
-                  <p>安装 ID：<code>{installation.id}</code> · 有效期至 {new Date(installation.expiresAt * 1000).toLocaleString()}。链接包含所选资源，请仅分享给可信人员。</p>
-                  <button className="btn" type="button" onClick={downloadProject}>下载 ZIP（手动安装 / Docker）</button>
+                  <p>The installer asks for SecretId / SecretKey in the terminal; typed and pasted input is shown as entered. Keys are saved only in the local client config. After installing, refresh MCP or restart the client.</p>
+                  <p>Install ID: <code>{installation.id}</code> · valid until {new Date(installation.expiresAt * 1000).toLocaleString()}. The link contains the selected resources; share it only with people you trust.</p>
+                  <button className="btn" type="button" onClick={downloadProject}>Download ZIP (manual install / Docker)</button>
                 </div>
               ) : null}
 
               <details>
-                <summary>手动安装与 Docker 部署</summary>
+                <summary>Manual install and Docker deployment</summary>
               <div className="install-grid">
                 <div className="download-help">
                   <div className="download-help-head">
                     <div>
-                      <strong>方式一：接入 Cursor</strong>
-                      <p>启动器会检查 Python 3.11+，首次连接自动创建环境和安装依赖。点复制会带上刚才填写的密钥。</p>
+                      <strong>Option 1: Connect Cursor</strong>
+                      <p>The launcher checks for Python 3.11+ and, on first connection, creates the environment and installs dependencies. Copying includes the keys you just entered.</p>
                     </div>
                     <button className="btn" type="button" onClick={copyMcpConfig}>
-                      {copied ? "已复制" : "复制配置"}
+                      {copied ? "Copied" : "Copy config"}
                     </button>
                   </div>
                   <ol>
-                    <li>解压 zip，并把下方路径改成解压目录的绝对路径。</li>
-                    <li>将配置加入 <code>~/.cursor/mcp.json</code> 或项目的 <code>.cursor/mcp.json</code>。</li>
-                    <li>粘贴后把路径改成实际目录，刷新 MCP。密钥已写入复制内容，无需再填。</li>
+                    <li>Unzip the archive and change the path below to the absolute path of the unzipped directory.</li>
+                    <li>Add the config to <code>~/.cursor/mcp.json</code> or the project <code>.cursor/mcp.json</code>.</li>
+                    <li>After pasting, set the path to the real directory and refresh MCP. The keys are already in the copied text, so there is nothing more to fill in.</li>
                   </ol>
                   <pre>{mcpConfigPreview}</pre>
                 </div>
@@ -608,65 +608,65 @@ export function App() {
                 <div className="deploy-help">
                   <div className="download-help-head">
                     <div>
-                      <strong>方式二：Docker Server</strong>
+                      <strong>Option 2: Docker Server</strong>
                       <p>
-                        HTTP 强制 Bearer 鉴权。没有 <code>TCMCP_AUTH_TOKEN</code> 容器起不来。
-                        下面 token 是本次生成的，复制命令会带上密钥和 token。
+                        HTTP requires Bearer authentication. The container will not start without <code>TCMCP_AUTH_TOKEN</code>.
+                        The token below was generated for this run; the copied command includes the keys and the token.
                       </p>
                     </div>
                     <button className="btn" type="button" onClick={copyDockerCommands}>
-                      {copiedDocker ? "已复制" : "复制启动命令"}
+                      {copiedDocker ? "Copied" : "Copy start command"}
                     </button>
                   </div>
                   <ol>
-                    <li>解压后在项目目录构建镜像。</li>
-                    <li>用环境变量注入云 API 密钥和 <code>TCMCP_AUTH_TOKEN</code>。</li>
-                    <li>Cursor 用下方 HTTP 配置连接 <code>http://127.0.0.1:8099/mcp</code>。</li>
+                    <li>Unzip, then build the image in the project directory.</li>
+                    <li>Inject the cloud API keys and <code>TCMCP_AUTH_TOKEN</code> through environment variables.</li>
+                    <li>Connect Cursor to <code>http://127.0.0.1:8099/mcp</code> with the HTTP config below.</li>
                   </ol>
                   <pre>{dockerCommandsPreview}</pre>
                   <div className="download-help-head" style={{ marginTop: 12 }}>
-                    <p>Cursor 连 Docker HTTP（鉴权头）</p>
+                    <p>Connect Cursor to Docker over HTTP (auth header)</p>
                     <button className="btn" type="button" onClick={copyHttpMcp}>
-                      {copiedHttp ? "已复制" : "复制 HTTP 配置"}
+                      {copiedHttp ? "Copied" : "Copy HTTP config"}
                     </button>
                   </div>
                   <pre>{httpMcpPreview}</pre>
                   <p>
-                    <code>/healthz</code> 不鉴权；<code>/mcp</code> 必须
+                    <code>/healthz</code> does not require auth; <code>/mcp</code> requires
                     <code> Authorization: Bearer &lt;token&gt;</code>。
-                    生产环境放在 TLS 网关后面，并轮换 token。
+                    In production, put it behind a TLS gateway and rotate the token.
                   </p>
                 </div>
               </div>
-              <p className="secret-note">密钥只通过环境变量注入，不要写进 config.yaml、Dockerfile 或提交到 Git。</p>
+              <p className="secret-note">Inject keys only through environment variables; never write them into config.yaml or the Dockerfile, or commit them to Git.</p>
               </details>
             </section>
           ) : null}
 
           <footer className="wizard-foot">
             <button className="btn" type="button" onClick={back} disabled={step === 0}>
-              上一步
+              Back
             </button>
             <div className="foot-right">
               {current.id === "schema" ? (
                 <>
-                  <span className="ready-count">{preview?.registered.length ?? 0} 个工具将安装到客户端</span>
+                  <span className="ready-count">Tools to install on the client: {preview?.registered.length ?? 0}</span>
                   <button
                     className="btn primary"
                     type="button"
                     disabled={!products.length || generating}
                     onClick={() => onGenerate(true)}
                   >
-                    {generating ? "生成中…" : "生成安装命令"}
+                    {generating ? "Generating..." : "Generate install command"}
                   </button>
                 </>
               ) : current.id === "install" ? (
                 <button className="btn primary" type="button" disabled={generating} onClick={() => onGenerate(false)}>
-                  {generating ? "生成中…" : "重新生成安装命令"}
+                  {generating ? "Generating..." : "Regenerate install command"}
                 </button>
               ) : (
                 <button className="btn primary" type="button" disabled={!canNext} onClick={next}>
-                  {current.id === "welcome" ? "开始配置" : "下一步"}
+                  {current.id === "welcome" ? "Start setup" : "Next"}
                 </button>
               )}
               {genError ? <div className="err">{genError}</div> : null}

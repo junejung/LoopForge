@@ -88,7 +88,7 @@ def handle_detail(args, data, selection):
     resp = client.DescribeClusters(req)
     items = resp.Clusters or []
     if not items:
-        return fail(f"找不到集群 {item.id}")
+        return fail(f"cluster not found: {item.id}")
     c = items[0]
     return ok(
         {
@@ -112,7 +112,7 @@ def handle_status(args, data, selection):
     resp = client.DescribeClusterStatus(req)
     rows = resp.ClusterStatusSet or []
     if not rows:
-        return fail(f"找不到集群状态 {item.id}")
+        return fail(f"cluster status not found: {item.id}")
     s = rows[0]
     return ok(
         {
@@ -196,8 +196,8 @@ def handle_pools(args, data, selection):
     payload: dict = {"items": list(by_id.values()), "count": len(by_id)}
     if not by_id and errors:
         return fail(
-            "列出节点池失败: " + "; ".join(errors),
-            "确认 CAM 有 tke:DescribeNodePools 和 tke:DescribeClusterNodePools",
+            "failed to list node pools: " + "; ".join(errors),
+            "Confirm CAM grants tke:DescribeNodePools and tke:DescribeClusterNodePools",
         )
     if errors:
         payload["warnings"] = errors
@@ -208,7 +208,7 @@ def handle_pool_detail(args, data, selection):
     item = _cluster(selection, args.get("cluster", ""))
     pool_id = (args.get("nodePoolId") or "").strip()
     if not pool_id:
-        return fail("nodePoolId 必填")
+        return fail("nodePoolId is required")
 
     try:
         from tencentcloud.tke.v20180525 import models
@@ -238,9 +238,9 @@ def handle_pool_detail(args, data, selection):
         if pools:
             return ok(_v2022_pool_row(pools[0]))
     except Exception as exc:  # noqa: BLE001
-        return fail(f"读取节点池失败: {exc}", "确认 CAM 有 tke:DescribeNodePools")
+        return fail(f"failed to read the node pool: {exc}", "Confirm CAM grants tke:DescribeNodePools")
 
-    return fail(f"找不到节点池 {pool_id}")
+    return fail(f"node pool not found: {pool_id}")
 
 
 def handle_addons(args, data, selection):
@@ -375,14 +375,14 @@ def handle_list_pods(args, data, selection):
         query["labelSelector"] = args["labelSelector"]
     limit = int(args.get("limit") or 100)
     if limit > 200:
-        return fail("limit 上限 200", "缩小 limit 后重试")
+        return fail("limit must not exceed 200", "Lower limit and retry")
     query["limit"] = str(limit)
     path = f"{path}?{urlencode(query)}"
     try:
         raw = _k8s_get(client, item.id, path)
         body = json.loads(raw) if raw else {}
     except Exception as e:
-        return fail(f"列出 Pod 失败: {e}", "确认 CAM 有 tke:ForwardApplicationRequestV3，且集群 apiserver 可访问")
+        return fail(f"failed to list pods: {e}", "Confirm CAM grants tke:ForwardApplicationRequestV3 and that the cluster apiserver is reachable")
     items = [_pod_row(p) for p in (body.get("items") or [])]
     return ok({"items": items, "count": len(items)})
 
@@ -391,7 +391,7 @@ def handle_pod_logs(args, data, selection):
     item = _cluster(selection, args.get("cluster", ""))
     pod = (args.get("pod") or "").strip()
     if not pod:
-        return fail("pod 必填")
+        return fail("pod is required")
     ns = (args.get("namespace") or "default").strip() or "default"
     tail = min(int(args.get("tailLines") or 200), 500)
     query = {"timestamps": "true", "tailLines": str(tail)}
@@ -405,8 +405,8 @@ def handle_pod_logs(args, data, selection):
         text = _k8s_get(client, item.id, path)
     except Exception as e:
         return fail(
-            f"读取 Pod 日志失败: {e}",
-            "先用 tke_list_pods 确认 namespace / pod / container；多容器必须传 container",
+            f"failed to read pod logs: {e}",
+            "Use tke_list_pods to confirm namespace / pod / container; multi-container pods require container",
         )
     truncated = False
     if len(text) > 200_000:

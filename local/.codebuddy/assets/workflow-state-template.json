@@ -24,7 +24,7 @@
     "SOLO": {
       "status": "pending",
       "executor": "solo-developer",
-      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "description": "Single-agent end-to-end flow (enabled only when size_class==small; otherwise stays skipped)",
       "artifact_path": null,
       "artifact_http": null,
       "review_result": null,
@@ -37,7 +37,7 @@
     "TASK-02": {
       "status": "pending",
       "executor": "architect",
-      "description": "技术方案设计 + 执行计划文档",
+      "description": "Technical design + execution plan documents",
       "artifact_path": null,
       "artifact_http": null,
       "execution_plan_path": null,
@@ -51,7 +51,7 @@
     "TASK-03": {
       "status": "pending",
       "executor": "developer",
-      "description": "代码实现（并行 spawn sub-developer）",
+      "description": "Code implementation (spawns sub-developers in parallel)",
       "artifact_path": null,
       "artifact_http": null,
       "parallel_tasks_summary": null,
@@ -65,7 +65,7 @@
     "CODE-REVIEW": {
       "status": "pending",
       "executor": "code-reviewer",
-      "description": "代码审查（规范、安全、性能、SQL 等）",
+      "description": "Code review (standards, security, performance, SQL, etc.)",
       "artifact_path": null,
       "artifact_http": null,
       "review_result": null,
@@ -78,7 +78,7 @@
     "TASK-04": {
       "status": "pending",
       "executor": "test-engineer",
-      "description": "根据项目现有体系补充并执行必要测试",
+      "description": "Add and run the necessary tests using the project's existing setup",
       "artifact_path": null,
       "artifact_http": null,
       "review_result": null,
@@ -91,7 +91,7 @@
     "TASK-05": {
       "status": "pending",
       "executor": "knowledge-engineer",
-      "description": "知识沉淀",
+      "description": "Knowledge distillation",
       "artifact_path": null,
       "artifact_http": null,
       "review_result": null,

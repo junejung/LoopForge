@@ -1,1 +1,1 @@
-"""agent-observability 的脚本包。"""
+"""Script package for agent-observability."""

@@ -18,7 +18,7 @@ def _topic(selection, alias: str):
         if topic.alias == alias:
             return topic, logset
     names = [t.alias for t, _ in _topics(selection)]
-    raise ValueError(f"未知 topic 别名 {alias!r}，可用: {names}")
+    raise ValueError(f"unknown topic alias {alias!r}; available: {names}")
 
 
 def handle_list_topics(args, data, selection):
@@ -42,7 +42,7 @@ def handle_search(args, data, selection):
     req.To = _ms(args.get("endTime"), hours=0)
     req.Limit = int(args.get("limit") or 100)
     if req.Limit > 1000:
-        return fail("limit 上限 1000", "缩小 limit 后重试")
+        return fail("limit must not exceed 1000", "Lower limit and retry")
     req.Sort = args.get("sort") or "desc"
     resp = client.SearchLog(req)
     results = []

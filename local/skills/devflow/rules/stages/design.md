@@ -1,8 +1,8 @@
-# DESIGN 阶段规则
+# DESIGN stage rules
 
-1. 按“需求报告 → 项目规则 → 现有实现与测试 → 受影响调用链 → 方案与计划”的顺序调研；重要结论标注仓库相对路径或用户决策。
-2. 方案必须说明现状、目标行为、组件或调用链变化、接口/数据/兼容性影响、备选方案取舍、未知项和非目标；证据不足时明确阻塞或采用可回退的低风险默认值。
-3. 执行计划的每个任务必须是动作导向、可跟踪的工作单元，写明依赖、目标文件、具体动作和完成证据；共享文件或迁移依赖不得伪装成可并行任务。
-4. 先用测试目录、配置、清单脚本和 CI 证据盘点项目已有测试层级，再把验收标准和高风险变更映射到合适层级与真实命令。项目已有 E2E 且本次修改影响其覆盖的用户旅程、路由或跨进程行为时，计划必须包含补充/更新 E2E；项目没有 E2E 时不得为了流程强行引入新框架。不得只笼统写“补单测”。
-5. HTTP API 有新增、修改或删除时，执行计划必须包含从 `templates/api-docs.md` 生成 `03-code/api-docs.md` 的任务。数据模型、迁移、安全边界或发布行为变化时，说明兼容性、失败恢复和回滚方案。
-6. 只产出方案与计划，不实现代码，不为通过校验而改变已确认语义。
+1. Research in this order: requirement report, project rules, existing implementation and tests, affected call chain, then design and plan. Annotate important conclusions with repo-relative paths or user decisions.
+2. The design must state the current state, the target behavior, component or call-chain changes, interface/data/compatibility impact, trade-offs against alternatives, unknowns, and non-goals; when evidence is insufficient, either block explicitly or adopt a reversible low-risk default.
+3. Every task in the execution plan must be an action-oriented, trackable unit of work that states its dependencies, target files, specific actions, and evidence of completion; shared-file or migration dependencies must not be disguised as parallel tasks.
+4. First inventory the project's existing test levels from test directories, configuration, manifest scripts, and CI evidence, then map the acceptance criteria and high-risk changes to suitable levels and real commands. If the project already has E2E and this change affects the user journeys, routes, or cross-process behavior it covers, the plan must include adding or updating E2E tests; if the project has no E2E, do not introduce a new framework just for the process. Never write a vague "add unit tests".
+5. When an HTTP API is added, changed, or removed, the execution plan must include a task that generates `03-code/api-docs.md` from `templates/api-docs.md`. When the data model, a migration, a security boundary, or release behavior changes, describe compatibility, failure recovery, and the rollback plan.
+6. Produce only the design and plan: do not implement code, and do not change confirmed semantics just to pass validation.

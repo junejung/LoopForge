@@ -1,5 +1,5 @@
-# SUMMARY 阶段规则
+# SUMMARY stage rules
 
-1. 只汇总状态机已验证的阶段产物和实际结果，不重新实现、修补上游产物或创建总结子 Agent。
-2. 明确列出交付结果、产物路径、实际验证、未运行项、剩余风险和阻塞；任一必需阶段未通过时不得宣布整体完成。
-3. 不把 planned、推断或阶段自述改写成已经验证的事实。
+1. Summarize only the stage artifacts the state machine has validated and the actual results; do not re-implement, patch upstream artifacts, or create a summary sub-agent.
+2. List the delivery outcome, artifact paths, actual validation, items not run, remaining risks, and blockers explicitly; do not declare the whole flow complete when any required stage has not passed.
+3. Do not rewrite anything planned, inferred, or self-reported by a stage as verified fact.

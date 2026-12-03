@@ -1,27 +1,27 @@
-# DeepSeek Harness 适配器
+# DeepSeek Harness adapter
 
-支持当前稳定版以及后续仍提供公开 `subagent` 工具的 DSH 版本；不绑定私有版本号。
-没有该工具的 profile 仍可运行，但 medium/large 必须记录原因并降级为
-`single-context`。
+Supports the current stable version and later DSH versions that still provide the public `subagent` tool; it is not tied to a private version number.
+A profile without that tool can still run, but medium/large must record the reason and downgrade to
+`single-context`.
 
-DSH 通过 `subagent` 工具创建独立阶段执行器。每个阶段必须使用新的子 Agent，
-并将工具返回的子 Agent 名称作为 `executor_id` 登记到 `workflow_state.py`。
+DSH creates independent stage executors through the `subagent` tool. Every stage must use a new sub-agent,
+and the sub-agent name returned by the tool is registered with `workflow_state.py` as the `executor_id`.
 
-## 能力映射
+## Capability mapping
 
-1. `spawn(role, prompt) -> executor_id`：调用 `subagent`，使用完整阶段提示；返回的
-   子 Agent 名称就是 `executor_id`。
-2. `wait(executor_id)`：结束当前轮次，等待 DSH 自动投递子 Agent 完成通知。
-3. `close(executor_id)`：DSH 子 Agent 完成后由宿主回收，不需要额外调用。
-4. `spawn_helper(role, bounded_prompt) -> executor_id`：同样使用 `subagent`，只读范围
-   由提示明确限制。
+1. `spawn(role, prompt) -> executor_id`: call `subagent` with the full stage prompt; the returned
+   sub-agent name is the `executor_id`.
+2. `wait(executor_id)`: end the current turn and wait for DSH to deliver the sub-agent completion notification automatically.
+3. `close(executor_id)`: the host reclaims a DSH sub-agent once it completes, so no extra call is needed.
+4. `spawn_helper(role, bounded_prompt) -> executor_id`: likewise use `subagent`, with the read-only scope
+   limited explicitly by the prompt.
 
-DSH 没有 LoopForge 专用的 send/close 生命周期 API。不要伪造 executor ID，也不要把
-普通当前上下文工作标记为 isolated；如果当前会话没有 `subagent` 工具，必须用具体
-原因降级为 `single-context` 并记录 `fallback_reason`。
+DSH has no LoopForge-specific send/close lifecycle API. Do not fabricate an executor ID, and do not mark
+ordinary current-context work as isolated; if the current session has no `subagent` tool, you must downgrade to
+`single-context` with a specific reason and record `fallback_reason`.
 
-## 使用入口
+## Entry points
 
-安装 Portable Skill 后，在 DSH 中使用 `/devflow <需求>`，或通过 LoopForge DSH 插件的
-`/loopforge start <需求>` 初始化任务。任务状态和产物保存在项目的
-`artifacts/<task_slug>/` 下；需要人工确认时，插件会显示待批准阶段和批准命令。
+After installing the Portable skill, use `/devflow <request>` in DSH, or initialize a task through the LoopForge DSH plugin's
+`/loopforge start <request>`. Task state and artifacts are stored under the project's
+`artifacts/<task_slug>/`; when manual confirmation is needed, the plugin shows the stage awaiting approval and the approval command.

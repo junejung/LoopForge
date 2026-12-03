@@ -1,169 +1,169 @@
-# 通用技术方案模板
+# General Technical Design Template
 
-## 方案结构
+## Design structure
 
 ```markdown
-## 一、背景与目标
+## 1. Background and Goals
 
-### 1.1 背景
-[描述业务背景、当前存在的问题或痛点，以及为什么需要这个方案]
+### 1.1 Background
+[Describe the business background, the current problems or pain points, and why this design is needed]
 
-### 1.2 目标
+### 1.2 Goals
 
-**核心目标**：
-- [目标1]
-- [目标2]
+**Core goals**:
+- [Goal 1]
+- [Goal 2]
 
-**非目标（Out of Scope）**：
-- [明确说明本方案不解决什么，避免范围蔓延]
+**Non-goals (Out of Scope)**:
+- [State explicitly what this design does not address, to prevent scope creep]
 
-### 1.3 名词解释
+### 1.3 Glossary
 
-| 术语 | 含义 |
+| Term | Meaning |
 |------|------|
 | XXX | ... |
 
 ---
 
-## 二、现状分析
+## 2. Current State Analysis
 
-### 2.1 现有方案/流程
-[描述当前的实现方式或业务流程，可用流程图辅助说明]
+### 2.1 Existing design/flow
+[Describe the current implementation or business flow; a flowchart can help]
 
 \`\`\`mermaid
 flowchart LR
-    A[现状] --> B[...]
+    A[Current state] --> B[...]
 \`\`\`
 
-### 2.2 存在的问题
+### 2.2 Existing problems
 
-| 问题 | 影响 | 优先级 |
+| Problem | Impact | Priority |
 |------|------|--------|
-| 问题1 | 影响描述 | 高/中/低 |
+| Problem 1 | Impact description | High/Medium/Low |
 
 ---
 
-## 三、方案设计
+## 3. Solution Design
 
-### 3.1 方案概述
-[用 2-3 句话描述整体方案思路]
+### 3.1 Overview
+[Describe the overall approach in 2-3 sentences]
 
-### 3.2 方案对比（可选）
+### 3.2 Options comparison (optional)
 
-| 方案 | 优点 | 缺点 | 结论 |
+| Option | Pros | Cons | Decision |
 |------|------|------|------|
-| 方案A（推荐） | ... | ... | ✅ 采用 |
-| 方案B | ... | ... | ❌ 放弃 |
+| Option A (recommended) | ... | ... | ✅ Adopted |
+| Option B | ... | ... | ❌ Rejected |
 
-**选择方案A的理由**：[说明决策依据]
+**Why Option A**: [State the basis for the decision]
 
-### 3.3 详细设计
+### 3.3 Detailed design
 
-#### 3.3.1 整体流程
+#### 3.3.1 Overall flow
 
 \`\`\`mermaid
 flowchart TD
-    A[开始] --> B[步骤1]
-    B --> C{判断条件}
-    C -->|是| D[处理A]
-    C -->|否| E[处理B]
-    D --> F[结束]
+    A[Start] --> B[Step 1]
+    B --> C{Condition}
+    C -->|Yes| D[Handle A]
+    C -->|No| E[Handle B]
+    D --> F[End]
     E --> F
 \`\`\`
 
-#### 3.3.2 核心逻辑
-[描述关键业务逻辑、算法或规则，必要时用伪代码或示例说明]
+#### 3.3.2 Core logic
+[Describe the key business logic, algorithms, or rules; use pseudocode or examples where helpful]
 
-#### 3.3.3 数据结构/模型（如涉及）
-[描述关键数据结构或模型设计]
+#### 3.3.3 Data structures/models (if applicable)
+[Describe the key data structures or model design]
 
-#### 3.3.4 关键接口/协议（如涉及）
-[描述关键接口定义或通信协议]
+#### 3.3.4 Key interfaces/protocols (if applicable)
+[Describe the key interface definitions or communication protocols]
 
-#### 3.3.5 第三方依赖（如涉及）
+#### 3.3.5 Third-party dependencies (if applicable)
 
-| 依赖项 | 用途 | 接入方式 |
+| Dependency | Purpose | Integration method |
 |--------|------|---------|
-| 系统/服务A | 用途描述 | API/SDK/消息队列 |
+| System/Service A | Purpose description | API/SDK/message queue |
 
 ---
 
-## 四、影响面分析
+## 4. Impact Analysis
 
-### 4.1 涉及模块/系统
+### 4.1 Affected modules/systems
 
-| 模块/系统 | 变更类型 | 变更说明 |
+| Module/System | Change type | Description |
 |---------|---------|---------|
-| 模块A | 新增/修改/删除 | 具体变更内容 |
+| Module A | Add/Modify/Delete | Specific change |
 
-### 4.2 兼容性
+### 4.2 Compatibility
 
-| 兼容性维度 | 结论 | 说明 |
+| Dimension | Conclusion | Notes |
 |---------|------|------|
-| 向前兼容 | 兼容/不兼容 | 说明 |
-| 数据兼容 | 兼容/需迁移 | 说明 |
+| Backward compatibility | Compatible/Incompatible | Notes |
+| Data compatibility | Compatible/Migration required | Notes |
 
 ---
 
-## 五、风险与应对
+## 5. Risks and Mitigations
 
-| 风险 | 概率 | 影响 | 应对措施 |
+| Risk | Likelihood | Impact | Mitigation |
 |------|------|------|---------|
-| 风险1 | 高/中/低 | 高/中/低 | 具体措施 |
+| Risk 1 | High/Medium/Low | High/Medium/Low | Specific measures |
 
 ---
 
-## 六、测试方案
+## 6. Test Plan
 
-| 测试类型 | 测试内容 | 通过标准 |
+| Test type | Scope | Pass criteria |
 |---------|---------|---------|
-| 功能测试 | 核心功能验证 | 所有用例通过 |
-| 边界测试 | 异常输入/边界值 | 无异常崩溃 |
-| 性能测试（如需） | 压测场景 | 满足性能目标 |
+| Functional | Core functionality verification | All cases pass |
+| Boundary | Abnormal input/boundary values | No unexpected crashes |
+| Performance (if needed) | Load-test scenarios | Meets performance targets |
 
 ---
 
-## 七、上线方案
+## 7. Rollout Plan
 
-### 7.1 上线步骤
+### 7.1 Rollout steps
 
-1. [步骤1]
-2. [步骤2]
-3. [步骤3：验证]
+1. [Step 1]
+2. [Step 2]
+3. [Step 3: verify]
 
-### 7.2 回滚方案
-[描述如果上线出现问题，如何快速回滚]
+### 7.2 Rollback plan
+[Describe how to roll back quickly if the rollout goes wrong]
 
-### 7.3 灰度策略（如需）
-[描述灰度发布策略：按比例/按用户群/按地区等]
+### 7.3 Phased rollout strategy (if needed)
+[Describe the phased release strategy: by percentage / user group / region, etc.]
 
 ---
 
-## 八、排期计划
+## 8. Schedule
 
-| 阶段 | 内容 | 工期 | 负责人 |
+| Phase | Content | Duration | Owner |
 |------|------|------|--------|
-| 设计评审 | 方案确认 | X天 | 待定 |
-| 开发 | 功能实现 | X天 | 待定 |
-| 测试 | 功能/性能测试 | X天 | 待定 |
-| 上线 | 灰度/全量 | X天 | 待定 |
-| **合计** | | **X天** | |
+| Design review | Confirm the design | X days | TBD |
+| Development | Implement features | X days | TBD |
+| Testing | Functional/performance testing | X days | TBD |
+| Release | Phased/full rollout | X days | TBD |
+| **Total** | | **X days** | |
 
 ---
 
-## 九、遗留问题
+## 9. Open Issues
 
-| 问题 | 状态 | 负责人 | 截止时间 |
+| Issue | Status | Owner | Due date |
 |------|------|--------|---------|
-| 问题1 | 待讨论/已决策 | 待定 | - |
+| Issue 1 | To discuss/Decided | TBD | - |
 ```
 
-## 撰写要点
+## Writing tips
 
-- **先写结论**：每个章节的核心结论放在最前面，细节放后面
-- **图文并茂**：复杂流程优先用 Mermaid 图表达，文字辅助说明
-- **量化描述**：目标、风险、影响尽量用数字量化，避免模糊表述
-- **明确决策**：方案对比后必须明确说明选择理由，记录决策依据
-- **Out of Scope**：明确说明不在本方案范围内的内容，防止范围蔓延
-- **遗留问题**：将未决事项显式记录，避免遗漏
-- **按需裁剪**：不涉及的章节（如第三方依赖、灰度策略）可直接删除，不必强行填写
+- **Conclusion first**: put each section's core conclusion up front and the details after
+- **Use diagrams**: prefer Mermaid diagrams for complex flows, with text in support
+- **Quantify**: express goals, risks, and impacts in numbers where possible; avoid vague wording
+- **Make decisions explicit**: after comparing options, always state why one was chosen and record the basis for the decision
+- **Out of Scope**: state clearly what falls outside this design to prevent scope creep
+- **Open issues**: record unresolved items explicitly so none are dropped
+- **Trim as needed**: delete sections that do not apply (such as third-party dependencies or phased rollout) instead of forcing them in

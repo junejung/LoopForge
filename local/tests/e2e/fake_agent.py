@@ -204,7 +204,8 @@ class FakeAgent:
             result = "failed"
             evidence = self.scenario["stages"]["REVIEW_REJECTED"]
             for key in list(overrides):
-                if "通过" in key and "不通过" in key:
+                # i18n:zh-compat - match the verdict placeholder in English and Chinese templates
+                if ('"Passed"' in key and '"Failed"' in key) or ("通过" in key and "不通过" in key):
                     overrides[key] = evidence
         if self.failures_left.get(stage, 0) > 0:
             self.failures_left[stage] -= 1
@@ -228,10 +229,10 @@ class FakeAgent:
             self.log("verify", rc=verify.returncode, tail=verify.stderr.strip().splitlines()[-1:])
             if verify.returncode != 0:
                 result = "failed"
-                evidence = "测试失败：" + verify.stderr.strip()[-200:]
+                evidence = "Tests failed: " + verify.stderr.strip()[-200:]
         self.rounds[stage] = self.rounds.get(stage, 0) + 1
         if stage not in self.args.leave_placeholders:
-            note = "（session {}，第 {} 轮）".format(self.session, self.rounds[stage])
+            note = " (session {}, round {})".format(self.session, self.rounds[stage])
             self.fill_artifacts(stage, overrides, evidence + note)
         finished = self.run(
             "finish", "--state", self.state_path(), "--stage", stage, "--result", result,

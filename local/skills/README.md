@@ -1,13 +1,13 @@
 # DevFlow Skills
 
-本目录提供一个可移植的软件交付工作流：
+This directory provides a portable software delivery workflow:
 
-- `devflow/`：任务分级、需求澄清、方案、计划、实现、审查、测试、知识沉淀和总结。
-- `devflow-clarify-requirements/`：需求阶段使用的澄清 Skill，由主协调 Agent 在当前会话中调用。
+- `devflow/`: task sizing, requirement clarification, design, planning, implementation, review, testing, knowledge capture, and summary.
+- `devflow-clarify-requirements/`: the clarification skill used in the requirement stage, invoked by the main coordinator agent in the current session.
 
-脚本只依赖 Python 3.8+ 标准库。当前支持 CodeBuddy、Codex、Cursor、Claude Code、Pi、DeepSeek Harness 和 Hermes Agent。
+The scripts depend only on the Python 3.8+ standard library. Currently supported: CodeBuddy, Codex, Cursor, Claude Code, Pi, DeepSeek Harness, and Hermes Agent.
 
-## 流程
+## Flow
 
 ```text
 small:  SOLO → SUMMARY
@@ -16,17 +16,17 @@ medium / large:
 REQUIREMENT → DESIGN → IMPLEMENT → REVIEW → TEST → [KNOWLEDGE] → SUMMARY
 ```
 
-- REQUIREMENT：主 Agent 调研、询问用户并填写需求报告，不创建需求分析 Agent；报告校验通过后必须由用户明确确认，才能进入 DESIGN。
-- DESIGN、IMPLEMENT、REVIEW、TEST：每阶段创建新的独立 Agent。DESIGN 一次盘点项目现有测试能力；TEST 可补测试与夹具但不能修改生产代码。项目已有 E2E 且改动落入其覆盖边界时必须同步补齐，没有 E2E 时不为流程强制引入。
-- KNOWLEDGE：条件阶段。新增了可复用且尚未被项目文档覆盖的约束、坑、诊断或回退知识时创建 Agent；只有常规结果或已有知识时记录理由并跳过。
-- SUMMARY：主 Agent 汇总已经验证的产物，不创建 leader/summarizer Agent。
-- 代码或知识检索可以使用独立只读 helper，但 reviewer 只能用于正式 REVIEW。
+- REQUIREMENT: the main agent researches, asks the user, and fills in the requirement report, and creates no requirement-analysis agent; once the report passes validation, the user must explicitly confirm it before DESIGN can begin.
+- DESIGN, IMPLEMENT, REVIEW, TEST: each stage creates a new independent agent. DESIGN inventories the project's existing test capabilities once; TEST may add tests and fixtures but must not modify production code. When the project already has E2E and the change falls within its coverage, it must be updated to match; when there is no E2E, none is forced in for the process.
+- KNOWLEDGE: a conditional stage. Create an agent when there are new reusable constraints, pitfalls, diagnostics, or rollback knowledge not yet covered by project documentation; with only routine results or existing knowledge, record the reason and skip.
+- SUMMARY: the main agent compiles the validated artifacts and creates no leader/summarizer agent.
+- Code or knowledge research may use independent read-only helpers, but the reviewer may be used only for the formal REVIEW.
 
-工作流产物写入项目的 `artifacts/<task-slug>/`，状态保存在 `workflow-state.json`。
+Workflow artifacts are written to the project's `artifacts/<task-slug>/`, and the state is kept in `workflow-state.json`.
 
-## 安装
+## Installation
 
-推荐使用 LoopForge Local 提供的统一 CLI。以下源码安装命令在仓库根目录执行；Portable edition 使用独立的 `skills` 命令组：
+Use the unified CLI that LoopForge Local provides. The source install commands below run from the repository root; the Portable edition uses its own `skills` command group:
 
 ```bash
 pipx install ./local
@@ -37,130 +37,131 @@ loopforge skills install claude
 loopforge skills install hermes
 ```
 
-Hermes Agent 使用项目级 `.hermes/skills/`，安装后在项目根目录执行
-`hermes skills trust .`，然后使用 `/devflow <软件交付需求>`。Hermes 的 medium/large
-阶段通过公开的 `delegate_task` 工具创建独立子 Agent；缺少该工具时必须记录原因并降级为
-`single-context`。安装器不会改动 `~/.hermes/config.yaml` 或用户 profile。需要独立的
-状态、结果和审批命令时，可按 [`hermes-plugin/README.md`](../hermes-plugin/README.md)
-安装可选原生插件，使用 `/loopforge status|result|approve`；`/devflow` 仍是工作流入口。
+Hermes Agent uses the project-level `.hermes/skills/`; after installing, run
+`hermes skills trust .` in the project root, then use `/devflow <software delivery request>`. Hermes's medium/large
+stages create independent sub-agents through the public `delegate_task` tool; without that tool you must record the reason and downgrade to
+`single-context`. The installer does not touch `~/.hermes/config.yaml` or the user profile. When you want separate
+status, result, and approval commands, install the optional native plugin per [`hermes-plugin/README.md`](../hermes-plugin/README.md)
+and use `/loopforge status|result|approve`; `/devflow` remains the workflow entry point.
 
-`loopforge skills status/update/uninstall <host>` 和 `loopforge doctor` 使用
-`.devflow/install-state.json` 保护用户文件。下面的 adapter 命令只保留为开发和
-故障排查入口，不再是面向使用者的主安装方式。
-遇到旧 Skill 文件或软链接冲突时默认停止；确认替换后使用
-`loopforge skills install <host> --force`。
+`loopforge skills status/update/uninstall <host>` and `loopforge doctor` use
+`.devflow/install-state.json` to protect user files. The adapter commands below remain only as development and
+troubleshooting entry points, and are no longer the primary way for users to install.
+On a conflict with an old skill file or symlink, it stops by default; after confirming the replacement, use
+`loopforge skills install <host> --force`.
 
 ### CodeBuddy
 
-将 `devflow` 暴露为项目 Skill，再运行 adapter 安装器：
+Expose `devflow` as a project skill, then run the adapter installer:
 
 ```bash
-mkdir -p <项目目录>/.codebuddy/skills
-ln -s <本仓库绝对路径>/devflow <项目目录>/.codebuddy/skills/devflow
-python3 <本仓库绝对路径>/devflow/adapters/codebuddy/install.py \
-  --project-root <项目目录> \
+mkdir -p <project-dir>/.codebuddy/skills
+ln -s <absolute-path-to-this-repo>/devflow <project-dir>/.codebuddy/skills/devflow
+python3 <absolute-path-to-this-repo>/devflow/adapters/codebuddy/install.py \
+  --project-root <project-dir> \
   --refresh-managed
 ```
 
-安装后使用 `/devflow <软件交付需求>`。只使用新命令 `/devflow`，不要与旧版 `/start-devflow`、`architect`、`leader` 工作流混用。新版 CodeBuddy 只需要：
+After installing, use `/devflow <software delivery request>`. Use only the new `/devflow` command, and do not mix it with the legacy `/start-devflow`, `architect`, or `leader` workflows. The new CodeBuddy needs only:
 
 - `devflow-stage-executor`
 - `devflow-research-helper`
 
-medium/large 会为每次运行创建一个 `multi-agents-devflow-<task-slug>-<run-id>` Team，避免同 slug 的历史 Team 把消息送回旧 main。实际 route 中由 Agent 执行的阶段按需创建独立 Team member，创建调用必须携带状态中的完整 `team_name`，并在初始 Prompt 中一次性传入完整阶段规则和任务；首次执行不再二次 `send_message` 派发。阶段结果通过 `send_message` 返回 main。普通 `task` subagent 不是合法的 CodeBuddy 阶段执行器。
+For medium/large, each run creates one `multi-agents-devflow-<task-slug>-<run-id>` team, so a historical team with the same slug cannot route messages back to an old main. The stages the actual route has run by agents create independent team members on demand; the creation call must carry the full `team_name` from the state and pass the complete stage rules and task once in the initial prompt; the first run is not dispatched a second time through `send_message`. Stage results come back to main through `send_message`. An ordinary `task` subagent is not a valid CodeBuddy stage executor.
 
 ### Cursor
 
 ```bash
-python3 <本仓库绝对路径>/devflow/scripts/install_adapter.py \
+python3 <absolute-path-to-this-repo>/devflow/scripts/install_adapter.py \
   --adapter cursor \
-  --project-root <项目目录> \
+  --project-root <project-dir> \
   --refresh-managed
 ```
 
-重开 Cursor 会话后使用 `/devflow <需求>`。当前会话必须实际提供 `Task`。
-安装器会从 Cursor manifest 生成两个宿主 Agent，并把 `.cursor/skills/`
-链接到 canonical `skills/`；不要直接修改生成的 Agent 文件。
+After reopening the Cursor session, use `/devflow <request>`. The current session must actually provide `Task`.
+The installer generates two host agents from the Cursor manifest and links `.cursor/skills/`
+to the canonical `skills/`; do not edit the generated agent files directly.
 
 ### Claude Code
 
 ```bash
-python3 <本仓库绝对路径>/devflow/scripts/install_adapter.py \
+python3 <absolute-path-to-this-repo>/devflow/scripts/install_adapter.py \
   --adapter claude \
-  --project-root <项目目录> \
+  --project-root <project-dir> \
   --refresh-managed
 ```
 
-首次创建 `.claude/skills` 或 `.claude/agents` 后重启 Claude Code，再使用 `/devflow <需求>`。
-Claude Code 的 Agent 使用自己的权限字段生成，但执行器正文与 Cursor 共用
-同一个来源。
+After `.claude/skills` or `.claude/agents` is first created, restart Claude Code, then use `/devflow <request>`.
+Claude Code agents are generated with their own permission fields, but the executor body shares
+the same source as Cursor.
 
-不能创建软链接的平台可在安装命令中增加 `--copy-skills`。复制安装会在宿主
-目录记录托管清单；上游 Skill 更新后再次执行带 `--copy-skills` 和
-`--refresh-managed` 的安装命令可确定性刷新，未由安装器管理的同名目录始终保留。
+On platforms that cannot create symlinks, add `--copy-skills` to the install command. A copy install records a managed manifest in the host
+directory; after the upstream skill is updated, running the install command again with `--copy-skills` and
+`--refresh-managed` refreshes it deterministically, and same-named directories not managed by the installer are always kept.
 
 ### Codex
 
-将两个 Skill 目录复制或链接到 `${CODEX_HOME:-~/.codex}/skills/`，然后在项目中要求 Codex 使用 `$devflow`。Codex adapter 使用动态创建的独立 Agent，不需要生成项目级 Agent 文件。
+Copy or link the two skill directories into `${CODEX_HOME:-~/.codex}/skills/`, then ask Codex to use `$devflow` in the project. The Codex adapter uses dynamically created independent agents and needs no project-level agent files.
 
-## 运行模式
+## Run modes
 
-- `auto`：阶段门禁通过后继续下一阶段。
-- `manual`：DESIGN、REVIEW、TEST 后等待人工批准。
-- `isolated`：medium/large 默认模式，中间阶段使用独立 Agent。
-- `single-context`：仅在宿主确实无法创建独立 Agent 时显式降级并记录原因。
+- `auto`: continue to the next stage once the stage gate passes.
+- `manual`: wait for human approval after DESIGN, REVIEW, and TEST.
+- `isolated`: the default mode for medium/large; intermediate stages use independent agents.
+- `single-context`: a downgrade used only when the host truly cannot create independent agents, with the reason recorded.
 
-无论 `auto` 还是 `manual`，medium/large 都会在 REQUIREMENT 报告完成后暂停，等待用户确认目标、范围、排除项、关键决策和验收标准。该确认是强制门禁，不属于自动流转。
+In both `auto` and `manual`, medium/large pause after the REQUIREMENT report is complete and wait for the user to confirm the goal, scope, exclusions, key decisions, and acceptance criteria. This confirmation is a mandatory gate and is not part of automatic progression.
 
-前端、后端和混合任务共用同一个状态机与产物合同。DevFlow 会按任务加载 `references/frontend-workflow.md`、`backend-workflow.md` 或设计稿参考；不建议拆成两个重复 Skill。
+Frontend, backend, and mixed tasks share one state machine and artifact contract. DevFlow loads `references/frontend-workflow.md`, `backend-workflow.md`, or the design-mockup reference per task; do not split it into two duplicate skills.
 
-## 恢复任务
+## Resuming a task
 
-不要对已有 slug 再次运行 `init`。CodeBuddy 中只需输入：
+Do not run `init` again for an existing slug. In CodeBuddy, just enter:
 
 ```text
 /devflow resume <task-slug>
 ```
 
-也支持中文：`/devflow 继续 <task-slug>`。不需要填写 `workflow-state.json` 路径。脚本调用为：
+<!-- i18n:zh-compat - the Chinese resume keyword 继续 stays recognized -->
+The Chinese form is also supported: `/devflow 继续 <task-slug>`. You do not need to supply the `workflow-state.json` path. The script call is:
 
 ```bash
-python3 <Skill 路径>/scripts/workflow_state.py resume \
-  --project-root <项目目录> \
+python3 <skill-path>/scripts/workflow_state.py resume \
+  --project-root <project-dir> \
   --slug <task-slug> \
   --fresh-team
 ```
 
-`resume` 会返回 JSON action：
+`resume` returns a JSON action:
 
-- `prepare`：准备 next stage。
-- `spawn-and-assign`：按 adapter 拓扑创建阶段 Agent 并登记真实 ID；CodeBuddy 创建同一 Team 下的新 member。
-- `start-assigned`：启动已登记执行者。
-- `continue-executor`：继续已有 in-progress Agent，不创建新 ID。
-- `upgrade-team`：旧 CodeBuddy v2 状态尚未登记中间阶段执行者时，先原地升级为 Team v3。
-- `rotate-team`：CodeBuddy 从新主会话恢复时先直接删除返回的同名旧 Team，再分配新 Team 并放弃旧 executor 绑定。
-- `restart-required`：状态文件不存在；删除返回的同名旧 Team 后停止 resume，重新提交原始需求。
-- `approve`：处理用户确认或 manual gate；REQUIREMENT 仅在用户明确确认后使用 `--user-confirmed`。
-- `assess-knowledge`：根据最终 diff、审查和测试证据判断是否运行 KNOWLEDGE；按知识价值而不是任务规模决定。
-- `completed`：流程已完成。
+- `prepare`: prepare the next stage.
+- `spawn-and-assign`: create the stage agent per the adapter topology and register the real ID; CodeBuddy creates a new member under the same team.
+- `start-assigned`: start the registered executor.
+- `continue-executor`: continue the existing in-progress agent without creating a new ID.
+- `upgrade-team`: when a legacy CodeBuddy v2 state has not registered intermediate-stage executors yet, first upgrade it in place to team v3.
+- `rotate-team`: when CodeBuddy resumes from a new main session, first delete the same-named old team that is returned, then assign a new team and drop the old executor bindings.
+- `restart-required`: the state file does not exist; delete the returned old team of the same name, stop resuming, and resubmit the original request.
+- `approve`: handle user confirmation or a manual gate; REQUIREMENT uses `--user-confirmed` only after explicit user confirmation.
+- `assess-knowledge`: judge from the final diff, review, and test evidence whether to run KNOWLEDGE; decide by knowledge value, not task size.
+- `completed`: the flow is complete.
 
-高级用法仍可通过 `--state <workflow-state.json>` 指定完整路径。
+For advanced use, you can still specify the full path with `--state <workflow-state.json>`.
 
-状态和产物检查：
+State and artifact checks:
 
 ```bash
-python3 <Skill 路径>/scripts/workflow_state.py status --state <state-path>
-python3 <Skill 路径>/scripts/workflow_state.py validate --state <state-path>
+python3 <skill-path>/scripts/workflow_state.py status --state <state-path>
+python3 <skill-path>/scripts/workflow_state.py validate --state <state-path>
 ```
 
-## 自测与评测
+## Self-tests and evaluation
 
-修改 Skill 后运行：
+After changing the skill, run:
 
 ```bash
 python3 devflow/scripts/validate_config.py
 python3 -m unittest discover -s devflow/tests -v
-python3 <skill-creator 路径>/scripts/quick_validate.py devflow
+python3 <skill-creator-path>/scripts/quick_validate.py devflow
 ```
 
-回归测试覆盖：Markdown 代码块标题误判、执行计划合同、项目指令发现、阶段提示自检、错误宿主 Agent 拒绝、resume 建议，以及不创建需求/总结子 Agent 的完整 medium 生命周期。另有 CLI E2E 用例覆盖真实临时项目、代码测试、阶段提示生成、产物门禁和流程完成。真实任务跑完后，再对其 `workflow-state.json` 执行 `validate`，检查实际产物和宿主交接。
+The regression tests cover: headings misread inside Markdown code blocks, the execution-plan contract, project-instruction discovery, stage-prompt self-checks, rejection of the wrong host agent, resume advice, and a full medium lifecycle that creates no requirement/summary sub-agents. The CLI E2E cases additionally cover a real temporary project, code tests, stage prompt generation, artifact gates, and flow completion. After a real task finishes, run `validate` against its `workflow-state.json` to check the actual artifacts and host handoffs.
