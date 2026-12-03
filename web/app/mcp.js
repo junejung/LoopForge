@@ -1,6 +1,6 @@
-// 平台 MCP 目录（/api/mcp-market）不再作为独立「市场」页展示，但它仍是
-// 通用模板角色的可选 MCP、市场 ID/别名映射和 LOOP 依赖预检的数据来源，
-// 所以启动后和进入相关页面时都要保证加载过一次；失败时允许下次重试。
+// The platform MCP catalog (/api/mcp-market) is no longer shown as a standalone marketplace page, but it is still
+// the data source for optional MCPs on generic template roles, marketplace ID/alias mapping and the LOOP dependency preflight,
+// so it must be loaded once after startup and when entering the related pages; a failed load may be retried next time.
 let mcpMarketCatalogRequest=null,mcpFormRevision=0;
 function ensureMCPMarketCatalog(){
   if((state.mcpMarket||[]).length)return Promise.resolve(state.mcpMarket);
@@ -41,7 +41,7 @@ function mcpCatalogSuggestionsHTML(installed,query){
       :`<p>${lfT('目录未登记工具清单。添加后可测试连接。','No tool inventory is listed. Test the connection after adding the service.')}</p>`;
     return `<article class="mcp-catalog-entry"><strong data-i18n-skip>${escapeHTML(item.name)}</strong><p${item.description?' data-i18n-skip':''}>${escapeHTML(item.description||lfT('暂无用途说明','No description available'))}</p><details><summary>${lfT('接入详情','Setup details')}</summary><p><code>${escapeHTML(item.transport||'http')}</code> · ${mcpAuthSummary(item)}</p>${inventory}${docs!=='#'?`<a href="${escapeHTML(docs)}" target="_blank" rel="noopener noreferrer">${lfT('服务方文档','Provider documentation')}</a>`:''}</details><button class="button ghost small" type="button" data-mcp-install="${escapeHTML(item.id)}" aria-label="${escapeHTML(lfT(`添加 ${item.name}`,`Add ${item.name}`))}">${lfT('添加到项目','Add to project')}</button></article>`;
   });
-  return `<section class="mcp-catalog-suggest" aria-label="平台目录"><div><b>平台目录</b><span>${lfT('查看用途和凭据要求后，可添加到本项目。','Review each service and its credential requirements before adding it to this project.')}</span></div><div class="mcp-catalog-entries">${cards.join('')}</div></section>`;
+  return `<section class="mcp-catalog-suggest" aria-label="${lfT('平台目录', 'Platform catalog')}"><div><b>${lfT('平台目录', 'Platform catalog')}</b><span>${lfT('查看用途和凭据要求后，可添加到本项目。','Review each service and its credential requirements before adding it to this project.')}</span></div><div class="mcp-catalog-entries">${cards.join('')}</div></section>`;
 }
 function mcpAuthSummary(item){
   if(item.authType==='github-token')return lfT('需要个人配置中的 GitHub 授权','Requires GitHub authorization in personal settings');
@@ -79,12 +79,12 @@ async function probeInstalledMCP(id,button){
   }finally{button.disabled=false}
 }
 async function installMarketMCP(marketId,button){
-  if(!state.projectFilter)return toast('请先选择项目');
-  button.disabled=true;const label=button.textContent;button.textContent='添加中…';
+  if(!state.projectFilter)return toast(lfT('请先选择项目', 'Select a project first'));
+  button.disabled=true;const label=button.textContent;button.textContent=lfT('添加中…', 'Adding…');
   try{
     const saved=await api('/api/mcp-market/install',{method:'POST',body:JSON.stringify({marketId,scope:'project',projectId:state.projectFilter})});
     state.data.mcpServers=[...(state.data.mcpServers||[]).filter(item=>item.id!==saved.id),saved];
-    renderMCPManagement();renderAgents();toast('已添加到当前项目','ok');
+    renderMCPManagement();renderAgents();toast(lfT('已添加到当前项目', 'Added to the current project'),'ok');
   }catch(e){toast(e.message,'err');button.disabled=false;button.textContent=label}
 }
 function scopedMCPInstallations(){
@@ -114,50 +114,50 @@ function bindMCPLogoFallbacks(root){
 function mcpImportPlainObject(value){return value&&typeof value==='object'&&!Array.isArray(value)}
 function mcpImportStringMap(value,field){
   if(value==null)return {};
-  if(!mcpImportPlainObject(value))throw new Error(`${field} 必须是 JSON 对象`);
-  const out={};for(const [key,item] of Object.entries(value)){if(item==null)continue;if(typeof item==='object')throw new Error(`${field}.${key} 必须是字符串`);out[key]=String(item)}return out;
+  if(!mcpImportPlainObject(value))throw new Error(lfT(`${field} 必须是 JSON 对象`, `${field} must be a JSON object`));
+  const out={};for(const [key,item] of Object.entries(value)){if(item==null)continue;if(typeof item==='object')throw new Error(lfT(`${field}.${key} 必须是字符串`, `${field}.${key} must be a string`));out[key]=String(item)}return out;
 }
 function mcpImportStringList(value,field){
   if(value==null)return [];
-  if(!Array.isArray(value))throw new Error(`${field} 必须是 JSON 数组`);
-  return value.map((item,index)=>{if(typeof item!=='string')throw new Error(`${field}[${index}] 必须是字符串`);return item});
+  if(!Array.isArray(value))throw new Error(lfT(`${field} 必须是 JSON 数组`, `${field} must be a JSON array`));
+  return value.map((item,index)=>{if(typeof item!=='string')throw new Error(lfT(`${field}[${index}] 必须是字符串`, `${field}[${index}] must be a string`));return item});
 }
 function mcpImportedURL(value){
   const text=String(value||'').trim(),markdown=text.match(/^\[[^\]]+\]\((https?:\/\/[^)\s]+)\)$/i);return markdown?markdown[1]:text;
 }
 function mcpNormalizeImportedServer(raw,key=''){
-  if(!mcpImportPlainObject(raw))throw new Error('MCP server 配置必须是 JSON 对象');
+  if(!mcpImportPlainObject(raw))throw new Error(lfT('MCP server 配置必须是 JSON 对象', 'The MCP server configuration must be a JSON object'));
   const nested=mcpImportPlainObject(raw.stdio)?raw.stdio:(mcpImportPlainObject(raw.http)?raw.http:{}),value={...raw,...nested};
   let transport=String(value.transport||value.type||'').trim().toLowerCase();
   if(['streamable-http','streamable_http','sse'].includes(transport))transport='http';
   if(!transport)transport=value.url?'http':'stdio';
-  if(!['http','stdio'].includes(transport))throw new Error(`不支持的 MCP transport：${transport}`);
+  if(!['http','stdio'].includes(transport))throw new Error(lfT(`不支持的 MCP transport：${transport}`, `Unsupported MCP transport: ${transport}`));
   const id=String(value.id||key||'').trim(),name=String(value.name||id||'').trim();
-  if(!id)throw new Error('mcp.json 中的 server 缺少标识');
-  const args=value.args==null?[]:value.args;if(!Array.isArray(args))throw new Error(`${id}.args 必须是数组`);
+  if(!id)throw new Error(lfT('mcp.json 中的 server 缺少标识', 'A server in mcp.json is missing its identifier'));
+  const args=value.args==null?[]:value.args;if(!Array.isArray(args))throw new Error(lfT(`${id}.args 必须是数组`, `${id}.args must be an array`));
   const timeout=Number(value.timeoutSec??value.toolTimeoutSec??60);
-  if(!Number.isFinite(timeout)||timeout<0||timeout>600)throw new Error(`${id}.timeoutSec 需在 0–600 之间`);
+  if(!Number.isFinite(timeout)||timeout<0||timeout>600)throw new Error(lfT(`${id}.timeoutSec 需在 0–600 之间`, `${id}.timeoutSec must be between 0 and 600`));
   const server={id,name:name||id,description:String(value.description||''),transport,timeoutSec:timeout,url:mcpImportedURL(value.url),authType:String(value.authType||''),headers:mcpImportStringMap(value.headers,'headers'),command:String(value.command||''),args:args.map(item=>String(item)),installScript:String(value.installScript||''),workingDirectory:String(value.workingDirectory??value.cwd??''),pathEntries:mcpImportStringList(value.pathEntries,'pathEntries'),environment:mcpImportStringMap(value.environment??value.env,'env')};
-  if(transport==='http'&&!server.url)throw new Error(`${id} 缺少 HTTP URL`);
-  if(transport==='stdio'&&!server.command)throw new Error(`${id} 缺少 command`);
+  if(transport==='http'&&!server.url)throw new Error(lfT(`${id} 缺少 HTTP URL`, `${id} is missing an HTTP URL`));
+  if(transport==='stdio'&&!server.command)throw new Error(lfT(`${id} 缺少 command`, `${id} is missing a command`));
   return server;
 }
 function mcpImportCandidates(payload){
-  if(!mcpImportPlainObject(payload)&&!Array.isArray(payload))throw new Error('mcp.json 顶层必须是对象或数组');
+  if(!mcpImportPlainObject(payload)&&!Array.isArray(payload))throw new Error(lfT('mcp.json 顶层必须是对象或数组', 'The top level of mcp.json must be an object or an array'));
   const root=mcpImportPlainObject(payload)?(payload.mcpServers??payload.servers??payload):payload;
-  if(Array.isArray(root)){if(!root.length)throw new Error('mcp.json 中没有 server');return root.map((item,index)=>mcpNormalizeImportedServer(item,item?.id||`server-${index+1}`))}
-  if(!mcpImportPlainObject(root))throw new Error('mcpServers / servers 必须是对象或数组');
+  if(Array.isArray(root)){if(!root.length)throw new Error(lfT('mcp.json 中没有 server', 'mcp.json contains no servers'));return root.map((item,index)=>mcpNormalizeImportedServer(item,item?.id||`server-${index+1}`))}
+  if(!mcpImportPlainObject(root))throw new Error(lfT('mcpServers / servers 必须是对象或数组', 'mcpServers / servers must be an object or an array'));
   if(root.command||root.url||root.stdio||root.http)return [mcpNormalizeImportedServer(root,root.id||'mcp-server')];
   const entries=Object.entries(root).filter(([,item])=>mcpImportPlainObject(item));
-  if(!entries.length)throw new Error('mcp.json 中没有可识别的 server');
+  if(!entries.length)throw new Error(lfT('mcp.json 中没有可识别的 server', 'No recognizable servers found in mcp.json'));
   return entries.map(([key,item])=>mcpNormalizeImportedServer(item,key));
 }
 function mcpParseJSONText(raw){
-  let text=String(raw||'').replace(/\u00a0/g,' ').trim();if(!text)throw new Error('请先粘贴 mcp.json 配置');
+  let text=String(raw||'').replace(/\u00a0/g,' ').trim();if(!text)throw new Error(lfT('请先粘贴 mcp.json 配置', 'Paste your mcp.json configuration first'));
   const fence=text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);if(fence)text=fence[1].trim();
   try{return JSON.parse(text)}catch{}
   const fragment=text.replace(/;\s*$/,'').replace(/,\s*$/,'');
-  try{return JSON.parse(`{${fragment}}`)}catch{throw new Error('无法解析配置：请检查 JSON 引号、逗号和括号')}
+  try{return JSON.parse(`{${fragment}}`)}catch{throw new Error(lfT('无法解析配置：请检查 JSON 引号、逗号和括号', 'Could not parse the configuration. Check the JSON quotes, commas and brackets.'))}
 }
 function mcpApplyImportedServer(server){
   const form=$('#customMcpForm');if(!form)return;
@@ -168,13 +168,13 @@ function mcpApplyImportedServer(server){
 async function importMCPJSONText(text){
   const candidates=mcpImportCandidates(mcpParseJSONText(text));let selected=candidates[0];
   if(candidates.length>1){
-    const listing=candidates.map((item,index)=>`${index+1}. ${item.id}（${item.transport}）`).join('；');
-    const choice=await afPrompt({title:'选择要导入的 MCP',message:`粘贴内容包含 ${candidates.length} 个 server：${listing}`,label:'输入序号或标识',defaultValue:'1'});
+    const listing=candidates.map((item,index)=>lfT(`${index+1}. ${item.id}（${item.transport}）`,`${index+1}. ${item.id} (${item.transport})`)).join(lfT('；', '; '));
+    const choice=await afPrompt({title:lfT('选择要导入的 MCP', 'Choose an MCP to import'),message:lfT(`粘贴内容包含 ${candidates.length} 个 server：${listing}`, `The pasted content contains ${candidates.length} servers: ${listing}`),label:lfT('输入序号或标识', 'Enter a number or identifier'),defaultValue:'1'});
     if(choice==null)return;
     const trimmed=choice.trim(),index=/^\d+$/.test(trimmed)?Number(trimmed)-1:-1;selected=index>=0?candidates[index]:candidates.find(item=>item.id===trimmed);
-    if(!selected)throw new Error('没有找到指定的 MCP server');
+    if(!selected)throw new Error(lfT('没有找到指定的 MCP server', 'The specified MCP server was not found'));
   }
-  mcpApplyImportedServer(selected);toast(`已从 mcp.json 填入 ${selected.name}`,'ok');
+  mcpApplyImportedServer(selected);toast(lfT(`已从 mcp.json 填入 ${selected.name}`, `Filled in ${selected.name} from mcp.json`),'ok');
 }
 function openCustomMCPModal(item=null,{importConfig=false}={}){
   const revision=++mcpFormRevision;
@@ -182,7 +182,7 @@ function openCustomMCPModal(item=null,{importConfig=false}={}){
   const jsonImport=$('#mcpJsonImport');if(jsonImport)jsonImport.open=importConfig;
   form.elements.scope.value=editing?item.scope:state.mcpScope;form.elements.id.value=editing?item.id:'';form.elements.name.value=editing?item.name||'':'';form.elements.transport.value=editing?item.transport||'http':'http';form.elements.description.value=editing?item.description||'':'';form.elements.authType.value=editing?item.authType||'':'';form.elements.timeoutSecHttp.value=editing?item.timeoutSec||60:60;form.elements.timeoutSecStdio.value=editing?item.timeoutSec||60:60;form.elements.url.value=editing?item.url||'':'';form.elements.command.value=editing?item.command||'':'';form.elements.args.value=editing?(item.args||[]).join('\n'):'';form.elements.installScript.value=editing?item.installScript||'':'';form.elements.workingDirectory.value=editing?item.workingDirectory||'':'';form.elements.pathEntries.value=editing?(item.pathEntries||[]).join('\n'):'';
   mcpRenderKV('environment',editing?item.environment||{}:{});mcpRenderKV('headers',editing?item.headers||{}:{});mcpSetTransport(form.elements.transport.value);mcpUpdateFileSummary(null,editing?item.fileRefs||[]:[]);
-  form.elements.scope.disabled=editing;form.elements.id.disabled=editing;$('#customMcpTitle').textContent=editing?'修改自定义 MCP':'添加自定义 MCP';$('#customMcpSubmit').textContent=editing?'保存修改':'添加 MCP';
+  form.elements.scope.disabled=editing;form.elements.id.disabled=editing;$('#customMcpTitle').textContent=editing?lfT('修改自定义 MCP', 'Edit custom MCP'):lfT('添加自定义 MCP', 'Add custom MCP');$('#customMcpSubmit').textContent=editing?lfT('保存修改', 'Save changes'):lfT('添加 MCP', 'Add MCP');
   $('#customMcpSubmit').disabled=false;
   const modal=$('#customMcpModal');
   modal.classList.add('open');
@@ -217,16 +217,16 @@ function prepareMCPFormHints(){
     if(value.value==='******')value.select();
   };
   const addHelp=(label,title)=>{if(label?.querySelector('.field-help'))return;const help=document.createElement('span');help.className='field-help';help.tabIndex=0;help.textContent='?';help.title=title;help.setAttribute('aria-label',title);label.append(' ',help)};
-  args.placeholder='server.py\n--stdio';addHelp(args.previousElementSibling,'文件路径相对于上传内容根目录。例如上传根目录中有 server.py，这里填写 server.py。');
-  const cwdLabel=cwd.previousElementSibling;cwd.placeholder='通常留空；例如 packages/my-mcp';addHelp(cwdLabel,'通常留空。上传 MCP 时相对于上传内容根目录，仅在入口程序依赖子目录作为当前目录时填写。');
+  args.placeholder='server.py\n--stdio';addHelp(args.previousElementSibling,lfT('文件路径相对于上传内容根目录。例如上传根目录中有 server.py，这里填写 server.py。', 'File paths are relative to the root of the uploaded content. For example, if the upload root contains server.py, enter server.py here.'));
+  const cwdLabel=cwd.previousElementSibling;cwd.placeholder=lfT('通常留空；例如 packages/my-mcp', 'Usually blank, for example packages/my-mcp');addHelp(cwdLabel,lfT('通常留空。上传 MCP 时相对于上传内容根目录，仅在入口程序依赖子目录作为当前目录时填写。', 'Usually leave blank. When uploading an MCP this is relative to the upload root; set it only if the entry program needs a subdirectory as its working directory.'));
   const envLabel=Array.from(advanced.children).find(el=>el.tagName==='LABEL'&&el.textContent.includes('Environment Variables'));if(!envLabel)return;
-  advanced.insertBefore(cwdLabel,envLabel);advanced.insertBefore(cwd,envLabel);let hint=advanced.querySelector('[data-mcp-cwd-hint]');if(!hint){hint=document.createElement('div');hint.className='json-help';hint.dataset.mcpCwdHint='';hint.textContent='上传文件时默认以内容根目录启动；这里填写的目录也相对于该根目录。';advanced.insertBefore(hint,envLabel)}
-  if(!form.elements.pathEntries){const label=document.createElement('label');label.textContent='额外 PATH 目录 ';const small=document.createElement('small');small.textContent='每行一个，相对 $PREFIX';label.appendChild(small);const input=document.createElement('textarea');input.name='pathEntries';input.rows=3;input.placeholder='通常留空，例如 tools/bin';const help=document.createElement('div');help.className='json-help';help.textContent='npm、pip、Go、Cargo、Composer、Ruby 等常见目录已由平台自动加入 PATH；只有自定义安装目录才需要填写。';advanced.insertBefore(label,envLabel);advanced.insertBefore(input,envLabel);advanced.insertBefore(help,envLabel)}
+  advanced.insertBefore(cwdLabel,envLabel);advanced.insertBefore(cwd,envLabel);let hint=advanced.querySelector('[data-mcp-cwd-hint]');if(!hint){hint=document.createElement('div');hint.className='json-help';hint.dataset.mcpCwdHint='';hint.textContent=lfT('上传文件时默认以内容根目录启动；这里填写的目录也相对于该根目录。', 'Uploaded files start from the content root by default; a directory entered here is also relative to that root.');advanced.insertBefore(hint,envLabel)}
+  if(!form.elements.pathEntries){const label=document.createElement('label');label.textContent=lfT('额外 PATH 目录 ', 'Extra PATH directories ');const small=document.createElement('small');small.textContent=lfT('每行一个，相对 $PREFIX', 'One per line, relative to $PREFIX');label.appendChild(small);const input=document.createElement('textarea');input.name='pathEntries';input.rows=3;input.placeholder=lfT('通常留空，例如 tools/bin', 'Usually blank, for example tools/bin');const help=document.createElement('div');help.className='json-help';help.textContent=lfT('npm、pip、Go、Cargo、Composer、Ruby 等常见目录已由平台自动加入 PATH；只有自定义安装目录才需要填写。', 'Common directories for npm, pip, Go, Cargo, Composer, Ruby and similar tools are added to PATH automatically; fill this in only for custom install directories.');advanced.insertBefore(label,envLabel);advanced.insertBefore(input,envLabel);advanced.insertBefore(help,envLabel)}
 }
 function mcpRenderKV(kind,values){const root=mcpEditor(kind);if(!root)return;root.innerHTML='';Object.entries(values||{}).forEach(([key,value])=>mcpAddKVRow(kind,key,value));}
-function mcpAddKVRow(kind,key='',value=''){const root=mcpEditor(kind);if(!root)return;const row=document.createElement('div');row.className='kv-editor-row';row.innerHTML=`<input data-kv-key placeholder="KEY" value="${escapeHTML(key)}"><input data-kv-value ${kind==='headers'?'type="password" autocomplete="new-password"':''} placeholder="VALUE" value="${escapeHTML(value)}"><button type="button" class="button ghost small" data-mcp-kv-del>删除</button>`;root.appendChild(row);return row;}
+function mcpAddKVRow(kind,key='',value=''){const root=mcpEditor(kind);if(!root)return;const row=document.createElement('div');row.className='kv-editor-row';row.innerHTML=`<input data-kv-key placeholder="KEY" value="${escapeHTML(key)}"><input data-kv-value ${kind==='headers'?'type="password" autocomplete="new-password"':''} placeholder="VALUE" value="${escapeHTML(value)}"><button type="button" class="button ghost small" data-mcp-kv-del>${lfT('删除', 'Delete')}</button>`;root.appendChild(row);return row;}
 function mcpCollectKV(kind){const out={};mcpEditor(kind)?.querySelectorAll('.kv-editor-row').forEach(row=>{const key=row.querySelector('[data-kv-key]')?.value.trim()||'';if(key)out[key]=row.querySelector('[data-kv-value]')?.value||''});return out}
-function mcpUpdateFileSummary(files,refs=[]){const count=files?.length||refs.length;const el=$('#mcpFileSummary');if(el)el.textContent=count?`${count} 个文件${files?.length?'待上传':'已保存'}`:'未上传文件';}
+function mcpUpdateFileSummary(files,refs=[]){const count=files?.length||refs.length;const el=$('#mcpFileSummary');if(el)el.textContent=count?lfT(`${count} 个文件${files?.length?'待上传':'已保存'}`, `${count} file${count===1?'':'s'} ${files?.length?'pending upload':'saved'}`):lfT('未上传文件', 'No files uploaded');}
 async function uploadMCPSelection(id,files){
   const body=new FormData();for(const file of files){body.append('files',file,file.name);body.append('paths',file.webkitRelativePath||file.name)}
   return api(`/api/mcp-servers/${encodeURIComponent(id)}/files`,{method:'POST',body});
@@ -301,17 +301,17 @@ function renderMCPManagement(){
   const installedCount=$('#mcpInstalledCount');
   if(installedCount)installedCount.textContent=String(matchedInstalled.length);
   const owner=personal?(userDisplay(state.currentUser)||lfT('当前用户','you')):(project?.name||lfT('未选择项目','no project selected'));
-  hint.innerHTML=personal?`<b>个人 MCP</b><span data-i18n-data>${escapeHTML(lfT(`仅 ${owner} 可见。`,`Only visible to ${owner}.`))}</span>`:`<b>项目 MCP</b><span data-i18n-data>${escapeHTML(lfT(`添加到「${owner}」，不会出现在其他项目中。`,`Added to "${owner}"; it won't appear in other projects.`))}</span>`;
-  if(personal&&(!state.currentUser||state.currentUser.isGuest)){grid.innerHTML='<div class="mcp-market-empty"><b>登录后才能管理个人 MCP</b><p>项目级 MCP 仍可在当前项目中管理。</p></div>';return}
+  hint.innerHTML=personal?`<b>${lfT('个人 MCP','Personal MCP')}</b><span data-i18n-data>${escapeHTML(lfT(`仅 ${owner} 可见。`,`Only visible to ${owner}.`))}</span>`:`<b>${lfT('项目 MCP','Project MCP')}</b><span data-i18n-data>${escapeHTML(lfT(`添加到「${owner}」，不会出现在其他项目中。`,`Added to "${owner}"; it won't appear in other projects.`))}</span>`;
+  if(personal&&(!state.currentUser||state.currentUser.isGuest)){grid.innerHTML='<div class="mcp-market-empty"><b>'+lfT('登录后才能管理个人 MCP','Sign in to manage personal MCPs')+'</b><p>'+lfT('项目级 MCP 仍可在当前项目中管理。','Project MCPs can still be managed in the current project.')+'</p></div>';return}
   const pagedMCP=paginateList('mcp',matchedInstalled);
   const catalog=personal?'':mcpCatalogSuggestionsHTML(installed,query);
   const cards=pagedMCP.items.map(item=>{
     const id=escapeHTML(item.id),http=item.transport==='http';
     const test=http?`<button class="button ghost small" type="button" data-mcp-probe="${id}">${lfT('测试连接','Test connection')}</button>`:'';
     const debug=http?'<p class="mcp-probe-output" data-mcp-probe-result role="status"></p>':`<details class="mcp-stdio-help"><summary>${lfT('如何在沙箱里验证','Verify in a sandbox')}</summary><p>${lfT('绑定到角色或脚本后，在任务沙箱内运行：','Attach to a role or script and run this inside its sandbox:')} <code>agentflow mcp tools ${id}</code></p></details>`;
-    return `<article class="mcp-market-card is-installed"><div class="mcp-card-head"><span class="mcp-card-logo">${mcpMarketLogo(item)}</span><div><h3 data-i18n-skip>${escapeHTML(item.name)}</h3><small${personal?'':' data-i18n-skip'}>${personal?'个人专属':escapeHTML(project?.name||item.projectId)}</small></div><span class="mcp-installed-badge ${item.marketId?'is-market':'is-custom'}">${item.marketId?'市场':'自定义'}</span></div><p${item.description?' data-i18n-skip':''}>${escapeHTML(item.description||'暂无说明')}</p><div class="mcp-card-meta"><span>${mcpAuthSummary(item)}</span><span>${escapeHTML(item.transport||'stdio')}</span></div><div class="mcp-card-actions"><div class="mcp-action-buttons">${test}${item.marketId?'':`<button class="button ghost small" type="button" data-mcp-edit="${id}">修改</button>`}<button class="button ghost small danger" type="button" data-mcp-remove="${id}">移除</button></div></div>${debug}</article>`;
+    return `<article class="mcp-market-card is-installed"><div class="mcp-card-head"><span class="mcp-card-logo">${mcpMarketLogo(item)}</span><div><h3 data-i18n-skip>${escapeHTML(item.name)}</h3><small${personal?'':' data-i18n-skip'}>${personal?lfT('个人专属', 'Personal only'):escapeHTML(project?.name||item.projectId)}</small></div><span class="mcp-installed-badge ${item.marketId?'is-market':'is-custom'}">${item.marketId?lfT('市场', 'Marketplace'):lfT('自定义', 'Custom')}</span></div><p${item.description?' data-i18n-skip':''}>${escapeHTML(item.description||lfT('暂无说明', 'No description'))}</p><div class="mcp-card-meta"><span>${mcpAuthSummary(item)}</span><span>${escapeHTML(item.transport||'stdio')}</span></div><div class="mcp-card-actions"><div class="mcp-action-buttons">${test}${item.marketId?'':`<button class="button ghost small" type="button" data-mcp-edit="${id}">${lfT('修改','Edit')}</button>`}<button class="button ghost small danger" type="button" data-mcp-remove="${id}">${lfT('移除','Remove')}</button></div></div>${debug}</article>`;
   }).join('');
-  grid.innerHTML=catalog+(cards||(query?'<div class="mcp-market-empty"><b>没有匹配的 MCP</b><p>换个关键词试试。</p></div>':`<div class="mcp-market-empty"><b>当前范围还没有 MCP</b><p>点击右上角「添加 MCP」，${personal?'创建个人专属配置':'为本项目接入工具'}。</p></div>`));
+  grid.innerHTML=catalog+(cards||(query?`<div class="mcp-market-empty"><b>${lfT('没有匹配的 MCP','No matching MCPs')}</b><p>${lfT('换个关键词试试。','Try a different keyword.')}</p></div>`:`<div class="mcp-market-empty"><b>${lfT('当前范围还没有 MCP','No MCPs in this scope yet')}</b><p>${lfT(`点击右上角「添加 MCP」，${personal?'创建个人专属配置':'为本项目接入工具'}。`,`Click "Add MCP" at the top right to ${personal?'create a personal configuration':'connect tools to this project'}.`)}</p></div>`));
   if(cards)grid.insertAdjacentHTML('beforeend',pagerHTML('mcp',pagedMCP));
   bindMCPLogoFallbacks(grid);
   grid.querySelectorAll('[data-mcp-install]').forEach(button=>button.onclick=()=>installMarketMCP(button.dataset.mcpInstall,button));
@@ -321,7 +321,7 @@ function renderMCPManagement(){
   bindPager(grid);
 }
 async function removeInstalledMCP(id,button){
-  if(!await afConfirm({title:'移除 MCP 确认',message:'移除后，引用这个 MCP 的角色将无法再调用它。确定移除？',confirmText:'确认移除',isDanger:true}))return;
+  if(!await afConfirm({title:lfT('移除 MCP 确认', 'Remove MCP'),message:lfT('移除后，引用这个 MCP 的角色将无法再调用它。确定移除？', 'Roles that reference this MCP will no longer be able to call it. Remove it?'),confirmText:lfT('确认移除', 'Remove'),isDanger:true}))return;
   button.disabled=true;
-  try{await api(`/api/mcp-servers?id=${encodeURIComponent(id)}`,{method:'DELETE'});state.data.mcpServers=state.data.mcpServers.filter(item=>item.id!==id);renderMCPManagement();renderAgents();toast('MCP 已移除','ok')}catch(e){toast(e.message,'err');button.disabled=false}
+  try{await api(`/api/mcp-servers?id=${encodeURIComponent(id)}`,{method:'DELETE'});state.data.mcpServers=state.data.mcpServers.filter(item=>item.id!==id);renderMCPManagement();renderAgents();toast(lfT('MCP 已移除', 'MCP removed'),'ok')}catch(e){toast(e.message,'err');button.disabled=false}
 }

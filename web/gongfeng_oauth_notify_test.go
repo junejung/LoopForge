@@ -45,7 +45,7 @@ const assert=require('node:assert/strict');
 const code=require('node:fs').readFileSync('` + appBundlePath(t) + `','utf8');
 const state={currentUser:{id:1},data:{users:[{id:1,gitHubCredentialConfigured:false}]}};
 const userById=id=>state.data.users.find(u=>u.id===id);
-const lfT=zh=>zh;
+const lfT=(zh,en)=>en===undefined?zh:en;
 const escapeHTML=v=>String(v),userAvatarHTML=()=>'',userDisplay=()=>'Alice',loadPersonalBotBindings=()=>{};
 const toasts=[];const toast=(message,kind)=>toasts.push({message,kind});
 let view='runs';const activeViewName=()=>view;
@@ -62,7 +62,8 @@ const panel={set innerHTML(v){panelRenders++},querySelector(s){return {'[data-cr
 const $=s=>({'#credentialPanel':panel,'[data-credential-row="gitToken"]':row,'#credentialPanel [data-credential-row="gitToken"]':row}[s]??null);
 const document={createElement(){const holder={set innerHTML(v){holder.firstElementChild={html:v}}};return holder},querySelectorAll:()=>[]};
 const window={};
-eval(code.slice(code.indexOf('const CREDENTIAL_GROUPS='),code.indexOf('// 谁能改通用模板')));
+// i18n:zh-compat the end marker comment in web/app/workbench.js is now English
+eval(code.slice(code.indexOf('const CREDENTIAL_GROUPS='),Math.max(code.indexOf('// 谁能改通用模板'),code.indexOf('// Who may edit the general templates'))));
 (async()=>{
  const channel=listenForGongfengOAuth();
  assert.equal(channels.length,1);assert.equal(channel.name,'agentflow-gongfeng-oauth');
@@ -77,12 +78,12 @@ eval(code.slice(code.indexOf('const CREDENTIAL_GROUPS='),code.indexOf('// 谁能
  assert.equal(panelRenders,0,'the panel must not be re-rendered');
  assert.equal(unsaved.value,'typed-but-unsaved');
  assert.equal(view,'settings');
- assert.ok(replacedRow.includes('is-configured')&&replacedRow.includes('工蜂授权'),'the Gongfeng row switches to the configured grant');
- assert.ok(replacedRow.includes('新增 Git 配置'));
+ assert.ok(replacedRow.includes('is-configured')&&replacedRow.includes('Gongfeng authorization'),'the Gongfeng row switches to the configured grant');
+ assert.ok(replacedRow.includes('Add Git configuration'));
  assert.equal(state.data.users[0].gitTokenOAuth,true);
  assert.equal(state.gitTokenVerify.result.valid,true);
- assert.ok(toasts.some(t=>t.message.includes('工蜂授权已保存')));
- assert.equal(toasts.at(-1).message,'Git 令牌校验通过');
+ assert.ok(toasts.some(t=>t.message.includes('Gongfeng authorization saved')));
+ assert.equal(toasts.at(-1).message,'Git token verified');
  // Guests have no panel to patch, so a late signal touches nothing.
  state.currentUser={isGuest:true};calls.length=0;
  channel.onmessage({data:{type:'gongfeng-oauth-completed'}});await flush();

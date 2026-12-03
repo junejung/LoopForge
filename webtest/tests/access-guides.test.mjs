@@ -28,31 +28,38 @@ test('token management renders client specs, revealed prompts, and credential hi
     switchView('guide');
   `);
   const body = app.document.querySelector('#accessBody');
-  assert.match(body.textContent, /访问密钥已创建/);
-  assert.match(body.textContent, /我的访问密钥/);
+  assert.match(body.textContent, /Access key created/);
+  assert.match(body.textContent, /My access keys/);
   assert.doesNotMatch(body.textContent, /Token/);
   assert.match(body.textContent, /Claude Code/);
-  assert.match(body.textContent, /连接 LoopForge 平台 MCP/);
-  assert.match(body.querySelector('[data-copy-revealed-prompt]').textContent, /复制 MCP 接入提示词/);
+  assert.match(body.textContent, /Connect to LoopForge MCP/);
+  assert.match(body.querySelector('[data-copy-revealed-prompt]').textContent, /Copy MCP setup prompt/);
   assert.equal(body.querySelector('[data-revealed-client="claude"]').checked, true);
-  assert.match(body.querySelector('#token-paste-hint').textContent, /粘贴到你自己的 Claude Code 对话中并发送/);
-  assert.equal(body.querySelector('[data-access-tab]'), null, '访问密钥 has no MCP/能力/API tabs');
+  assert.match(body.querySelector('#token-paste-hint').textContent, /Paste the prompt into your own Claude Code chat and send it/);
+  assert.equal(body.querySelector('[data-access-tab]'), null, 'access keys page has no MCP/capability/API tabs');
   const spec = app.evaluate(`accessMcpClientSpec('codex','http://example.test','abc')`);
   assert.match(spec.code, /mcp_servers\.agentflow/);
   assert.match(spec.code, /Bearer abc/);
-  assert.match(app.evaluate(`accessMcpAgentPrompt(accessMcpClientSpec('cursor','http://x','abc'),'http://x','abc')`), /禁止使用 fetch/);
+  assert.match(app.evaluate(`accessMcpAgentPrompt(accessMcpClientSpec('cursor','http://x','abc'),'http://x','abc')`), /Download http:\/\/x\/mcp-setup\.txt with curl/);
+  // i18n:zh-fixture legacy Chinese server messages are still recognised next to the English ones
   assert.equal(app.evaluate(`credentialHint('工蜂 Authentication failed，需由责任人处理').field`), 'gitToken');
-  assert.match(app.evaluate(`credentialActionHTML('CodeBuddy API Key 被拒绝')`), /codeBuddyApiKey/);
+  assert.equal(app.evaluate(`credentialHint('Git push failed: Authentication failed. The owner has to fix it').field`), 'gitToken');
+  assert.equal(app.evaluate(`credentialHint('Git push failed: Authentication failed. The owner has to fix it').owner`), true);
+  assert.match(app.evaluate(`credentialActionHTML('CodeBuddy API Key 被拒绝')`), /codeBuddyApiKey/); // i18n:zh-fixture
+  assert.match(app.evaluate(`credentialActionHTML('CodeBuddy rejected your API Key (401/403)')`), /codeBuddyApiKey/);
 
   for (const [id, label] of Object.entries({cursor:'Cursor CLI', opencode:'OpenCode', agy:'Antigravity', kimi:'Kimi Code', pi:'Pi', dsh:'DeepSeek Harness', zcode:'ZCode'})) {
-    assert.equal(app.evaluate(`credentialHint('${label} 拒绝了你的 API Key（401/403）').field`), 'agentCli.' + id);
+    assert.equal(app.evaluate(`credentialHint('${label} rejected your API Key (401/403)').field`), 'agentCli.' + id);
+    assert.equal(app.evaluate(`credentialHint('${label} 拒绝了你的 API Key（401/403）').field`), 'agentCli.' + id); // i18n:zh-fixture
   }
-  assert.equal(app.evaluate("credentialHint('平台共享 CodeBuddy 支持以下模型（flash）。使用其他模型时，请选择已配置个人凭据的执行器').field"), 'executors');
-  assert.equal(app.evaluate("credentialHint('拒绝了你的 API Key')"), null);
+  assert.equal(app.evaluate("credentialHint('Platform-shared CodeBuddy supports these models (flash). To use any other model, choose an executor with personal credentials configured').field"), 'executors');
+  assert.equal(app.evaluate("credentialHint('平台共享 CodeBuddy 支持以下模型（flash）。使用其他模型时，请选择已配置个人凭据的执行器').field"), 'executors'); // i18n:zh-fixture
+  assert.equal(app.evaluate("credentialHint('rejected your API Key')"), null);
+  assert.equal(app.evaluate("credentialHint('拒绝了你的 API Key')"), null); // i18n:zh-fixture
 
   body.querySelector('[data-revealed-client="codex"]').click();
   assert.equal(app.evaluate(`state.accessClient`), 'codex');
-  assert.match(body.querySelector('#token-paste-hint').textContent, /粘贴到你自己的 Codex 对话中并发送/);
+  assert.match(body.querySelector('#token-paste-hint').textContent, /Paste the prompt into your own Codex chat and send it/);
 
   const credential = app.evaluate(`({
     pat:credentialSecretError(credentialKind('codexApiKey'),'any-key'),
@@ -65,7 +72,7 @@ test('token management renders client specs, revealed prompts, and credential hi
   assert.match(credential.url, /http/);
   assert.equal(credential.save.codeBuddyApiKey, 'ck_x');
   assert.equal(credential.clear.codexApiKeyClear, true);
-  assert.match(credential.badge, /有错误/);
+  assert.match(credential.badge, /Has errors/);
 
   app.evaluate(`
     state.data.users=[{...state.currentUser,id:1,gitHubCredentialConfigured:true,codeBuddyApiKeyConfigured:true}];
@@ -97,7 +104,7 @@ test('token management renders client specs, revealed prompts, and credential hi
   gitSecret.dispatchEvent(new app.window.Event('input', { bubbles: true }));
   gitRow.querySelector('[data-credential-act="save"]').click();
   await settle(6);
-  assert.match(gitRow.querySelector('[data-git-verify-line]').textContent, /未保存/);
+  assert.match(gitRow.querySelector('[data-git-verify-line]').textContent, /not saved/);
   gitRow.querySelector('[data-credential-act="delete"]').click();
   gitRow.querySelector('[data-credential-act="confirm-delete"]').click();
   await settle(6);
@@ -106,16 +113,16 @@ test('token management renders client specs, revealed prompts, and credential hi
   assert.equal(app.evaluate(`state.data.users[0].gitTokenOAuth`), true);
 
   app.evaluate(`state.currentUser={isGuest:true,loginName:'guest'};renderUserProfilePopover()`);
-  assert.match(app.document.querySelector('#userProfilePopover').textContent, /访客身份/);
+  assert.match(app.document.querySelector('#userProfilePopover').textContent, /Guest/);
   await app.evaluate(`renderPersonalSettings()`);
-  assert.match(app.document.querySelector('#personalSettingsContent').textContent, /登录后即可管理自己的 Git Token 和 API Key/);
+  assert.match(app.document.querySelector('#personalSettingsContent').textContent, /Sign in to manage your own Git tokens and API keys/);
   app.evaluate(`switchView('guide')`);
-  assert.match(body.textContent, /请先登录/);
+  assert.match(body.textContent, /Sign in first/);
   app.evaluate(`openCommandPalette()`);
   const commandSearch = app.document.querySelector('#commandSearch');
-  commandSearch.value = '项目配置';
+  commandSearch.value = 'Project configuration';
   app.evaluate(`renderCommandResults()`);
-  assert.match(app.document.querySelector('#commandResults').textContent, /项目配置/);
+  assert.match(app.document.querySelector('#commandResults').textContent, /Project configuration/);
   app.evaluate(`moveCommandSelection(1);closeCommandPalette()`);
   assert.equal(app.document.querySelector('#commandPalette').hidden, true);
 
@@ -274,9 +281,9 @@ test('Cursor and CodeBuddy setup snippets use URL-based remote server configs', 
   }
 });
 
-// renderAll() repaints every page; only the 访问密钥 page may ask for the token
+// renderAll() repaints every page; only the access keys page may ask for the token
 // list, since Bearer sessions get 401 there and would leave it stuck on error.
-test('the token list is only fetched once 访问密钥 is opened', async (t) => {
+test('the token list is only fetched once the access keys page is opened', async (t) => {
   const app = await loadApp({ hash: '#/bots' });
   t.after(app.close);
   await settle(8);
@@ -288,7 +295,7 @@ test('the token list is only fetched once 访问密钥 is opened', async (t) => 
   app.router.get('/api/auth/tokens', []);
   app.evaluate(`switchView('guide')`);
   await settle(6);
-  assert.equal(tokenCalls(), 1, 'opening 访问密钥 loads it');
+  assert.equal(tokenCalls(), 1, 'opening the access keys page loads it');
   assert.equal(app.evaluate(`state.accessTokensStatus`), 'ready');
   app.evaluate(`renderAll()`);
   await settle(4);

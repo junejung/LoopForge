@@ -5,7 +5,7 @@
 // callers (localStorage keys, hidden inputs, form fields).
 (() => {
   const DEFAULT_MODEL = 'default';
-  const FAMILY_MARK = {claude:'',gpt:'',glm:'智',gemini:'G',kimi:'K',deepseek:'D',minimax:'M',hunyuan:'混',mimo:'Mi',echo:'E',other:'AI'};
+  const FAMILY_MARK = {claude:'',gpt:'',glm:lfT('智','Z'),gemini:'G',kimi:'K',deepseek:'D',minimax:'M',hunyuan:lfT('混','H'),mimo:'Mi',echo:'E',other:'AI'};
   const FAMILY_ICON = {
     claude:'/images/credentials/claude.svg',
     codebuddy:'/images/credentials/codebuddy.svg',
@@ -71,7 +71,7 @@
     const value = id || DEFAULT_MODEL;
     const listed = catalog.models.find(m => m.id === value || ('codebuddy:' + m.id === value && !m.engine));
     if (listed) return {...listed, id: value};
-    return {id: value, family: familyOf(value), name: value === DEFAULT_MODEL ? '默认' : value};
+    return {id: value, family: familyOf(value), name: value === DEFAULT_MODEL ? lfT('默认', 'Default') : value};
   }
   function concreteModelId(id) {
     const value = String(id || '').trim();
@@ -117,7 +117,7 @@
     const icon = toggle.querySelector('.ai-model-icon');
     if (icon) fillModelIcon(icon, item?.family || familyOf(id), id);
     const label = toggle.querySelector('[data-model-label]');
-    if (label) label.textContent = item?.name || id || '选择模型';
+    if (label) label.textContent = item?.name || id || lfT('选择模型', 'Select model');
     const credits = creditLabel(item);
     toggle.title = credits ? `${item?.name || id} ${credits}` : (item?.name || id || '');
   }
@@ -161,8 +161,8 @@
     renderOptions(menu, catalog.models || [], selectedId, onPick);
   }
   function featurePickerHTML(modelName = '') {
-    return `<select class="select" data-feature-executor aria-label="选择执行器" disabled><option value="">执行器</option></select>
-      <select class="select" data-feature-model ${modelName ? 'name="' + modelName + '"' : ''} aria-label="选择模型" disabled><option value="">模型</option></select>`;
+    return `<select class="select" data-feature-executor aria-label="${lfT('选择执行器', 'Choose executor')}" disabled><option value="">${lfT('执行器', 'Executor')}</option></select>
+      <select class="select" data-feature-model ${modelName ? 'name="' + modelName + '"' : ''} aria-label="${lfT('选择模型', 'Select model')}" disabled><option value="">${lfT('模型', 'Model')}</option></select>`;
   }
   function qualifiedModel(engine, id) {
     return id.startsWith(engine + ':') ? id : engine + ':' + id;
@@ -212,11 +212,11 @@
           engines.find(item => item.models.length && !item.unavailable) || engines[0];
       }
       executor.replaceChildren(...engines.map(item => {
-        const option = new Option(item.unavailable ? `${item.name}（未配置）` : item.name, item.id);
+        const option = new Option(item.unavailable ? lfT(`${item.name}（未配置）`, `${item.name} (not configured)`) : item.name, item.id);
         option.disabled = item.unavailable || !item.models.length;
         return option;
       }));
-      if (!engine) executor.prepend(new Option('暂无可用执行器', ''));
+      if (!engine) executor.prepend(new Option(lfT('暂无可用执行器', 'No executors available'), ''));
       executor.value = engine?.id || '';
       executor.disabled = readOnly || !engines.some(item => item.models.length && !item.unavailable);
 
@@ -225,7 +225,7 @@
         const items = current?.models || [];
         const next = value || preferredFeatureModel(source, current?.id, items);
         models.replaceChildren(...items.map(item => new Option(item.name || item.id, item.id)));
-        if (!items.length) models.append(new Option('暂无可选模型', ''));
+        if (!items.length) models.append(new Option(lfT('暂无可选模型', 'No models available'), ''));
         models.value = next;
         models.disabled = readOnly || current?.unavailable || !items.length;
       };
@@ -239,14 +239,14 @@
       models.onchange = () => onChange?.(models.value);
     }).catch(() => {
       if (!host.isConnected) return;
-      executor.options[0].text = '暂无可用执行器';
-      models.options[0].text = '暂无可选模型';
+      executor.options[0].text = lfT('暂无可用执行器', 'No executors available');
+      models.options[0].text = lfT('暂无可选模型', 'No models available');
     });
     return host.modelPickerReady;
   }
   async function fetchCatalog(path = '/api/assistant/models') {
     const resp = await fetch(path, {headers: {Accept: 'application/json'}, credentials: 'same-origin'});
-    if (!resp.ok) throw new Error(`模型列表加载失败（${resp.status}）`);
+    if (!resp.ok) throw new Error(lfT(`模型列表加载失败（${resp.status}）`, `Failed to load models (${resp.status})`));
     return resp.json();
   }
   // Share the in-flight request and retain the last catalog on a refresh failure.

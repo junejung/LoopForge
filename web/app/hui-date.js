@@ -9,8 +9,9 @@
   const doc = typeof document !== 'undefined' ? document : null;
   const supported = !!(doc && typeof doc.createElement === 'function' && typeof MutationObserver === 'function');
   const instances = new WeakMap();
-  const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-  const PLACEHOLDER = '选择日期';
+  const WEEKDAYS = [lfT('一', 'Mo'), lfT('二', 'Tu'), lfT('三', 'We'), lfT('四', 'Th'), lfT('五', 'Fr'), lfT('六', 'Sa'), lfT('日', 'Su')];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const PLACEHOLDER = lfT('选择日期', 'Select date');
   let serial = 0;
 
   const pad = n => String(n).padStart(2, '0');
@@ -98,14 +99,14 @@
     const panel = el('div', 'hui-date-panel');
     panel.id = id + 'Panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', '选择日期');
+    panel.setAttribute('aria-label', lfT('选择日期', 'Select date'));
     panel.inert = true;
     const head = el('div', 'hui-date-head');
-    const prev = button('hui-date-nav', null, '上个月');
+    const prev = button('hui-date-nav', null, lfT('上个月', 'Previous month'));
     prev.appendChild(icon('chevron-left'));
     const title = el('b', 'hui-date-title');
     title.setAttribute('aria-live', 'polite');
-    const next = button('hui-date-nav', null, '下个月');
+    const next = button('hui-date-nav', null, lfT('下个月', 'Next month'));
     next.appendChild(icon('chevron-right'));
     head.appendChild(prev);
     head.appendChild(title);
@@ -113,8 +114,8 @@
     const grid = el('div', 'hui-date-grid');
     grid.setAttribute('role', 'grid');
     const foot = el('div', 'hui-date-foot');
-    const clear = button('hui-date-action', '清除');
-    const todayButton = button('hui-date-action', '今天');
+    const clear = button('hui-date-action', lfT('清除', 'Clear'));
+    const todayButton = button('hui-date-action', lfT('今天', 'Today'));
     foot.appendChild(clear);
     foot.appendChild(todayButton);
     panel.appendChild(head);
@@ -162,7 +163,7 @@
       value.classList.toggle('is-placeholder', !current);
       trigger.disabled = !!input.disabled || !!input.readOnly;
       trigger.hidden = !!input.hidden || input.style?.display === 'none';
-      trigger.setAttribute('aria-label', label() + (current ? '：' + current : ''));
+      trigger.setAttribute('aria-label', label() + (current ? lfT('：', ': ') + current : ''));
       if (open && trigger.disabled) close(false);
       else if (open) render();
     }
@@ -171,7 +172,7 @@
       const now = today();
       const y = view.getFullYear();
       const m = view.getMonth();
-      title.textContent = y + ' 年 ' + (m + 1) + ' 月';
+      title.textContent = lfT(`${y} 年 ${m + 1} 月`, `${MONTHS[m]} ${y}`);
       const { min, max } = bounds();
       prev.disabled = !!min && new Date(y, m, 0) < min;
       next.disabled = !!max && new Date(y, m + 1, 1) > max;

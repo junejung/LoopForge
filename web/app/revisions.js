@@ -5,8 +5,8 @@ async function importMcpJsonFile(e){
     const data=JSON.parse(await file.text());
     const res=await api('/api/mcp-servers/import',{method:'POST',body:JSON.stringify(data)});
     (res.servers||[]).forEach(v=>{const i=(state.data.mcpServers||[]).findIndex(x=>x.id===v.id);if(i>=0)state.data.mcpServers[i]=v;else state.data.mcpServers.push(v)});
-    state.assetType='mcpServers';state.selectedAsset=res.servers?.[0]?.id||state.selectedAsset;renderAssets();toast(`已导入 ${res.imported} 个 MCP`);
-  }catch(err){toast(err.message||'JSON 无效')}
+    state.assetType='mcpServers';state.selectedAsset=res.servers?.[0]?.id||state.selectedAsset;renderAssets();toast(lfT(`已导入 ${res.imported} 个 MCP`, `Imported ${res.imported} MCP${res.imported===1?'':'s'}`));
+  }catch(err){toast(err.message||lfT('JSON 无效', 'Invalid JSON'))}
 }
 function closeRevisionHistory(){$('#revisionModal')?.classList.remove('open');state.revisionSelected=null}
 function revisionPayload(rev){
@@ -14,9 +14,9 @@ function revisionPayload(rev){
   try{return JSON.parse(rev.payload)}catch{return {}}
 }
 async function openRevisionHistory(kind,id,name){
-  if(!id)return toast('先保存再看历史');
+  if(!id)return toast(lfT('先保存再看历史', 'Save first to see the history'));
   state.revisionKind=kind;state.revisionEntity=id;state.revisionSelected=null;
-  $('#revisionTitle').textContent=`${name||id} 的版本历史`;
+  $('#revisionTitle').textContent=lfT(`${name||id} 的版本历史`, `Version history of ${name||id}`);
   const items=await api(kind==='workflow'?`/api/workflows/${encodeURIComponent(id)}/revisions`:`/api/agents/${encodeURIComponent(id)}/revisions`);
   state.revisionItems=items||[];
   $('#revisionList').innerHTML=items.length?items.map(r=>{
@@ -25,8 +25,8 @@ async function openRevisionHistory(kind,id,name){
     const summary=unpublished?r.name:r.summary||r.name;
     const version=unpublished?(workflow.status==='archived'?lfT('已归档','Archived'):lfT('草稿','Draft')):`v${r.version}`;
     return `<button type="button" class="revision-item" data-rev="${escapeHTML(r.id)}"><b>${escapeHTML(summary)}</b><small>${version}${r.revision?` · #${r.revision}`:''} · ${new Date(r.createdAt).toLocaleString()}</small></button>`;
-  }).join(''):'<p class="prop-hint">还没有历史。保存一次修改后才会留下上一版。</p>';
-  $('#revisionDiff').textContent='选择一个历史版本，查看和当前的差异。';
+  }).join(''):'<p class="prop-hint">'+lfT('还没有历史。保存一次修改后才会留下上一版。', 'No history yet. The previous version is kept after you save a change.')+'</p>';
+  $('#revisionDiff').textContent=lfT('选择一个历史版本，查看和当前的差异。', 'Select a version to see how it differs from the current one.');
   $('#revisionRestore').disabled=true;
   $('#revisionList').onclick=ev=>{const btn=ev.target.closest('[data-rev]');if(btn)showRevisionDiff(btn.dataset.rev)};
   $('#revisionModal').classList.add('open');
@@ -46,16 +46,16 @@ function lineDiff(oldText,newText){
   const oldLines=oldText.split('\n'),newLines=newText.split('\n'),oldSet=new Set(oldLines),newSet=new Set(newLines),out=[];
   oldLines.forEach(l=>{if(!newSet.has(l))out.push('- '+l)});
   newLines.forEach(l=>{if(!oldSet.has(l))out.push('+ '+l)});
-  return out.join('\n')||'与当前版本没有可见差异';
+  return out.join('\n')||lfT('与当前版本没有可见差异', 'No visible difference from the current version');
 }
 async function restoreSelectedRevision(){
   const id=state.revisionSelected;if(!id)return;
-  if(!await afConfirm({title:'版本回退确认',message:'回退会把当前定义换成这一版，并再记一条新历史。已经跑完的 LOOP 不受影响。继续？',confirmText:'确认回退',isDanger:true}))return;
+  if(!await afConfirm({title:lfT('版本回退确认', 'Restore this version'),message:lfT('回退会把当前定义换成这一版，并再记一条新历史。已经跑完的 LOOP 不受影响。继续？', 'Restoring replaces the current definition with this version and records a new history entry. LOOPs that have already run are not affected. Continue?'),confirmText:lfT('确认回退', 'Restore'),isDanger:true}))return;
   try{
     const kind=state.revisionKind,entity=state.revisionEntity;
     const saved=await api(kind==='workflow'?`/api/workflows/${encodeURIComponent(entity)}/revisions/${encodeURIComponent(id)}/restore`:`/api/agents/${encodeURIComponent(entity)}/revisions/${encodeURIComponent(id)}/restore`,{method:'POST',body:'{}'});
     if(kind==='workflow'){state.workflow=clone(saved);const i=state.data.workflows.findIndex(w=>w.id===saved.id);if(i>=0)state.data.workflows[i]=clone(saved);markWorkflowClean();renderAll()}
     else{const i=state.data.agents.findIndex(a=>a.id===saved.id);if(i>=0)state.data.agents[i]=saved;else state.data.agents.push(saved);selectAgent(saved,true)}
-    closeRevisionHistory();toast('已回退到所选版本');
+    closeRevisionHistory();toast(lfT('已回退到所选版本', 'Restored the selected version'));
   }catch(err){toast(err.message)}
 }

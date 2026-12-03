@@ -154,7 +154,7 @@
     searchBar.appendChild(icon('search'));
     searchBar.appendChild(search);
     const list = el('div', 'hui-select-options');
-    const empty = el('div', 'hui-select-empty', '没有匹配的选项');
+    const empty = el('div', 'hui-select-empty', lfT('没有匹配的选项', 'No matching options'));
     empty.hidden = true;
     panel.appendChild(searchBar);
     panel.appendChild(list);

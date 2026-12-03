@@ -19,7 +19,7 @@ test('boots with platform-shaped data and renders every routed view', async (t) 
   }
   assert.ok(app.router.calls.some((call) => call.path === '/api/bootstrap'));
   assert.ok(app.document.querySelectorAll('.view').length > 10);
-  assert.equal(app.document.querySelector('#pageTitle').textContent, '定时任务');
+  assert.equal(app.document.querySelector('#pageTitle').textContent, 'Scheduled tasks');
   assert.ok(app.document.querySelector('#knowledgeView'), 'knowledgeView exists');
   assert.ok(app.document.querySelector('[data-view="knowledge"]'), 'knowledge nav entry exists');
   for (const removed of ['metrics', 'businessDomains', 'businessDomainManagement']) {
@@ -54,4 +54,12 @@ test('run status filter buttons switch the active filter', async (t) => {
     assert.equal(app.evaluate('state.runFilter'), filter);
     assert.ok(app.document.querySelector(`#runFilters [data-run-filter="${filter}"]`).classList.contains('active'), filter);
   }
+});
+
+test('the page title follows the selected Chinese language', async (t) => {
+  const app = await loadApp({ lang: 'zh' });
+  t.after(app.close);
+  app.evaluate(`switchView('aiSchedules')`);
+  await settle(2);
+  assert.equal(app.document.querySelector('#pageTitle').textContent, '定时任务'); // i18n:zh-fixture
 });

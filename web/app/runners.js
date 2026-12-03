@@ -12,7 +12,7 @@ function openRunModal(workflowId,{dependenciesOnly=false,projectId=state.project
   const select=$('#runWorkflowChoice'),workflows=runnableWorkflowOptions();
   const chosen=(state.data?.workflows||[]).find(w=>w.id===workflowId)||state.workflow?.id===workflowId&&state.workflow;
   if(chosen&&!workflows.some(w=>w.id===chosen.id)&&(dependenciesOnly||!chosen.revision))workflows.unshift(chosen);
-  select.innerHTML=workflows.map(w=>`<option value="${escapeHTML(w.id)}" ${w.id===workflowId?'selected':''}>${escapeHTML(w.name)}</option>`).join('')||'<option value="">暂无可运行 LOOP</option>';
+  select.innerHTML=workflows.map(w=>`<option value="${escapeHTML(w.id)}" ${w.id===workflowId?'selected':''}>${escapeHTML(w.name)}</option>`).join('')||'<option value="">'+lfT('暂无可运行 LOOP', 'No runnable LOOPs')+'</option>';
   select.disabled=dependenciesOnly;
   const project=(state.data?.projects||[]).find(p=>p.id===projectId);
   const repository=$('#runRepositoryChoice');
@@ -64,7 +64,7 @@ function syncRunModalPreflight(){
   });
 }
 
-// ---------- 执行机器 ----------
+// ---------- Runners ----------
 let runnerRefreshTimer=null;
 let runnerRefreshRequest=0;
 const runnerRuntimeTests=new Set();
@@ -98,7 +98,7 @@ async function refreshRunners(silent){
     renderRunnersView();
   }catch(e){if(!silent)toast(e.message)}
 }
-// 接入命令携带一次性绑定码（10 分钟有效）：复制即用，无需先创建访问密钥。
+// The connect command carries a one-time bind code (valid for 10 minutes): copy and run it directly, no need to create an access key first.
 async function ensureRunnerBindCode(silent){
   const cached=state.runnerBindCode;
   if(cached&&new Date(cached.expiresAt).getTime()>Date.now()+60_000)return;
@@ -202,8 +202,8 @@ const runnerAuthDescription={
 };
 const runnerOSLabels={darwin:'macOS',linux:'Linux',windows:'Windows'};
 function runnerKeyDescription(provider){
-  if(provider==='zcode')return lfT('GLM Coding Plan 的 API Key 配合套餐专用地址可使用订阅额度，请在「个人配置」中填写。Start Plan 额度需要登录 ZCode 账号，无法通过 API Key 使用。','Enter the GLM Coding Plan API key and its dedicated endpoint in Personal Settings to use your subscription allowance. Start Plan allowance requires signing in to ZCode.');
-  return lfT('该 CLI 支持 API Key。使用服务商订阅套餐提供的 Key，执行用量会计入对应的套餐额度。请在「个人配置」中填写 API Key。','This CLI supports API keys. With a key included in your provider\'s subscription, usage counts toward that plan\'s allowance. Enter the API key in Personal Settings.');
+  if(provider==='zcode')return lfT('GLM Coding Plan 的 API Key 配合套餐专用地址可使用订阅额度，请在「个人配置」中填写。Start Plan 额度需要登录 ZCode 账号，无法通过 API Key 使用。','Enter the GLM Coding Plan API key and its dedicated endpoint in Personal settings to use your subscription allowance. Start Plan allowance requires signing in to ZCode.');
+  return lfT('该 CLI 支持 API Key。使用服务商订阅套餐提供的 Key，执行用量会计入对应的套餐额度。请在「个人配置」中填写 API Key。','This CLI supports API keys. With a key included in your provider\'s subscription, usage counts toward that plan\'s allowance. Enter the API key in Personal settings.');
 }
 function runnerPersonalCredentialConfigured(provider){
   const user=userById(state.currentUser?.id)||{};
@@ -294,7 +294,7 @@ function platformRunnerCardHTML(runner,isDefault,canSetDefault){
       <span class="runner-platform-sep" aria-hidden="true"></span>
       ${limit}
       ${runnerPrivilegedSandboxHTML(runner,runner.canEditLimit,true)}
-      ${canSetDefault?`<button type="button" class="button small ${isDefault?'ghost runner-text-button':'hui-btn-soft'}" data-runner-platform-default>${isDefault?'清除项目默认':'设为项目默认'}</button>`:''}
+      ${canSetDefault?`<button type="button" class="button small ${isDefault?'ghost runner-text-button':'hui-btn-soft'}" data-runner-platform-default>${isDefault?lfT('清除项目默认', 'Clear project default'):lfT('设为项目默认', 'Set as project default')}</button>`:''}
     </div>
   </article>`;
 }
@@ -439,11 +439,11 @@ function renderRunnersView(){
         <span class="runner-card-spacer"></span>
         ${shared?'':`<button class="button ghost small runner-text-button" type="button" data-runner-workspace-root="${escapeHTML(r.id)}" aria-haspopup="dialog" ${r.status==='online'?'':'disabled'}>${lfT('工作区目录','Workspace root')}</button>`}
         ${shared?'':`<button class="button ghost small runner-text-button" type="button" data-runner-share="${escapeHTML(r.id)}" aria-haspopup="dialog">${lfT('共享项目','Shared projects')}${r.sharedProjectIds?.length?lfT(`（${r.sharedProjectIds.length}）`,` (${r.sharedProjectIds.length})`):''}</button>`}
-        ${isPersonalDefault?'<button class="button ghost small runner-text-button" type="button" data-set-default="">清除个人默认</button>':''}
-        ${shared||r.status==='online'?'':`<button class="button ghost small runner-text-button" type="button" data-remove-runner="${escapeHTML(r.id)}" title="机器已不再使用时移除绑定">移除</button>`}
-        ${!shared&&!isPersonalDefault?`<button class="button hui-btn-soft small" type="button" ${defaultBlocker?`disabled title="${escapeHTML(defaultBlocker)}"`:''} data-set-default="${escapeHTML(r.id)}">设为个人默认</button>`:''}
-        ${isProjectDefault?'<button class="button ghost small runner-text-button" type="button" data-set-project-default="">清除项目默认</button>':''}
-        ${canSetProjectDefault?`<button class="button hui-btn-soft small" type="button" ${defaultBlocker?`disabled title="${escapeHTML(defaultBlocker)}"`:''} data-set-project-default="${escapeHTML(r.id)}">设为项目默认</button>`:''}
+        ${isPersonalDefault?'<button class="button ghost small runner-text-button" type="button" data-set-default="">'+lfT('清除个人默认', 'Clear personal default')+'</button>':''}
+        ${shared||r.status==='online'?'':`<button class="button ghost small runner-text-button" type="button" data-remove-runner="${escapeHTML(r.id)}" title="${lfT('机器已不再使用时移除绑定', 'Remove the binding once this machine is no longer in use')}">${lfT('移除', 'Remove')}</button>`}
+        ${!shared&&!isPersonalDefault?`<button class="button hui-btn-soft small" type="button" ${defaultBlocker?`disabled title="${escapeHTML(defaultBlocker)}"`:''} data-set-default="${escapeHTML(r.id)}">${lfT('设为个人默认', 'Set as personal default')}</button>`:''}
+        ${isProjectDefault?'<button class="button ghost small runner-text-button" type="button" data-set-project-default="">'+lfT('清除项目默认', 'Clear project default')+'</button>':''}
+        ${canSetProjectDefault?`<button class="button hui-btn-soft small" type="button" ${defaultBlocker?`disabled title="${escapeHTML(defaultBlocker)}"`:''} data-set-project-default="${escapeHTML(r.id)}">${lfT('设为项目默认', 'Set as project default')}</button>`:''}
       </div>
     </article>`;
   }).join('');
@@ -555,9 +555,9 @@ async function editRunnerSharing(runner){
       ?lfT('所选项目的可写成员可以在这台机器上运行代码，执行时使用各自的凭据。','Members with write access to the selected projects can run code on this machine, each with their own credentials.')
       :lfT('加入项目并获得写权限后，即可共享这台机器。','Join a project with write access to share this machine with it.');
     const ok=$('#confirmOkBtn');
-    ok.textContent='保存';
+    ok.textContent=lfT('保存', 'Save');
     ok.className='button primary';
-    $('#confirmCancelBtn').textContent='取消';
+    $('#confirmCancelBtn').textContent=lfT('取消', 'Cancel');
     setConfirmIcon('info','monitor');
     const fields=document.createElement('fieldset');
     fields.className='runner-share-projects';
@@ -581,7 +581,7 @@ async function removeRunner(runnerId){
   if(!await afConfirm({title:lfT('移除执行机器','Remove runner'),message:lfT(`确定移除 ${runner?.name||runnerId}？之后如需再用这台机器，重新复制接入命令执行即可。`,`Remove ${runner?.name||runnerId}? To use this machine again later, copy and run the connect command again.`),confirmText:lfT('移除','Remove'),isDanger:true}))return;
   try{
     await api(`/api/runners/${encodeURIComponent(runnerId)}`,{method:'DELETE'});
-    toast('已移除','ok');refreshRunners(true);
+    toast(lfT('已移除', 'Removed'),'ok');refreshRunners(true);
   }catch(err){toast(err.message)}
 }
 // Mirrors domain.Runner.DefaultSelectionBlocker so the page and
@@ -607,7 +607,7 @@ async function setDefaultRunner(runnerId,projectId='',mode=''){
   try{
     const query=projectId?`?projectId=${encodeURIComponent(projectId)}`:'';
     const out=await api('/api/runners/default'+query,{method:'PUT',body:JSON.stringify(mode?{mode}:{runnerId,mode})});
-    toast(out?.message||'已更新','ok');await refreshRunners(true);
+    toast(out?.message||lfT('已更新', 'Updated'),'ok');await refreshRunners(true);
   }catch(err){toast(err.message)}
   finally{runnerPreferenceSaving=false}
 }
@@ -645,7 +645,7 @@ async function testRunnerRuntime(runnerId,provider){
   try{
     await api('/api/runners/runtimes/test',{method:'POST',silent:true,body:JSON.stringify({runnerId,provider})});
     toast(lfT(`${runnerCLILabels[provider]} 测试通过`,`${runnerCLILabels[provider]} test passed`),'ok');
-  }catch(err){toast(`${runnerCLILabels[provider]}：${err.message}`,'err',5000)}
+  }catch(err){toast(`${runnerCLILabels[provider]}${lfT('：', ': ')}${err.message}`,'err',5000)}
   finally{
     runnerRuntimeTests.delete(key);
     renderRunnersView();
@@ -736,8 +736,8 @@ function showRunnerModels(runner,runtime){
         method:'POST',body:JSON.stringify({provider}),silent:true
       });
     }
-    ok.textContent='保存';ok.className='button primary';ok.disabled=true;
-    cancel.textContent='取消';
+    ok.textContent=lfT('保存', 'Save');ok.className='button primary';ok.disabled=true;
+    cancel.textContent=lfT('取消', 'Cancel');
     setConfirmIcon('info','layers');
     let saving=false;
     const syncSave=()=>{if(!saving)ok.disabled=!credentialCatalogDirty(catalog)};
@@ -775,7 +775,7 @@ function showRunnerModels(runner,runtime){
       saving=true;
       ok.disabled=true;
       cancel.disabled=true;
-      ok.textContent='保存中…';
+      ok.textContent=lfT('保存中…', 'Saving…');
       catalog.inert=true;
       try{
         if(separateCatalog){
@@ -792,7 +792,7 @@ function showRunnerModels(runner,runtime){
       }catch(err){
         if(panel.isConnected){
           toast(err.message,'err');
-          ok.textContent='保存';ok.disabled=false;cancel.disabled=false;catalog.inert=false;
+          ok.textContent=lfT('保存', 'Save');ok.disabled=false;cancel.disabled=false;catalog.inert=false;
         }
       }finally{saving=false}
     };
@@ -827,7 +827,7 @@ async function checkRunnerUpdate(id){
         await followRunnerUpdate(id);
       }
     }else if(result.status==='current'){
-      toast(lfT(`Runner ${result.current||''} 已是平台当前版本`,`Runner ${result.current||''} is already the platform version`).replace('  ',' '),'ok');
+      toast(lfT(`Runner ${result.current||''} 已是平台当前版本`,`Runner ${result.current||''} is already the platform version`).replace('  ',' '),'ok'); // i18n:zh-compat zh half of the lfT pair
     }else{
       toast(result.message||lfT('暂时无法检查更新','Cannot check for updates right now'),'err',5000);
     }
@@ -864,7 +864,7 @@ async function followRunnerUpdate(id,provider){
     if(!result||result.status==='updating'||result.status==='restarting')continue;
     if(result.status==='current'||result.status==='updated'){
       const version=result.version||result.current;
-      toast(lfT(`${label}${version?' '+version:''} 已就绪`,`${label}${version?' '+version:''} is ready`),'ok');
+      toast(lfT(`${label}${version?' '+version:''} 已就绪`,`${label}${version?' '+version:''} is ready`),'ok'); // i18n:zh-compat zh half of the lfT pair
       await refreshRunners(true);
     }else if(provider&&result.status==='manual'){
       await afAlert({title:lfT(`更新 ${label}`,`Update ${label}`),message:result.message||lfT('请在执行机器上使用该 CLI 原来的安装方式更新','Update this CLI on the runner the way it was installed')});

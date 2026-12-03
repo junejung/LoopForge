@@ -1,5 +1,5 @@
-// ================= 统计图表层（ECharts） =================
-// option 构造函数均为纯函数：只读入参，不访问 DOM 或 echarts 全局，便于 node 测试。
+// ================= Analytics chart layer (ECharts) =================
+// The option builders are pure functions: they only read their arguments and never touch the DOM or the echarts global, which keeps them testable in node.
 const OBS_ECHARTS_VERSION='6.1.0';
 const OBS_ECHARTS_SRC='/vendor/echarts/echarts.min.js?v='+OBS_ECHARTS_VERSION;
 const OBS_ECHARTS_TIMEOUT_MS=8000;
@@ -8,14 +8,14 @@ const OBS_THEME_PRESETS={
   light:{c1:'#4f7cf0',c2:'#8fb0f7',c3:'#c8d7fb',c4:'#c4cad6',text:'#0f172a',muted:'#475569',muted2:'#94a3b8',line:'rgba(30,41,59,.10)',lineStrong:'rgba(30,41,59,.18)',panel:'#ffffff',panel2:'#f3f5fa',panel3:'#e8ecf4',red:'#c63c4b',green:'#059669',amber:'#b45309'},
 };
 const OBS_THEME_VARS={c1:'--c1',c2:'--c2',c3:'--c3',c4:'--c4',text:'--text',muted:'--muted',muted2:'--muted-2',line:'--line',lineStrong:'--line-strong',panel:'--panel',panel2:'--panel-2',panel3:'--panel-3',red:'--red',green:'--green',amber:'--amber'};
-const OBS_WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日'];
+const OBS_WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日']; // i18n:zh-compat Chinese half of the obsL pair in obsWeekdayLabels
 function obsWeekdayLabels(){
   return obsL(OBS_WEEKDAYS,['Mon','Tue','Wed','Thu','Fri','Sat','Sun']);
 }
-// 画布上的文字 i18n.js 改写不到，按语言直接取；单独加载本文件（node 测试）时没有 lfT，按中文。
+// Text drawn on the canvas cannot be rewritten by i18n.js, so pick the language directly; when this file is loaded on its own (node tests) lfT is absent and Chinese is used.
 function obsL(zh,en){return typeof lfT==='function'?lfT(zh,en):zh}
 let obsEChartsPromise=null;
-// 加载失败只在下一次整页挂载（重渲染/再次进入统计页）时重试，同一次渲染内的多张图共用失败结果。
+// A failed load is retried only on the next full-page mount (re-render or re-entering the analytics page); charts within the same render share the failure result.
 let obsEChartsFailed=false;
 const obsCharts=new Map();
 let obsChartSpecs={};
@@ -57,7 +57,7 @@ function obsEChartsTheme(mode){
   return theme;
 }
 
-// ---------- option 公共片段 ----------
+// ---------- Shared option fragments ----------
 function obsChartOpts(opts){
   opts=opts||{};
   return {theme:opts.theme||OBS_THEME_PRESETS.light,reduced:!!opts.reduced,fmtTokens:opts.fmtTokens||(v=>String(Math.round(Number(v)||0))),fmtCost:opts.fmtCost||(v=>'¥'+Number(v||0).toFixed(2)),fmtDuration:opts.fmtDuration||(v=>Math.round((Number(v)||0)/1000)+'s'),label:opts.label||(p=>String(p?.label||p?.date||''))};
@@ -86,12 +86,12 @@ function obsValueAxis(t,formatter,extra){
   return Object.assign({type:'value',splitNumber:4,axisLine:{show:false},axisTick:{show:false},axisLabel:{color:t.muted2,fontSize:10.5,formatter},splitLine:{lineStyle:{color:t.line,type:[3,4]}}},extra||{});
 }
 function obsBarDelay(o,step){return o.reduced?0:(idx=>idx*(step||35))}
-// rawTitle：标题是用户起的名字（如负责人），英文界面不做片段翻译。
+// rawTitle: the title is a user-chosen name (such as an owner), so English mode does not translate fragments of it.
 function obsTooltipRows(title,rows,note,rawTitle){
   return `<div class="obs-tt"><b${rawTitle?' data-i18n-skip':''}>${obsEsc(title)}</b>${rows.map(([k,v])=>`<div><span>${obsEsc(k)}</span><em>${obsEsc(v)}</em></div>`).join('')}${note?`<small>${obsEsc(note)}</small>`:''}</div>`;
 }
 
-// ---------- 趋势 ----------
+// ---------- Trend ----------
 const OBS_TREND_MODES=['tokens','comp','cost','runs','issues','rate'];
 function obsTrendModeValue(p,mode){
   if(mode==='cost')return Number(p?.costCny||0);
@@ -113,7 +113,7 @@ function obsTrendFormat(mode,o){
   if(mode==='rate')return v=>v==null?'—':Math.round(v)+'%';
   return v=>String(Math.round(Number(v)||0));
 }
-// prev 与 points 按位置对齐：prev[i] 为 points[i] 上一周期同位置的数据点，缺失为 null；全为空时不画虚线。
+// prev is aligned with points by position: prev[i] is the data point at the same position in the previous period for points[i], or null when missing; no dashed line is drawn when all are empty.
 function obsTrendPrevValues(points,prev,mode){
   if(mode==='comp'||!Array.isArray(prev))return null;
   const values=points.map((_,i)=>prev[i]?obsTrendModeValue(prev[i],mode):null);
@@ -133,23 +133,23 @@ function obsTrendOption(points,mode,sel,prev,opts){
     const p=points[idx];
     if(!p)return '';
     const rate=obsTrendModeValue(p,'rate'),hit=obsTrendCacheHit(p);
-    const rows=[['Token',o.fmtTokens(p.tokens)],['成本',o.fmtCost(p.costCny)],['运行',String(p.runs||0)],['需求',String(p.issues||0)],['成功率',rate==null?'—':rate.toFixed(0)+'%'],['缓存命中',hit==null?'—':hit.toFixed(0)+'%']];
-    if(mode==='comp')rows.splice(1,0,['输入',o.fmtTokens(p.inputTokens)],['输出',o.fmtTokens(p.outputTokens)],['缓存读',o.fmtTokens(p.cacheReadTokens)],['缓存写',o.fmtTokens(p.cacheWriteTokens)]);
+    const rows=[['Token',o.fmtTokens(p.tokens)],[obsL('成本', 'Cost'),o.fmtCost(p.costCny)],[obsL('运行', 'Runs'),String(p.runs||0)],[obsL('需求', 'Requirements'),String(p.issues||0)],[obsL('成功率', 'Success rate'),rate==null?'—':rate.toFixed(0)+'%'],[obsL('缓存命中', 'Cache hit rate'),hit==null?'—':hit.toFixed(0)+'%']];
+    if(mode==='comp')rows.splice(1,0,[obsL('输入', 'Input'),o.fmtTokens(p.inputTokens)],[obsL('输出', 'Output'),o.fmtTokens(p.outputTokens)],[obsL('缓存读', 'Cache read'),o.fmtTokens(p.cacheReadTokens)],[obsL('缓存写', 'Cache write'),o.fmtTokens(p.cacheWriteTokens)]);
     const pp=mode!=='comp'&&prevValues?prev[idx]:null;
     const pv=pp?obsTrendModeValue(pp,mode):null;
-    if(pv!=null)rows.push([`上一周期 ${o.label(pp)}`,fmt(pv)]);
-    return obsTooltipRows(labels[idx],rows,'点击查看该时段');
+    if(pv!=null)rows.push([obsL(`上一周期 ${o.label(pp)}`, `Previous period ${o.label(pp)}`),fmt(pv)]);
+    return obsTooltipRows(labels[idx],rows,obsL('点击查看该时段', 'Click to view this period'));
   }};
   const selArea=selIdx>=0?{silent:true,itemStyle:{color:t.text,opacity:.05},data:[[{xAxis:labels[selIdx]},{xAxis:labels[selIdx]}]]}:undefined;
   let series;
   if(mode==='comp'){
-    const parts=[['输入','inputTokens',t.c1],['输出','outputTokens',t.c2],['缓存读','cacheReadTokens',t.c3],['缓存写','cacheWriteTokens',t.c4]];
+    const parts=[[obsL('输入', 'Input'),'inputTokens',t.c1],[obsL('输出', 'Output'),'outputTokens',t.c2],[obsL('缓存读', 'Cache read'),'cacheReadTokens',t.c3],[obsL('缓存写', 'Cache write'),'cacheWriteTokens',t.c4]];
     series=parts.map(([name,field,color],i)=>({name,type:'line',stack:'tokens',symbol:'none',smooth:false,lineStyle:{width:0},areaStyle:{color,opacity:1},itemStyle:{color},data:points.map(p=>Number(p?.[field]||0)),animationDelay:o.reduced?0:i*90,markArea:i===0?selArea:undefined}));
   }else{
     const values=points.map(p=>obsTrendModeValue(p,mode));
     series=[
-      ...(prevValues?[{name:'上一周期',type:'line',symbol:'none',silent:true,z:1,lineStyle:{color:t.muted2,width:1.5,type:'dashed'},itemStyle:{color:t.muted2},data:prevValues,connectNulls:false,animationDelay:o.reduced?0:300}]:[]),
-      {name:'本期',type:'line',symbol:'circle',symbolSize:points.length>16?0:5,showSymbol:points.length<=16,z:2,lineStyle:{color:t.c1,width:1.8},itemStyle:{color:t.c1,borderColor:t.panel,borderWidth:1.5},areaStyle:{color:t.c1,opacity:.08},data:values,connectNulls:true,animationDuration:o.reduced?0:900,
+      ...(prevValues?[{name:obsL('上一周期', 'Previous period'),type:'line',symbol:'none',silent:true,z:1,lineStyle:{color:t.muted2,width:1.5,type:'dashed'},itemStyle:{color:t.muted2},data:prevValues,connectNulls:false,animationDelay:o.reduced?0:300}]:[]),
+      {name:obsL('本期', 'Current period'),type:'line',symbol:'circle',symbolSize:points.length>16?0:5,showSymbol:points.length<=16,z:2,lineStyle:{color:t.c1,width:1.8},itemStyle:{color:t.c1,borderColor:t.panel,borderWidth:1.5},areaStyle:{color:t.c1,opacity:.08},data:values,connectNulls:true,animationDuration:o.reduced?0:900,
         markArea:selArea,
         markPoint:selIdx>=0&&values[selIdx]!=null?{symbol:'circle',symbolSize:10,silent:true,label:{show:false},itemStyle:{color:t.c1,borderColor:t.panel,borderWidth:2},data:[{coord:[selIdx,values[selIdx]]}],animation:!o.reduced}:undefined},
     ];
@@ -163,7 +163,7 @@ function obsTrendOption(points,mode,sel,prev,opts){
   });
 }
 
-// ---------- Token 去向环图 ----------
+// ---------- Token breakdown ring chart ----------
 function obsBreakdownPalette(t){return [t.c1,t.c2,t.c3,t.muted2,t.c4,t.panel3]}
 function obsBreakdownValue(row,metric){return Number(metric==='cost'?row?.costCny:row?.tokens)||0}
 function obsBreakdownTotal(rows,metric){return (rows||[]).reduce((n,r)=>n+obsBreakdownValue(r,metric),0)}
@@ -176,14 +176,14 @@ function obsBreakdownOption(rows,metric,opts){
   const total=obsBreakdownTotal(rows,metric);
   const fmt=metric==='cost'?o.fmtCost:o.fmtTokens;
   return obsChartBase(o,{
-    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>obsTooltipRows(p.name,[[metric==='cost'?'成本':'Token',fmt(p.value)],['占比',total?(p.value*100/total).toFixed(1)+'%':'—']],'点击查看明细')},
+    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>obsTooltipRows(p.name,[[metric==='cost'?obsL('成本', 'Cost'):'Token',fmt(p.value)],[obsL('占比', 'Share'),total?(p.value*100/total).toFixed(1)+'%':'—']],obsL('点击查看明细', 'Click for details'))},
     series:[{type:'pie',radius:['66%','80%'],center:['50%','50%'],avoidLabelOverlap:true,minAngle:2,padAngle:1,label:{show:false},labelLine:{show:false},itemStyle:{borderColor:t.panel,borderWidth:2},emphasis:{scale:true,scaleSize:4,label:{show:false}},
       animationType:'expansion',animationDuration:o.reduced?0:700,
       data:rows.map((r,i)=>({name:String(r.name||r.key||'—'),value:obsBreakdownValue(r,metric),itemStyle:{color:r.conversation?OBS_CONVERSATION_COLOR:pal[Math.min(i,pal.length-1)]}}))}],
   });
 }
 
-// ---------- 星期 × 小时热力图 ----------
+// ---------- Weekday x hour heatmap ----------
 function obsHeatMatrix(cells,metric){
   const grid=Array.from({length:7},()=>Array.from({length:24},()=>({runs:0,tokens:0,costCny:0})));
   for(const c of cells||[]){
@@ -210,7 +210,7 @@ function obsHeatOption(cells,metric,opts){
   const hours=Array.from({length:24},(_,h)=>String(h));
   return obsChartBase(o,{
     grid:{left:6,right:6,top:4,bottom:4,containLabel:true},
-    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>{const [h,d]=p.value;return obsTooltipRows(`${obsWeekdayLabels()[d]} ${String(h).padStart(2,'0')}:00`,[['运行',String(p.data.runs)+' 次'],['Token',o.fmtTokens(p.data.tokens)]])}},
+    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>{const [h,d]=p.value;return obsTooltipRows(`${obsWeekdayLabels()[d]} ${String(h).padStart(2,'0')}:00`,[[obsL('运行','Runs'),String(p.data.runs)+obsL(' 次',p.data.runs===1?' run':' runs')],['Token',o.fmtTokens(p.data.tokens)]])}},
     xAxis:{type:'category',data:hours,splitArea:{show:false},axisLine:{show:false},axisTick:{show:false},axisLabel:{color:t.muted2,fontSize:10,interval:5}},
     yAxis:{type:'category',data:obsWeekdayLabels(),inverse:true,axisLine:{show:false},axisTick:{show:false},axisLabel:{color:t.muted2,fontSize:10}},
     visualMap:{show:false,min:0,max:Math.max(1,max),inRange:{color:[t.panel2,t.c1]}},
@@ -219,7 +219,7 @@ function obsHeatOption(cells,metric,opts){
   });
 }
 
-// ---------- 交付漏斗 / 按负责人 ----------
+// ---------- Delivery funnel / by owner ----------
 function obsFunnelOption(stages,opts){
   const o=obsChartOpts(opts),t=o.theme;
   const list=stages||[];
@@ -250,10 +250,10 @@ function obsOwnersOption(rows,opts){
   });
 }
 
-// ---------- 研发效能 ----------
-const OBS_PHASES=[['clarification','澄清','c1'],['development','研发','c2'],['testing','测试','c3']];
+// ---------- Engineering efficiency ----------
+const OBS_PHASES=[['clarification',obsL('澄清', 'Clarification'),'c1'],['development',obsL('研发', 'Development'),'c2'],['testing',obsL('测试', 'Testing'),'c3']];
 const OBS_PHASE_TOP_LABEL_MAX=45;
-// 柱高 = 当日三阶段均值之和；三段全空的日期为 null（不画柱）。point.total 是逐条求和后再平均，口径不同，只在悬停中单列。
+// Bar height = sum of the day's three stage means; days where all three stages are empty are null (no bar). point.total is summed per item and then averaged, so its definition differs and it is listed separately in the tooltip.
 function obsPhaseSums(points){
   return (points||[]).map(p=>OBS_PHASES.some(([k])=>p?.[k]!=null)?OBS_PHASES.reduce((n,[k])=>n+(Number(p[k])||0),0):null);
 }
@@ -272,7 +272,7 @@ function obsPhaseStackOption(points,opts){
   const delay=obsBarDelay(o,points.length>60?4:30);
   const series=OBS_PHASES.map(([key,name,color],i)=>({name,type:'bar',stack:'phase',barMaxWidth:36,itemStyle:{color:t[color],borderRadius:i===OBS_PHASES.length-1?[2,2,0,0]:0},
     data:points.map((p,j)=>sums[j]==null?null:(p[key]==null?0:Number(p[key]))),animationDelay:delay}));
-  series.push({name:'合计',type:'bar',stack:'phase',silent:true,barMaxWidth:36,itemStyle:{color:'transparent'},data:sums.map(v=>v==null?null:0),animationDelay:delay,
+  series.push({name:obsL('合计', 'Total'),type:'bar',stack:'phase',silent:true,barMaxWidth:36,itemStyle:{color:'transparent'},data:sums.map(v=>v==null?null:0),animationDelay:delay,
     label:{show:points.length<=OBS_PHASE_TOP_LABEL_MAX,position:'top',color:t.text,fontWeight:600,fontSize:11,formatter:p=>sums[p.dataIndex]==null?'':fd(sums[p.dataIndex])}});
   return obsChartBase(o,{
     grid:{left:6,right:8,top:34,bottom:4,containLabel:true},
@@ -327,14 +327,14 @@ function obsMetricTrendOption(points,spec,opts){
     series,
   });
 }
-// slices: [{label,value}]；opts.center = {value, unit} 显示在环心。颜色按原始下标取，0 值分片不画但保留图例对应关系。
+// slices: [{label,value}]; opts.center = {value, unit} is shown in the ring center. Colors are picked by original index; zero-value slices are not drawn but keep their legend mapping.
 function obsSliceDonutOption(slices,opts){
   const o=obsChartOpts(opts),t=o.theme,pal=obsBreakdownPalette(t);
   const list=(Array.isArray(slices)?slices:[]).map((s,i)=>({name:String(s?.label??s?.name??'—'),value:Math.max(0,Number(s?.value)||0),itemStyle:{color:pal[Math.min(i,pal.length-1)]}}));
   const total=list.reduce((n,s)=>n+s.value,0);
   const center=opts&&opts.center;
   const extra={
-    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>obsTooltipRows(p.name,[['数量',String(p.value)],['占比',total?(p.value*100/total).toFixed(1)+'%':'—']])},
+    tooltip:{...obsTooltipBase(t),trigger:'item',formatter:p=>obsTooltipRows(p.name,[[obsL('数量', 'Count'),String(p.value)],[obsL('占比', 'Share'),total?(p.value*100/total).toFixed(1)+'%':'—']])},
     series:[{type:'pie',radius:['68%','82%'],center:['50%','50%'],avoidLabelOverlap:true,minAngle:2,padAngle:1,label:{show:false},labelLine:{show:false},itemStyle:{borderColor:t.panel,borderWidth:2},emphasis:{scale:true,scaleSize:4,label:{show:false}},
       animationType:'expansion',animationDuration:o.reduced?0:700,data:list.filter(s=>s.value>0)}],
   };
@@ -342,12 +342,12 @@ function obsSliceDonutOption(slices,opts){
   return obsChartBase(o,extra);
 }
 
-// ---------- 挂载、释放与重播 ----------
+// ---------- Mounting, disposal and replay ----------
 // spec: {option(theme,reduced), fallback()->html, empty, on:{event:fn}, axisClick(idx), mounted(entry)}
 function obsChartSlot(key,spec,height){
   obsChartSpecs[key]=spec||{};
   const empty=!spec||spec.empty;
-  return `<div class="obs-chart" data-obs-chart="${obsEsc(key)}" style="height:${Number(height)||240}px"${empty?' data-empty="1"':''}>${empty?`<div class="obs-chart-empty">${obsEsc(spec?.emptyText||'暂无数据')}</div>`:'<div class="obs-chart-skeleton" aria-hidden="true"></div>'}</div>`;
+  return `<div class="obs-chart" data-obs-chart="${obsEsc(key)}" style="height:${Number(height)||240}px"${empty?' data-empty="1"':''}>${empty?`<div class="obs-chart-empty">${obsEsc(spec?.emptyText||obsL('暂无数据', 'No data'))}</div>`:'<div class="obs-chart-skeleton" aria-hidden="true"></div>'}</div>`;
 }
 function obsChartEntry(key){return obsCharts.get(key)||null}
 function obsChartCount(){return obsCharts.size}
@@ -440,11 +440,11 @@ function obsBindChartEvents(entry){
 function obsChartFallback(el,spec){
   let html='';
   try{html=typeof spec.fallback==='function'?spec.fallback():''}catch(e){html=''}
-  el.innerHTML=html||'<div class="obs-chart-empty">图表暂不可用</div>';
+  el.innerHTML=html||'<div class="obs-chart-empty">'+obsL('图表暂不可用','Chart unavailable')+'</div>';
   el.classList.add('is-fallback');
   el.style.height='auto';
   const head=el.closest('[data-obs-card]')?.querySelector('.obs-card-head');
-  if(head&&!head.querySelector('.obs-fallback-badge'))head.querySelector('.obs-card-tools')?.insertAdjacentHTML('afterbegin','<span class="obs-fallback-badge" title="图表库未加载，显示简版图表">简版图表</span>');
+  if(head&&!head.querySelector('.obs-fallback-badge'))head.querySelector('.obs-card-tools')?.insertAdjacentHTML('afterbegin',`<span class="obs-fallback-badge" title="${obsL('图表库未加载，显示简版图表','The chart library did not load; showing a simplified chart')}">${obsL('简版图表','Simplified chart')}</span>`);
 }
 function obsDisposeChart(key){
   const entry=obsCharts.get(key);

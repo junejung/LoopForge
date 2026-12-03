@@ -113,7 +113,8 @@ func TestProfilePopoverOwnsThemeSwitcher(t *testing.T) {
 	}
 	for _, want := range []string{
 		`role="radiogroup"`, `role="radio"`, `data-theme-pref="${value}"`,
-		`['light', 'sun', '浅色']`, `['dark', 'moon', '深色']`, `['system', 'monitor', '跟随系统']`,
+		// i18n:zh-compat: the Chinese halves of the lfT pairs
+		`['light', 'sun', lfT('浅色','Light')]`, `['dark', 'moon', lfT('深色','Dark')]`, `['system', 'monitor', lfT('跟随系统','System')]`,
 		`<svg class="agent-icon harness-icon" data-icon="${icon}" width="14"`,
 		"AgentFlowHarnessIcons?.hydrate(popover)", "setThemePreference(button.dataset.themePref)", "ArrowRight", "ArrowLeft",
 		"renderThemeSegment()",

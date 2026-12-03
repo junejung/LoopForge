@@ -16,6 +16,7 @@ test('issue list helpers filter, format, parse repositories, and persist edits',
   const result = structuredClone(await app.evaluate(`(async () => {
     state.data.gongfengHost='git.review.test:8443';
     state.data.projects[0].key='ATL';
+    // i18n:zh-fixture: full-width brackets, colon and comma are the input under test
     state.data.issues=[
       {id:'a',projectId:'project-1',number:12,title:'【Bug】 Login: fails!',description:'Safari only',
        source:'local',status:'todo',priority:'urgent',assigneeUserId:'user-1'},
@@ -42,6 +43,7 @@ test('issue list helpers filter, format, parse repositories, and persist edits',
     ];
     const httpsCard=repoCardHTML({id:'external',provider:'https',webUrl:'https://gitlab.example.org/team/api'},false);
     const fill={name:''};const filled=fillRepositoryFromLink('ssh://git@gitlab.example.org:2222/team/api.git',fill);
+    // i18n:zh-fixture: a legacy Chinese tag still gets its tone
     const title=issueTitleMarkup('[Bug] 【前端】 broken <button>');
     const keys=[issueKeyColumnWidth([{id:'x',projectId:'project-1',number:1}]),
       issueKeyColumnWidth([{source:'tapd',externalRef:{externalId:'1234567890'}}])];
@@ -82,7 +84,7 @@ test('issue list helpers filter, format, parse repositories, and persist edits',
   assert.match(result.title, /&lt;button&gt;/);
   assert.deepEqual(result.keys, ['76px','120px']);
   assert.equal(result.workBranch, '');
-  assert.deepEqual(result.status, ['评审中','alert','紧急']);
+  assert.deepEqual(result.status, ['In review','alert','Urgent']);
   assert.equal(result.normalized, 'loginfails');
   assert.equal(result.edited.source, 'tapd');
   assert.equal(result.issues[0].sopBindings[0].workflowId, 'flow-1');
@@ -163,7 +165,7 @@ test('rerun-from-node dialog returns the selected node and human context', async
   app.router.get('/api/runs/rerun-1', { ...run, status: 'running' });
   app.evaluate(`state.data.runs=[${JSON.stringify(run)}]`);
   const promise = app.evaluate(`afRerunFromNode(state.data.runs[0],'fix')`);
-  assert.equal(app.document.querySelector('#confirmTitle').textContent, '从这里重跑');
+  assert.equal(app.document.querySelector('#confirmTitle').textContent, 'Rerun from here');
   assert.match(app.document.querySelector('#confirmMessage').textContent, /Fix/);
   app.document.querySelector('#rerunFromNodeContext').value = 'retry failing unit test';
   app.document.querySelector('#confirmOkBtn').click();
@@ -181,6 +183,7 @@ test('rerun-from-node dialog returns the selected node and human context', async
   assert.equal(app.router.calls.filter(c => c.path.endsWith('/sops')).at(-1).body.bindings.length, 2);
   await app.evaluate(`moveIssueSOP('issue-1','second-flow',-1)`);
   await app.evaluate(`setIssueSOPOwner('issue-1','flow-1',7)`);
+  // i18n:zh-fixture: the handoff list also splits on the full-width comma
   await app.evaluate(`setIssueSOPHandoff('issue-1','flow-1','frontend，backend')`);
   await app.evaluate(`removeIssueSOP('issue-1','second-flow')`);
   app.evaluate(`window.afPrompt=async()=> 'focus failed test'`);

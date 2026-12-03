@@ -14,13 +14,13 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
   const head = document.createElement('div');
   head.className = 'kr-head';
   const title = document.createElement('h3');
-  title.textContent = '关联我的知识库';
+  title.textContent = lfT('关联我的知识库', 'Link my knowledge');
   const lead = document.createElement('p');
   lead.className = 'kr-lead';
-  lead.textContent = '选择当前对话、节点或本次运行可只读检索的个人知识库连接器。';
+  lead.textContent = lfT('选择当前对话、节点或本次运行可只读检索的个人知识库连接器。', 'Choose which personal knowledge connectors this conversation, step, or run can search in read-only mode.');
   const sublead = document.createElement('p');
   sublead.className = 'kr-sublead';
-  sublead.textContent = '仅展示你本人已启用的连接器；凭证加密托管在服务端，不会进入执行沙箱，且只放行只读工具。';
+  sublead.textContent = lfT('仅展示你本人已启用的连接器；凭证加密托管在服务端，不会进入执行沙箱，且只放行只读工具。', 'Only the connectors you have enabled are shown. Credentials stay encrypted on the server, never enter the sandbox, and only read-only tools are allowed.');
   head.append(title, lead, sublead);
 
   const list = document.createElement('div');
@@ -35,12 +35,12 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.className = 'button ghost';
-  cancel.textContent = '取消';
+  cancel.textContent = lfT('取消', 'Cancel');
   cancel.onclick = () => dialog.close();
   const apply = document.createElement('button');
   apply.type = 'button';
   apply.className = 'button primary';
-  apply.textContent = '保存';
+  apply.textContent = lfT('保存', 'Save');
   apply.disabled = true;
   footer.append(cancel, apply);
 
@@ -53,7 +53,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
   const load = async path => {
     const sep = project ? (path.includes('?') ? '&' : '?') + 'projectId=' + encodeURIComponent(project) : '';
     const response = await fetch(path + sep);
-    if (!response.ok) throw new Error('知识库列表加载失败');
+    if (!response.ok) throw new Error(lfT('知识库列表加载失败', 'Failed to load knowledge bases'));
     return response.json();
   };
 
@@ -70,7 +70,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
   };
 
   try {
-    status.textContent = '正在加载你的知识库连接器…';
+    status.textContent = lfT('正在加载你的知识库连接器…', 'Loading your knowledge connectors…');
     const rawOptions = await load('/api/knowledge/reference-options');
     const options = Array.isArray(rawOptions) ? [...rawOptions] : [];
     for (const ref of (refs || [])) {
@@ -107,11 +107,11 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
       scopeField.className = 'kr-field';
       const scopeLabel = document.createElement('span');
       scopeLabel.className = 'kr-label';
-      scopeLabel.textContent = '可检索范围';
+      scopeLabel.textContent = lfT('可检索范围', 'Search scope');
       const mode = document.createElement('select');
       mode.className = 'kr-control';
-      mode.add(new Option('该连接器可读的全部来源', 'all'));
-      mode.add(new Option('仅指定子知识库', 'allowlist'));
+      mode.add(new Option(lfT('该连接器可读的全部来源', 'All readable sources in this connector'), 'all'));
+      mode.add(new Option(lfT('仅指定子知识库', 'Selected sub-sources only'), 'allowlist'));
       mode.value = (previous?.mode === 'allowlist' || previous?.sources?.length) ? 'allowlist' : 'all';
       scopeField.append(scopeLabel, mode);
 
@@ -121,7 +121,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
       allowLabelRow.className = 'kr-label-row';
       const allowLabel = document.createElement('span');
       allowLabel.className = 'kr-label';
-      allowLabel.textContent = '选择子知识库';
+      allowLabel.textContent = lfT('选择子知识库', 'Select sub-sources');
       const allowCount = document.createElement('span');
       allowCount.className = 'kr-count';
       allowLabelRow.append(allowLabel, allowCount);
@@ -132,10 +132,10 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
       const adv = document.createElement('details');
       adv.className = 'kr-advanced';
       const advSum = document.createElement('summary');
-      advSum.textContent = '高级：手动输入或查看来源 ID';
+      advSum.textContent = lfT('高级：手动输入或查看来源 ID', 'Advanced: edit or inspect source IDs');
       const sourcesInput = document.createElement('input');
       sourcesInput.className = 'kr-control';
-      sourcesInput.placeholder = '来源 ID，以逗号分隔';
+      sourcesInput.placeholder = lfT('来源 ID，以逗号分隔', 'Source IDs, comma-separated');
       sourcesInput.dataset.i18nData = '';
       sourcesInput.setAttribute('aria-label', lfT(`${s.name || s.id}允许的来源 ID`, `Allowed source IDs for ${s.name || s.id}`));
       sourcesInput.value = (previous?.sources || []).join(', ');
@@ -162,7 +162,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
         });
         if (mode.value === 'allowlist') {
           if (ids.size === 0) {
-            allowCount.textContent = '请选择至少一个子知识库';
+            allowCount.textContent = lfT('请选择至少一个子知识库', 'Select at least one sub-source');
             allowCount.className = 'kr-count warn';
           } else {
             allowCount.textContent = lfT(`已选 ${ids.size} 个子知识库`, `${ids.size} ${ids.size === 1 ? 'sub-source' : 'sub-sources'} selected`);
@@ -184,15 +184,15 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
 
         if (showAllow && !loaded && !s.missing) {
           loaded = true;
-          choices.innerHTML = '<div class="kr-source-row"><span class="kr-source-meta">正在加载子知识库列表…</span></div>';
+          choices.innerHTML = '<div class="kr-source-row"><span class="kr-source-meta">' + lfT('正在加载子知识库列表…', 'Loading sub-sources…') + '</span></div>';
           try {
             const response = await fetch(`/api/knowledge/connectors/${encodeURIComponent(s.id)}/sources`);
-            if (!response.ok) throw new Error('子知识库列表加载失败');
+            if (!response.ok) throw new Error(lfT('子知识库列表加载失败', 'Failed to load sub-sources'));
             const available = await response.json();
             const items = Array.isArray(available) ? available : [];
             choices.innerHTML = '';
             if (!items.length) {
-              choices.innerHTML = '<div class="kr-source-row"><span class="kr-source-meta">该连接器未返回可细分列表，可改选「全部来源」</span></div>';
+              choices.innerHTML = '<div class="kr-source-row"><span class="kr-source-meta">' + lfT('该连接器未返回可细分列表，可改选「全部来源」', 'This connector returned no sub-source list. Switch to "All readable sources" instead') + '</span></div>';
             }
             for (const source of items) {
               const info = parseSourceDisplay(source.name, source.id);
@@ -230,7 +230,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
             errRow.className = 'kr-source-row';
             const errMeta = document.createElement('span');
             errMeta.className = 'kr-source-meta';
-            errMeta.textContent = e?.message || '子知识库列表加载失败';
+            errMeta.textContent = e?.message || lfT('子知识库列表加载失败', 'Failed to load sub-sources');
             errRow.append(errMeta);
             choices.append(errRow);
           }
@@ -246,12 +246,12 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
       readers.push(silent => {
         if (!enabled.checked) return null;
         if (s.missing) {
-          if (silent) return { error: '请移除已失效连接器' };
-          throw new Error('请移除已失效连接器：' + s.name);
+          if (silent) return { error: lfT('请移除已失效连接器', 'Remove expired connectors') };
+          throw new Error(lfT('请移除已失效连接器：' + s.name, 'Remove the expired connector: ' + s.name));
         }
         const selected = mode.value === 'allowlist' ? [...selectedSet()] : [];
         if (mode.value === 'allowlist' && !selected.length) {
-          if (silent) return { error: '请选择至少一个子知识库' };
+          if (silent) return { error: lfT('请选择至少一个子知识库', 'Select at least one sub-source') };
           throw new Error(lfT(`请为「${s.name || s.id}」选择至少一个子知识库`, `Select at least one sub-source for “${s.name || s.id}”`));
         }
         return { connectorId: s.id, mode: mode.value, sources: selected };
@@ -261,11 +261,11 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
     if (options.length) {
       status.textContent = '';
     } else {
-      status.textContent = '你还没有可用的个人知识库连接器。';
+      status.textContent = lfT('你还没有可用的个人知识库连接器。', 'You have no personal knowledge connectors yet.');
       const goBtn = document.createElement('button');
       goBtn.type = 'button';
       goBtn.className = 'button ghost small kr-goto-kb';
-      goBtn.textContent = '去「我的知识库」添加连接器';
+      goBtn.textContent = lfT('去「我的知识库」添加连接器', 'Add a connector in "My knowledge"');
       goBtn.onclick = () => {
         dialog.close();
         if (typeof window.switchView === 'function') {
@@ -283,7 +283,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
     apply.onclick = async () => {
       apply.disabled = true;
       status.className = 'kr-status';
-      status.textContent = '正在校验并保存…';
+      status.textContent = lfT('正在校验并保存…', 'Validating and saving…');
       try {
         const nextRefs = readers.map(read => read(false)).filter(Boolean);
         const sep = project ? '?projectId=' + encodeURIComponent(project) : '';
@@ -294,7 +294,7 @@ window.editKnowledgeRefs = async function editKnowledgeRefs(project, refs, save)
         });
         if (!response.ok) {
           const errPayload = await response.json().catch(() => ({}));
-          throw new Error(errPayload.error || '引用校验失败');
+          throw new Error(errPayload.error || lfT('引用校验失败', 'Reference validation failed'));
         }
         await save(nextRefs);
         dialog.close();

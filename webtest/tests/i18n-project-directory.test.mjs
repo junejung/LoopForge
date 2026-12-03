@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, settle } from '../lib/load-app.mjs';
 
-const HAN = /[㐀-鿿「」，。：（）、；！？]/;
-const SECRET = '机密研发项目';
-const JOINED = '支付网关重构';
+const HAN = /[\u3400-\u9fff「」，。：（）、；！？]/; // i18n:zh-fixture
+const SECRET = '机密研发项目'; // i18n:zh-fixture
+const JOINED = '支付网关重构'; // i18n:zh-fixture
 
 // A non-member browsing the project list in English: the directory holds a
 // project they have not joined (a restricted card) next to one they are in.
@@ -32,7 +32,7 @@ async function renderList(app, filter, query = '') {
   return app.document.querySelector('#projectAdminList');
 }
 
-// What the English page shows once i18n.js has rewritten the rendered text
+// What the English page shows once i18n.js has run over the rendered text
 // (its MutationObserver is stubbed out in these tests). Names people typed stay
 // as written in either language, so they are left out before the check.
 function englishText(window, root) {
@@ -44,7 +44,7 @@ function englishText(window, root) {
 }
 const uiText = text => text.replaceAll(SECRET, '').replaceAll(JOINED, '');
 
-test('English mode translates the restricted card of a project the user has not joined', async t => {
+test('English mode shows the restricted card of a project the user has not joined in English', async t => {
   const app = await directoryApp(t);
   const host = await renderList(app, 'all');
   const card = host.querySelector('[data-project-restricted="secret"]');
@@ -58,7 +58,7 @@ test('English mode translates the restricted card of a project the user has not 
   assert.equal(open.getAttribute('aria-label'), `Open project ${JOINED}`);
 });
 
-test('English mode translates the empty project list states', async t => {
+test('English mode shows the empty project list states in English', async t => {
   const app = await directoryApp(t);
   app.evaluate("state.data.projects=[]");
   let text = englishText(app.window, await renderList(app, 'mine'));
@@ -71,13 +71,14 @@ test('English mode translates the empty project list states', async t => {
   assert.match(text, /Clear filters/);
 });
 
-test('English mode translates the project read-permission error', async t => {
+// The read-permission error text may still arrive in Chinese from older servers.
+test('English mode translates the legacy Chinese project read-permission error', async t => {
   const app = await directoryApp(t);
-  assert.equal(app.window.lfTranslate('只有项目成员、项目 Owner 或平台管理员可以查看该项目的内容'),
+  assert.equal(app.window.lfTranslate('只有项目成员、项目 Owner 或平台管理员可以查看该项目的内容'), // i18n:zh-fixture
     "Only project members, the project owner or a platform administrator can view this project's content");
 });
 
-test('English mode translates the project list search box and filter labels', async t => {
+test('English mode shows the project list search box and filter labels in English', async t => {
   const app = await directoryApp(t);
   const search = app.document.querySelector('#projectAdminSearch');
   assert.ok(search, 'the project list has a search box');
@@ -89,7 +90,7 @@ test('English mode translates the project list search box and filter labels', as
 });
 
 test('Chinese mode keeps the project card labels in Chinese', async t => {
-  const app = await loadApp();
+  const app = await loadApp({ lang: 'zh' });
   t.after(app.close);
   app.evaluate(`state.authRequired=true;state.currentUser={id:3,loginName:'applicant'};
     state.projectAdminDetailId=null;state.projectJoinLoadedAt=Date.now();activeViewName=()=> 'projects';
@@ -97,6 +98,6 @@ test('Chinese mode keeps the project card labels in Chinese', async t => {
     state.projectDirectoryLoadedAt=Date.now();state.projectAdminFilter='all';renderProjectList()`);
   await settle();
   const card = app.document.querySelector('[data-project-restricted="secret"]');
-  assert.equal(card.getAttribute('aria-label'), `未加入的项目 ${SECRET}`);
-  assert.match(card.textContent, /仅项目成员可见项目详情/);
+  assert.equal(card.getAttribute('aria-label'), `未加入的项目 ${SECRET}`); // i18n:zh-fixture
+  assert.match(card.textContent, /仅项目成员可见项目详情/); // i18n:zh-fixture
 });

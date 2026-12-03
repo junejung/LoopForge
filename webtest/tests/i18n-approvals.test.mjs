@@ -6,11 +6,11 @@ import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { loadApp, WEB_ROOT } from '../lib/load-app.mjs';
 
-const HAN = /[㐀-鿿]/;
+const HAN = /[\u3400-\u9fff]/;
 // Names a person gave the LOOP, its steps and the requirement. English mode
 // must show them as typed, never rewrite pieces of them.
-const LOOP_NAME = '走查缺陷修复 LOOP（五执行器）';
-const USER_DATA = [LOOP_NAME, '测试验证', '人工验收', '开发实现', '发起 MR', 'count_words 多个空格和换行计数错误', '只看测试报告'];
+const LOOP_NAME = '走查缺陷修复 LOOP（五执行器）'; // i18n:zh-fixture
+const USER_DATA = [LOOP_NAME, '测试验证', '人工验收', '开发实现', '发起 MR', 'count_words 多个空格和换行计数错误', '只看测试报告']; // i18n:zh-fixture
 
 const run = {
   id: 'run-gate', projectId: 'p1', status: 'waiting', workflowId: 'sweep-fix', createdAt: '2026-11-29T02:00:00Z',
@@ -18,11 +18,11 @@ const run = {
   workflowSnapshot: {
     id: 'sweep-fix', name: LOOP_NAME, version: 1, revision: 1,
     nodes: [
-      { id: 'implement', name: '开发实现', type: 'agent' },
-      { id: 'test', name: '测试验证', type: 'agent' },
-      { id: 'skipped', name: '跳过的分支', type: 'agent' },
-      { id: 'accept', name: '人工验收', type: 'approval', rejectTo: 'implement', taskPrompt: '只看测试报告' },
-      { id: 'mr', name: '发起 MR', type: 'agent' },
+      { id: 'implement', name: '开发实现', type: 'agent' }, // i18n:zh-fixture
+      { id: 'test', name: '测试验证', type: 'agent' }, // i18n:zh-fixture
+      { id: 'skipped', name: '跳过的分支', type: 'agent' }, // i18n:zh-fixture
+      { id: 'accept', name: '人工验收', type: 'approval', rejectTo: 'implement', taskPrompt: '只看测试报告' }, // i18n:zh-fixture
+      { id: 'mr', name: '发起 MR', type: 'agent' }, // i18n:zh-fixture
     ],
     edges: [
       { source: 'implement', target: 'test' }, { source: 'test', target: 'accept' },
@@ -45,7 +45,7 @@ async function approvalCard(lang) {
   app.evaluate(`
     state.currentUser={id:7,loginName:'reviewer'};
     state.data.projects=[{id:'p1',key:'SWP',name:'Sweep',ownerId:7,members:[]}];state.projectFilter='p1';
-    state.data.issues=[{id:'gh-3',projectId:'p1',number:3,source:'github',title:'count_words 多个空格和换行计数错误'}];
+    state.data.issues=[{id:'gh-3',projectId:'p1',number:3,source:'github',title:'count_words 多个空格和换行计数错误'}]; // i18n:zh-fixture
     state.data.runs=[${JSON.stringify({ ...run, events: [{ type: 'gate.waiting', nodeId: 'accept', timestamp: waitingSince }] })}];
     state.data.tasks=[{id:'task-3',runId:'run-gate',issueId:'gh-3',status:'running'}];
   `);
@@ -84,35 +84,35 @@ test('English approvals card shows a whole English gate reason and keeps LOOP an
     .find(s => s.querySelector('.callout-label')?.textContent === 'Why approval is needed');
   assert.ok(reason, `no translated reason label in: ${squash(card.textContent)}`);
   assert.equal(squash(reason.querySelector('.callout-text').textContent),
-    `The LOOP “${LOOP_NAME}” has a human approval gate at this step: “测试验证” is done, and a member with access needs to check the results and approve. ` +
-    'Approving continues to “发起 MR”; if it does not pass, send it back to “开发实现” to redo. Approval requirements: 只看测试报告');
+    `The LOOP “${LOOP_NAME}” has a human approval gate at this step: “测试验证” is done, and a member with access needs to check the results and approve. ` + // i18n:zh-fixture
+    'Approving continues to “发起 MR”; if it does not pass, send it back to “开发实现” to redo. Approval requirements: 只看测试报告'); // i18n:zh-fixture
   const meta = squash(card.querySelector('.ap-meta').textContent);
-  assert.match(meta, /Stuck at “人工验收”/);
+  assert.match(meta, /Stuck at “人工验收”/); // i18n:zh-fixture
   assert.match(meta, /Just started waiting/);
-  assert.equal(squash(card.querySelector('[data-reject]').textContent), 'Send back to “开发实现” and rerun downstream');
+  assert.equal(squash(card.querySelector('[data-reject]').textContent), 'Send back to “开发实现” and rerun downstream'); // i18n:zh-fixture
   // Apart from the user's own names, nothing on the card is left in Chinese.
   let rest = card.textContent;
   for (const name of USER_DATA) rest = rest.split(name).join('');
-  assert.ok(!HAN.test(rest), `Chinese left on the English card: ${squash(rest).match(/.{0,30}[㐀-鿿].{0,30}/)?.[0]}`);
+  assert.ok(!HAN.test(rest), `Chinese left on the English card: ${squash(rest).match(/.{0,30}[\u3400-\u9fff].{0,30}/)?.[0]}`);
 });
 
-test('Chinese approvals card keeps the original gate reason and stuck-at line', async (t) => {
-  const { app, html, reason } = await approvalCard('');
+test('Chinese-mode approvals card keeps the original gate reason and stuck-at line', async (t) => {
+  const { app, html, reason } = await approvalCard('zh');
   t.after(app.close);
   assert.equal(reason,
-    `LOOP「${LOOP_NAME}」在这一步设置了人工门禁：「测试验证」已完成，需要有权限的成员检查结果后确认，确认后继续「发起 MR」；不通过可打回到「开发实现」重做。确认要求：只看测试报告`);
+    `LOOP「${LOOP_NAME}」在这一步设置了人工门禁：「测试验证」已完成，需要有权限的成员检查结果后确认，确认后继续「发起 MR」；不通过可打回到「开发实现」重做。确认要求：只看测试报告`); // i18n:zh-fixture
   const card = new JSDOM(html).window.document.body.firstElementChild;
-  assert.match(squash(card.querySelector('.ap-meta').textContent), /·卡在「人工验收」·刚刚进入等待$/);
-  assert.match(card.textContent, /为什么需要人工确认/);
-  assert.equal(squash(card.querySelector('[data-reject]').textContent), '退回上游「开发实现」并重跑后续');
+  assert.match(squash(card.querySelector('.ap-meta').textContent), /·卡在「人工验收」·刚刚进入等待$/); // i18n:zh-fixture
+  assert.match(card.textContent, /为什么需要人工确认/); // i18n:zh-fixture
+  assert.equal(squash(card.querySelector('[data-reject]').textContent), '退回上游「开发实现」并重跑后续'); // i18n:zh-fixture
 });
 
 test('gate reason without neighbours or LOOP name and waiting time read naturally in English', async (t) => {
   const app = await loadApp({ lang: 'en' });
   t.after(app.close);
   const out = app.evaluate(`(() => {
-    const lone={workflowSnapshot:{nodes:[{id:'only',name:'确认',type:'approval'}],edges:[]}};
-    const two={workflowSnapshot:{name:'发布',nodes:[{id:'a',name:'构建'},{id:'b',name:'评审'},{id:'g',name:'门禁',type:'approval'}],
+    const lone={workflowSnapshot:{nodes:[{id:'only',name:'确认',type:'approval'}],edges:[]}}; // i18n:zh-fixture
+    const two={workflowSnapshot:{name:'发布',nodes:[{id:'a',name:'构建'},{id:'b',name:'评审'},{id:'g',name:'门禁',type:'approval'}], // i18n:zh-fixture
       edges:[{source:'a',target:'g'},{source:'b',target:'g'}]},
       nodes:{a:{status:'succeeded'},b:{status:'succeeded'}}};
     const ago=s=>({events:[{type:'gate.waiting',nodeId:'g',timestamp:new Date(Date.now()-s*1000).toISOString()}]});
@@ -120,14 +120,14 @@ test('gate reason without neighbours or LOOP name and waiting time read naturall
       lone:approvalWaitReason(lone,'only'),
       two:approvalWaitReason(two,'g'),
       wait:[30,5*60,3600,3*3600,86400,2*86400].map(s=>waitingForText(ago(s),'g')),
-      callout:approvalCalloutHTML({id:'g',name:'门禁',type:'approval',rejectTo:'a'},{status:'waiting_approval'},two.workflowSnapshot.nodes),
+      callout:approvalCalloutHTML({id:'g',name:'门禁',type:'approval',rejectTo:'a'},{status:'waiting_approval'},two.workflowSnapshot.nodes), // i18n:zh-fixture
     };
   })()`);
   assert.equal(out.lone, 'This LOOP has a human approval gate at this step, and a member with access needs to approve. Approving ends the run.');
-  assert.equal(out.two, 'The LOOP “发布” has a human approval gate at this step: “构建”, “评审” are done, and a member with access needs to check the results and approve. Approving ends the run.');
+  assert.equal(out.two, 'The LOOP “发布” has a human approval gate at this step: “构建”, “评审” are done, and a member with access needs to check the results and approve. Approving ends the run.'); // i18n:zh-fixture
   // Run detail: the step and rework target are the user's names, kept out of fragment translation.
-  assert.match(out.callout, /Step: <b data-i18n-data>门禁<\/b>/);
-  assert.match(out.callout, /data-i18n-data>Send back to “构建” and rerun downstream</);
+  assert.match(out.callout, /Step: <b data-i18n-data>门禁<\/b>/); // i18n:zh-fixture
+  assert.match(out.callout, /data-i18n-data>Send back to “构建” and rerun downstream</); // i18n:zh-fixture
   assert.deepEqual(JSON.parse(JSON.stringify(out.wait)), ['Just started waiting', 'Waiting 5 min', 'Waiting 1 hour', 'Waiting 3 hours', 'Waiting 1 day', 'Waiting 2 days']);
 });
 
@@ -141,36 +141,36 @@ test('sending a run back prompts and toasts in English, with the step name as ty
     state.currentUser={id:7,loginName:'reviewer'};
     state.data.projects=[{id:'p1',key:'SWP',name:'Sweep',ownerId:7,members:[]}];
     state.data.runs=${JSON.stringify([{ ...run, events: [] }])};
-    const b=document.createElement('button');b.dataset.target='implement';b.dataset.targetName='开发实现';window.__rejectBtn=b;
+    const b=document.createElement('button');b.dataset.target='implement';b.dataset.targetName='开发实现';window.__rejectBtn=b; // i18n:zh-fixture
   `);
   const pending = app.evaluate(`rejectRun('run-gate','accept',window.__rejectBtn)`);
   await new Promise(r => setTimeout(r, 50));
   const dialog = app.document.querySelector('#confirmModal');
   assert.ok(dialog?.classList.contains('open'), 'reject prompt did not open');
-  assert.equal(app.document.querySelector('#confirmTitle').textContent, 'Send work back to “开发实现”');
+  assert.equal(app.document.querySelector('#confirmTitle').textContent, 'Send work back to “开发实现”'); // i18n:zh-fixture
   const message = app.document.querySelector('#confirmMessage');
-  assert.equal(message.textContent, 'This resets “开发实现” and everything after it. Enter the reason:');
+  assert.equal(message.textContent, 'This resets “开发实现” and everything after it. Enter the reason:'); // i18n:zh-fixture
   assert.ok(message.hasAttribute('data-i18n-data'));
-  // The title quotes the step name too: 开发实现 is a dictionary word, and the fragment pass
-  // used to turn the title into “Implementation” while the message kept “开发实现”.
+  // The title quotes the step name too: 开发实现 is a dictionary word, and the fragment pass // i18n:zh-fixture
+  // used to turn the title into “Implementation” while the message kept “开发实现”. // i18n:zh-fixture
   assert.ok(app.document.querySelector('#confirmTitle').hasAttribute('data-i18n-data'));
   const { dom: header, card: translatedHeader } = await translatedInEnglish(app.document.querySelector('.confirm-header-text').outerHTML);
   t.after(() => header.window.close());
-  assert.equal(translatedHeader.querySelector('#confirmTitle').textContent, 'Send work back to “开发实现”');
-  assert.equal(translatedHeader.querySelector('#confirmMessage').textContent, 'This resets “开发实现” and everything after it. Enter the reason:');
+  assert.equal(translatedHeader.querySelector('#confirmTitle').textContent, 'Send work back to “开发实现”'); // i18n:zh-fixture
+  assert.equal(translatedHeader.querySelector('#confirmMessage').textContent, 'This resets “开发实现” and everything after it. Enter the reason:'); // i18n:zh-fixture
   // The input label defaults to the title, so it must keep the step name as typed as well.
   const label = app.document.querySelector('#confirmPromptLabel');
-  assert.equal(label.textContent, 'Send work back to “开发实现”');
+  assert.equal(label.textContent, 'Send work back to “开发实现”'); // i18n:zh-fixture
   assert.ok(label.hasAttribute('data-i18n-data'), 'prompt label must not be re-translated piecewise');
   const { dom: promptWrap, card: translatedWrap } = await translatedInEnglish(app.document.querySelector('#confirmPromptWrap').outerHTML);
   t.after(() => promptWrap.window.close());
-  assert.equal(translatedWrap.querySelector('#confirmPromptLabel').textContent, 'Send work back to “开发实现”');
+  assert.equal(translatedWrap.querySelector('#confirmPromptLabel').textContent, 'Send work back to “开发实现”'); // i18n:zh-fixture
   app.document.querySelector('#confirmOkBtn').click();
   await pending;
   await new Promise(r => setTimeout(r, 50));
   const last = [...app.document.querySelectorAll('.toast-item-msg')].pop();
   assert.ok(last, 'no toast after rejecting');
-  assert.equal(last.textContent, 'Sent back to “开发实现”. Rerunning downstream');
+  assert.equal(last.textContent, 'Sent back to “开发实现”. Rerunning downstream'); // i18n:zh-fixture
   assert.ok(last.hasAttribute('data-i18n-data'), 'toast message must not be re-translated piecewise');
   const call = app.router.calls.find(c => c.path === '/api/runs/run-gate/reject');
   assert.equal(call?.body?.targetId, 'implement');
@@ -216,25 +216,25 @@ test('bulk approve and bulk reject report counts in English', async (t) => {
 test('the next dialog after a reject prompt translates its own title again', async (t) => {
   const app = await loadApp({ lang: 'en' });
   t.after(app.close);
-  const prompt = app.evaluate(`afPrompt({title:'退回上游「开发实现」重做',titleData:true,message:'x',messageData:true})`);
+  const prompt = app.evaluate(`afPrompt({title:'退回上游「开发实现」重做',titleData:true,message:'x',messageData:true})`); // i18n:zh-fixture
   await new Promise(r => setTimeout(r, 20));
   assert.ok(app.document.querySelector('#confirmTitle').hasAttribute('data-i18n-data'));
   assert.ok(app.document.querySelector('#confirmPromptLabel').hasAttribute('data-i18n-data'));
   app.document.querySelector('#confirmCancelBtn').click();
   await prompt;
-  const confirm = app.evaluate(`afConfirm({title:'操作确认',message:'确定要继续吗？'})`);
+  const confirm = app.evaluate(`afConfirm({title:'操作确认',message:'确定要继续吗？'})`); // i18n:zh-fixture
   await new Promise(r => setTimeout(r, 20));
   assert.ok(!app.document.querySelector('#confirmTitle').hasAttribute('data-i18n-data'), 'title marker leaked into the next dialog');
   assert.ok(!app.document.querySelector('#confirmMessage').hasAttribute('data-i18n-data'), 'message marker leaked into the next dialog');
   app.document.querySelector('#confirmCancelBtn').click();
   await confirm;
   // A later prompt with its own label (or no titleData) translates that label normally.
-  const next = app.evaluate(`afPrompt({title:'重命名',label:'新名称'})`);
+  const next = app.evaluate(`afPrompt({title:'重命名',label:'新名称'})`); // i18n:zh-fixture
   await new Promise(r => setTimeout(r, 20));
   assert.ok(!app.document.querySelector('#confirmPromptLabel').hasAttribute('data-i18n-data'), 'label marker leaked into the next prompt');
   app.document.querySelector('#confirmCancelBtn').click();
   await next;
-  const own = app.evaluate(`afPrompt({title:'退回上游「开发实现」重做',titleData:true,label:'返工原因'})`);
+  const own = app.evaluate(`afPrompt({title:'退回上游「开发实现」重做',titleData:true,label:'返工原因'})`); // i18n:zh-fixture
   await new Promise(r => setTimeout(r, 20));
   assert.ok(app.document.querySelector('#confirmTitle').hasAttribute('data-i18n-data'));
   assert.ok(!app.document.querySelector('#confirmPromptLabel').hasAttribute('data-i18n-data'), 'an explicit label is not user data');
@@ -271,7 +271,7 @@ test('bulk approve failures keep the LOOP name and translate the server error in
   const app = await loadApp({ lang: 'en' });
   t.after(app.close);
   app.router.post('/api/runs/run-a/approve', { ok: true });
-  app.router.post('/api/runs/run-b/approve', { status: 409, body: { error: '工作项已交付闭环，请先重新打开后再触发 LOOP' } });
+  app.router.post('/api/runs/run-b/approve', { status: 409, body: { error: '工作项已交付闭环，请先重新打开后再触发 LOOP' } }); // i18n:zh-fixture
   const runs = ['run-a', 'run-b'].map(id => ({ ...run, id, events: [] }));
   app.evaluate(`
     state.currentUser={id:7,loginName:'reviewer'};
@@ -290,9 +290,9 @@ test('bulk approve failures keep the LOOP name and translate the server error in
 });
 
 test('bulk approve failures stay in Chinese in Chinese mode', async (t) => {
-  const app = await loadApp({ lang: '' });
+  const app = await loadApp({ lang: 'zh' });
   t.after(app.close);
-  app.router.post('/api/runs/run-a/approve', { status: 409, body: { error: '工作项已交付闭环，请先重新打开后再触发 LOOP' } });
+  app.router.post('/api/runs/run-a/approve', { status: 409, body: { error: '工作项已交付闭环，请先重新打开后再触发 LOOP' } }); // i18n:zh-fixture
   const runs = [{ ...run, id: 'run-a', events: [] }];
   app.evaluate(`
     state.currentUser={id:7,loginName:'reviewer'};
@@ -306,5 +306,5 @@ test('bulk approve failures stay in Chinese in Chinese mode', async (t) => {
   await approve;
   await new Promise(r => setTimeout(r, 50));
   const last = [...app.document.querySelectorAll('.toast-item-msg')].pop();
-  assert.equal(last.textContent, `已通过 0 条，1 条失败：${LOOP_NAME}：工作项已交付闭环，请先重新打开后再触发 LOOP`);
+  assert.equal(last.textContent, `已通过 0 条，1 条失败：${LOOP_NAME}：工作项已交付闭环，请先重新打开后再触发 LOOP`); // i18n:zh-fixture
 });

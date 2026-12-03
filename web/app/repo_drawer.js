@@ -50,7 +50,7 @@ function fillRepoBranchExecutors(form,selected=''){
   if(selected&&!usable.some(executor=>executor.id===selected)){
     const saved=executors.find(executor=>executor.id===selected);
     const status=executorModelCatalogRequest?lfT('检查配置中','checking'):lfT('未配置','not configured');
-    const option=repoBranchOption(selected,`${saved?.name||selected}（${status}）`,saved?icon(saved):'');
+    const option=repoBranchOption(selected,lfT(`${saved?.name||selected}（${status}）`,`${saved?.name||selected} (${status})`),saved?icon(saved):'');
     option.disabled=true;
     options.push(option);
   }
@@ -110,9 +110,9 @@ function repoBranchNamingPayload(form){
 function openRepoDrawer(repoId=''){
   const projectId=state.projectAdminDetailId;
   const project=(state.data.projects||[]).find(p=>p.id===projectId);
-  if(!project||projectId==='new')return toast('保存项目后可用','warn');
+  if(!project||projectId==='new')return toast(lfT('保存项目后可用', 'Available after the project is saved'),'warn');
   const repo=repoId?(state.data.repositories||[]).find(r=>r.id===repoId&&r.projectId===projectId):null;
-  if(repoId&&!repo)return toast('仓库不存在或已被删除','err');
+  if(repoId&&!repo)return toast(lfT('仓库不存在或已被删除', 'The repository does not exist or was deleted'),'err');
   const f=$('#repoDrawerForm');if(!f)return;
   const hasDefault=!projectNeedsDefaultRepository(project);
   const repoAddress=globalThis.LoopForgeGitRepositoryReference(repo);
@@ -134,7 +134,7 @@ function openRepoDrawer(repoId=''){
   f.elements.localPath.value=repo?.localPath||'';
   $('#repoDrawerAdvanced').open=!!repo?.localPath;
   $('#repoDrawerNameField').hidden=!repoDrawerState.nameTouched;
-  $('#repoDrawerTitle').textContent=repo?'编辑代码仓库':'添加代码仓库';
+  $('#repoDrawerTitle').textContent=repo?lfT('编辑代码仓库', 'Edit repository'):lfT('添加代码仓库', 'Add repository');
   $('#repoDrawerSave').disabled=false;
   setRepoDrawerSwitch(repo?project.defaultRepositoryId===repo.id:!hasDefault);
   gitSSHKeyCache=null;
@@ -182,11 +182,11 @@ async function saveRepoDrawer(e){
   const f=e.currentTarget,info=parseGongfengRepoURL(f.elements.repoUrl.value);
   if(!info){repoDrawerError(true);f.elements.repoUrl.focus();return}
   const projectId=repoDrawerState.projectId,project=(state.data.projects||[]).find(p=>p.id===projectId);
-  if(!project)return toast('请先保存项目','warn');
+  if(!project)return toast(lfT('请先保存项目', 'Save the project first'),'warn');
   const makeDefault=$('#repoDrawerDefault').classList.contains('on'),payload=repoDrawerPayload(f,info),editing=!!payload.id;
   if(payload.workBranchNaming.mode==='prefix'&&f.elements.workBranchPrefix.value==='custom'&&!payload.workBranchNaming.prefix){
     f.elements.workBranchCustomPrefix.focus();
-    return toast('请输入自定义前缀，或选择无前缀','warn');
+    return toast(lfT('请输入自定义前缀，或选择无前缀', 'Enter a custom prefix, or choose no prefix'),'warn');
   }
   if(payload.workBranchNaming.mode==='ai'&&(!payload.workBranchNaming.executorId||!payload.workBranchNaming.model)){
     return toast(lfT('请选择 AI 分支命名的 CLI 和模型','Choose the CLI and model for AI branch naming'),'warn');
@@ -206,12 +206,12 @@ async function saveRepoDrawer(e){
     let defaultError='';
     if(nextDefault!==(project.defaultRepositoryId||'')){
       try{await saveProjectDefaultRepository(project,nextDefault)}
-      catch(err){defaultError=`仓库已保存，${makeDefault?'设为默认':'取消默认'}失败：${err.message}`}
+      catch(err){defaultError=lfT(`仓库已保存，${makeDefault?'设为默认':'取消默认'}失败：${err.message}`, `Repository saved, but ${makeDefault?'setting it as the default':'clearing the default'} failed: ${err.message}`)}
     }
     closeRepoDrawer({restoreFocus:false});
     renderAll();
     refreshProjectAdminRepos(repo.id);
-    toast(defaultError||(editing?'仓库已保存':`仓库已添加${makeDefault&&!wasDefault?'，并设为默认':''}`),defaultError?'err':'ok');
+    toast(defaultError||(editing?lfT('仓库已保存', 'Repository saved'):lfT(`仓库已添加${makeDefault&&!wasDefault?'，并设为默认':''}`, `Repository added${makeDefault&&!wasDefault?' and set as the default':''}`)),defaultError?'err':'ok');
   }catch(err){toast(err.message,'err')}
   finally{repoDrawerState.saving=false;const btn=$('#repoDrawerSave');if(btn)btn.disabled=false}
 }

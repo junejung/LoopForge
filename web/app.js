@@ -58,7 +58,7 @@ function pagerHTML(key, p){
     buttons+=`<button type="button" class="pager-page${n===page?' active':''}" data-page-key="${escapeHTML(key)}" data-page="${n}">${n}</button>`;
     prev=n;
   }
-  return `<nav class="pager" data-pager="${escapeHTML(key)}" aria-label="分页"><span class="pager-meta">第 ${p.start+1}–${p.end} 条 / 共 ${p.total} 条</span><div class="pager-nav"><button type="button" class="pager-btn" data-page-key="${escapeHTML(key)}" data-page="${page-1}" ${page<=1?'disabled':''}>上一页</button>${buttons}<button type="button" class="pager-btn" data-page-key="${escapeHTML(key)}" data-page="${page+1}" ${page>=pages?'disabled':''}>下一页</button></div></nav>`;
+  return `<nav class="pager" data-pager="${escapeHTML(key)}" aria-label="${lfT('分页','Pagination')}"><span class="pager-meta">${lfT(`第 ${p.start+1}–${p.end} 条 / 共 ${p.total} 条`,`${p.start+1}–${p.end} of ${p.total}`)}</span><div class="pager-nav"><button type="button" class="pager-btn" data-page-key="${escapeHTML(key)}" data-page="${page-1}" ${page<=1?'disabled':''}>${lfT('上一页','Previous')}</button>${buttons}<button type="button" class="pager-btn" data-page-key="${escapeHTML(key)}" data-page="${page+1}" ${page>=pages?'disabled':''}>${lfT('下一页','Next')}</button></div></nav>`;
 }
 function goListPage(key, page){
   if(!state.listPages)state.listPages={};
@@ -128,7 +128,7 @@ function toast(message, type='info', duration=2600, opts={}){
   const item=document.createElement('div');
   item.className=`toast-item toast-${kind}`;
   item.setAttribute('role','status');
-  item.innerHTML=`<span class="toast-item-icon"><svg class="agent-icon harness-icon" data-icon="${icons[kind]}" width="16" height="16" aria-hidden="true" focusable="false"></svg></span><span class="toast-item-msg"${opts.data?' data-i18n-data':''}>${escapeHTML(message)}</span><button type="button" class="toast-item-close" title="关闭" aria-label="关闭"><svg class="agent-icon harness-icon" data-icon="close" width="14" height="14" aria-hidden="true" focusable="false"></svg></button>`;
+  item.innerHTML=`<span class="toast-item-icon"><svg class="agent-icon harness-icon" data-icon="${icons[kind]}" width="16" height="16" aria-hidden="true" focusable="false"></svg></span><span class="toast-item-msg"${opts.data?' data-i18n-data':''}>${escapeHTML(message)}</span><button type="button" class="toast-item-close" title="${lfT('关闭','Close')}" aria-label="${lfT('关闭','Close')}"><svg class="agent-icon harness-icon" data-icon="close" width="14" height="14" aria-hidden="true" focusable="false"></svg></button>`;
   const action=opts.action||toastActions.get(message);
   if(action){
     const button=document.createElement('button');button.type='button';button.className='button primary small toast-item-action';button.textContent=action.label;
@@ -162,16 +162,16 @@ const AF_CONFIRM_MODAL_HTML=`<div id="confirmModal" class="modal">
   <div class="modal-card confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <div class="confirm-modal-header">
       <div class="confirm-icon-wrap" id="confirmIconWrap"><span id="confirmIcon"></span></div>
-      <div class="confirm-header-text"><h3 id="confirmTitle">确认操作</h3><p id="confirmMessage"></p></div>
+      <div class="confirm-header-text"><h3 id="confirmTitle">${lfT('确认操作','Confirm')}</h3><p id="confirmMessage"></p></div>
     </div>
     <div id="confirmPromptWrap" class="confirm-prompt-wrap" hidden>
-      <label id="confirmPromptLabel">请输入信息</label>
+      <label id="confirmPromptLabel">${lfT('请输入信息','Enter a value')}</label>
       <input type="text" id="confirmPromptInput" class="input" autocomplete="off">
       <textarea id="confirmPromptMultiline" class="input" rows="6" maxlength="65536" hidden></textarea>
     </div>
     <div class="confirm-modal-footer">
-      <button type="button" class="button ghost" id="confirmCancelBtn">取消</button>
-      <button type="button" class="button primary" id="confirmOkBtn">确定</button>
+      <button type="button" class="button ghost" id="confirmCancelBtn">${lfT('取消','Cancel')}</button>
+      <button type="button" class="button primary" id="confirmOkBtn">${lfT('确定','OK')}</button>
     </div>
   </div>
 </div>`;
@@ -286,19 +286,19 @@ function afConfirm(options){
   const opt=typeof options==='string'?{message:options}:(options||{});
   return afOpenDialog(()=>{
     const danger=!!opt.danger;
-    $('#confirmTitle').textContent=opt.title||(danger?'危险操作确认':'操作确认');
+    $('#confirmTitle').textContent=opt.title||(danger?lfT('危险操作确认','Confirm destructive action'):lfT('操作确认','Confirm action'));
     // messageData: the message quotes user data (a name), so English mode only takes whole-message dictionary hits.
     const message=$('#confirmMessage');
     if(opt.messageData)message.setAttribute('data-i18n-data','');
-    message.textContent=opt.message||'确定要继续吗？';
+    message.textContent=opt.message||lfT('确定要继续吗？','Are you sure?');
     const okBtn=$('#confirmOkBtn');
-    okBtn.textContent=opt.confirmText||(danger?'确定执行':'确定');
+    okBtn.textContent=opt.confirmText||(danger?lfT('确定执行','Confirm'):lfT('确定','OK'));
     okBtn.className=`button ${danger?'danger-btn':'primary'}`;
-    $('#confirmCancelBtn').textContent=opt.cancelText||'取消';
+    $('#confirmCancelBtn').textContent=opt.cancelText||lfT('取消','Cancel');
     if(danger)setConfirmIcon('danger','trash');
     else if(opt.info)setConfirmIcon('info','info');
     else setConfirmIcon('warn','warning');
-    // Destructive confirms start on 取消 so a stray Enter cannot run them.
+    // Destructive confirms start on Cancel so a stray Enter cannot run them.
     return {focus:danger?$('#confirmCancelBtn'):okBtn};
   });
 }
@@ -306,7 +306,7 @@ function afConfirm(options){
 function afPrompt(options, defaultVal=''){
   const opt=typeof options==='string'?{message:options, defaultValue:defaultVal}:(options||{});
   return afOpenDialog(()=>{
-    const title=opt.title||'请输入内容';
+    const title=opt.title||lfT('请输入内容','Enter content');
     // titleData: the title quotes user data (a step name), so English mode takes whole-title hits only.
     if(opt.titleData)$('#confirmTitle').setAttribute('data-i18n-data','');
     $('#confirmTitle').textContent=title;
@@ -328,9 +328,9 @@ function afPrompt(options, defaultVal=''){
     promptInput.value=opt.defaultValue||'';
     promptInput.placeholder=opt.placeholder||'';
     const okBtn=$('#confirmOkBtn');
-    okBtn.textContent=opt.confirmText||'确定';
+    okBtn.textContent=opt.confirmText||lfT('确定','OK');
     okBtn.className=`button ${opt.danger?'danger-btn':'primary'}`;
-    $('#confirmCancelBtn').textContent=opt.cancelText||'取消';
+    $('#confirmCancelBtn').textContent=opt.cancelText||lfT('取消','Cancel');
     setConfirmIcon(opt.danger?'danger':'info','edit');
     return {focus:promptInput,select:true,value:isOk=>isOk?promptInput.value:null};
   });
@@ -339,10 +339,10 @@ function afPrompt(options, defaultVal=''){
 function afAlert(options){
   const opt=typeof options==='string'?{message:options}:(options||{});
   return afOpenDialog(()=>{
-    $('#confirmTitle').textContent=opt.title||'提示';
+    $('#confirmTitle').textContent=opt.title||lfT('提示','Notice');
     $('#confirmMessage').textContent=opt.message||'';
     const okBtn=$('#confirmOkBtn');
-    okBtn.textContent='我知道了';
+    okBtn.textContent=lfT('我知道了','Got it');
     okBtn.className='button primary';
     $('#confirmCancelBtn').hidden=true;
     if(opt.type==='err')setConfirmIcon('danger','alert');
@@ -425,7 +425,7 @@ function renderMarkdown(md, options={}){
   if(!md)return '';
   const text=String(md).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const inline=text=>parseInlineMarkdown(text,options.images);
-  const copyButton=options.copyCode===false?'':'<button type="button" class="md-code-copy">复制</button>';
+  const copyButton=options.copyCode===false?'':`<button type="button" class="md-code-copy">${lfT('复制','Copy')}</button>`;
   const lines=text.split('\n');
   const out=[];
   let inCode=false, codeLang='', codeLines=[];
@@ -640,8 +640,8 @@ function openCodeEditorModal({ title, subtitle, language='shell', value='', onSa
   if(!modal)return;
   currentCodeEditorSave=onSave;
 
-  $('#codeEditorTitle').textContent=title||'代码编辑';
-  $('#codeEditorSubtitle').textContent=subtitle||'编辑脚本与配置';
+  $('#codeEditorTitle').textContent=title||lfT('代码编辑','Code editor');
+  $('#codeEditorSubtitle').textContent=subtitle||lfT('编辑脚本与配置','Edit scripts and config');
   const langSelect=$('#codeEditorLang');
   langSelect.value=language==='python'?'python':language==='plaintext'?'plaintext':'shell';
   $('#codeEditorBadge').textContent=langSelect.value.toUpperCase();
@@ -669,7 +669,7 @@ function openCodeEditorModal({ title, subtitle, language='shell', value='', onSa
     const beforeCursor=text.slice(0, selStart);
     const curLine=beforeCursor.split('\n').length;
     const curCol=selStart - beforeCursor.lastIndexOf('\n');
-    stats.textContent=`行 ${curLine}，列 ${curCol} · 共 ${lineCount} 行 · ${text.length} 字符`;
+    stats.textContent=lfT(`行 ${curLine}，列 ${curCol} · 共 ${lineCount} 行 · ${text.length} 字符`,`Ln ${curLine}, Col ${curCol} · ${lineCount} line${lineCount===1?'':'s'} · ${text.length} character${text.length===1?'':'s'}`);
     syncScroll();
   }
 
@@ -726,9 +726,9 @@ function safeColor(value){return /^#[0-9a-f]{3,8}$/i.test(String(value||''))?val
 // its API, so it must fit the 64-character column and avoid URL delimiters.
 function resourceIdProblem(id){
   const value=String(id||'');
-  if(!value)return '标识不能为空';
-  if([...value].length>64)return '标识不能超过 64 个字符';
-  if(/[\s\/\\?#%\u0000-\u001f\u007f]/.test(value))return '标识不能包含空格或 / \\ ? # % 字符';
+  if(!value)return lfT('标识不能为空','ID is required');
+  if([...value].length>64)return lfT('标识不能超过 64 个字符','ID cannot exceed 64 characters');
+  if(/[\s\/\\?#%\u0000-\u001f\u007f]/.test(value))return lfT('标识不能包含空格或 / \\ ? # % 字符','ID cannot contain spaces or the characters / \\ ? # %');
   return '';
 }
 function uid(prefix){return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`}
@@ -745,7 +745,7 @@ function catalogGeneric(item){return !!item?.generic}
 // Generic roles live in generic_templates, but the first project that
 // adopted a template often reused the same role id. Looking the wizard
 // subject up in the project catalog then marks that role as foreign and
-// hides Save in favour of「复制到本项目」.
+// hides Save in favour of "Copy to this project".
 function agentWizardSubject(){
   if(catalogGeneric(state.workflow))return (state.genericTemplateAgents||[]).find(x=>x.id===state.selectedAgent)||state.agentDraft||{};
   return (state.data.agents||[]).find(x=>x.id===state.selectedAgent)||state.agentDraft||{};
@@ -764,7 +764,7 @@ function genericTemplateMCPOptions(selected){
   const add=(id,name,description)=>{
     if(!id||seen.has(id))return;
     seen.add(id);
-    out.push({id,name:name||id,description:description||'通用模板按市场别名绑定，运行时解析到当前项目已安装的 MCP'});
+    out.push({id,name:name||id,description:description||lfT('通用模板按市场别名绑定，运行时解析到当前项目已安装的 MCP','General templates bind MCPs by marketplace alias, resolved at run time to the MCPs installed in the current project')});
   };
   for(const item of state.mcpMarket||[]){
     const alias=(item.aliases||[]).find(key=>wanted.includes(key));
@@ -833,10 +833,10 @@ async function hydrateGenericWorkflowRoles(wf=state.workflow){
     state.genericTemplateAgentWorkflowId=id;
     return true;
   }catch(e){
-    // 不要把失败记成「已加载」：那个标记是用来跳过重复请求的，
-    // 一旦写上，这个模板就再也不会重拉，门禁会一直显示成没有配置。
+    // Do not record a failure as "loaded": that marker exists to skip duplicate requests,
+    // so once it is set the template is never fetched again and its gates would keep showing as unconfigured.
     if(state.workflow?.id===id)clearGenericTemplateAgents();
-    toast(e.message||'加载通用模板角色失败');
+    toast(e.message||lfT('加载通用模板角色失败','Failed to load general template roles'));
     return false;
   }
 }
@@ -895,7 +895,7 @@ const DEFAULT_PROJECT_ID='welcome';
 function defaultProjectId(projects,userId){const list=projects||[];const mine=userId?list.find(p=>p.ownerId===userId||(p.members||[]).some(m=>m.userId===userId)):null;return (mine||list.find(p=>p.id===DEFAULT_PROJECT_ID)||list[0])?.id||''}
 function currentRepository(project=currentProject()){const id=project?.defaultRepositoryId;return (state.data.repositories||[]).find(r=>r.id===id)}
 function userById(id){return (state.data.users||[]).find(u=>Number(u.id)===Number(id))}
-function userDisplay(user){return user?(user.chineseName&&user.loginName?`${user.loginName}(${user.chineseName})`:user.loginName||user.chineseName||`用户 ${user.id}`):''}
+function userDisplay(user){return user?(user.chineseName&&user.loginName?`${user.loginName}(${user.chineseName})`:user.loginName||user.chineseName||lfT(`用户 ${user.id}`,`User ${user.id}`)):''}
 function projectMembers(projectId){return ((state.data.projects||[]).find(p=>p.id===projectId)||{}).members||[]}
 function issueAssigneeName(issue){
 	if(issue?.assigneeUserId)return userDisplay(userById(issue.assigneeUserId));
@@ -914,7 +914,7 @@ function isOAHost(hostname){
   if(typeof window!=='undefined' && window.__AGENTFLOW_APP_DOMAIN__ && hostname===window.__AGENTFLOW_APP_DOMAIN__)return true;
   return false;
 }
-// A 停用 account would only come back from SSO disabled again; it goes to the
+// A disabled account would only come back from SSO disabled again; it goes to the
 // login page with the reason instead.
 function shouldAutoSSORedirect({isGuest, hostname, bypassAutoAuth, authErr, loginUrl, accountDisabled}){
   return !!(isGuest && isOAHost(hostname) && !bypassAutoAuth && !authErr && loginUrl && !accountDisabled);
@@ -924,7 +924,7 @@ async function boot(){
   state.data = {runs:[],issues:[],tasks:[],workflowMetrics:[],syncLogs:[],agents:[],workflows:[],projects:[],repositories:[],users:[],rules:[],skills:[],mcpServers:[],executors:[],sandboxes:[]};
   bind(); renderProjectSwitcher(); updateApprovalBadge();
 
-  // 1. 检查 URL 中是否有 SSO 回调的 code
+  // 1. Check the URL for an SSO callback code
   const urlParams = new URLSearchParams(window.location.search);
   const authCode = urlParams.get('code');
   if (authCode) {
@@ -950,7 +950,7 @@ async function boot(){
     }
   }
 
-  // 2. 若尚未获取当前登录身份，则请求 /api/auth/current
+  // 2. If the current identity has not been fetched yet, request /api/auth/current
   if (!state.currentUser) {
     try {
       const returnUrl = encodeURIComponent(window.location.href);
@@ -965,7 +965,7 @@ async function boot(){
     }
   }
 
-  // 3. 自动拉起认证：只在配置的应用域名下把访客送到 SSO 登录页。localhost / 127.0.0.1 即使开启 AUTH_REQUIRED 也不跳转，改走本地验收登录。
+  // 3. Start authentication automatically: only on the configured app domain are guests sent to the SSO sign-in page. localhost / 127.0.0.1 never redirect even with AUTH_REQUIRED on; they use the local acceptance sign-in instead.
   const isGuest = !state.currentUser || state.currentUser.isGuest;
   const bypassAutoAuth = new URLSearchParams(window.location.search).has('guest');
   const authErr = sessionStorage.getItem('agentflow_auth_err');
@@ -980,7 +980,7 @@ async function boot(){
     const local=await api('/api/auth/local',{silent:true}).catch(()=>({enabled:false}));
     if(local.enabled){
       finishBootLoader();
-      document.body.innerHTML='<main style="max-width:480px;margin:15vh auto;padding:32px"><h1>本地验收环境</h1><p>登录配置的本地验收账号后查看项目和业务域。</p><button id="localBootLogin" class="button primary">本地验收登录</button><p id="localBootError"></p></main>';
+      document.body.innerHTML=`<main style="max-width:480px;margin:15vh auto;padding:32px"><h1>${lfT('本地验收环境','Local acceptance environment')}</h1><p>${lfT('登录配置的本地验收账号后查看项目和业务域。','Sign in with the configured local acceptance account to view projects and business domains.')}</p><button id="localBootLogin" class="button primary">${lfT('本地验收登录','Local acceptance sign-in')}</button><p id="localBootError"></p></main>`;
       $('#localBootLogin').onclick=async()=>{const button=$('#localBootLogin');button.disabled=true;try{await api('/api/auth/local',{method:'POST',body:'{}'});location.reload()}catch(e){$('#localBootError').textContent=e.message;button.disabled=false}};
       return;
     }
@@ -1240,7 +1240,7 @@ function bind(){
   $$('#runModal .modal-close').forEach(b=>b.onclick=()=>$('#runModal').classList.remove('open'));
   $$('.generic-template-close').forEach(b=>b.onclick=()=>$('#genericTemplateModal').classList.remove('open'));
   $('#confirmGenericTemplate')&&($('#confirmGenericTemplate').onclick=adoptGenericTemplate);
-  $('#runGenericTemplateDirect')&&($('#runGenericTemplateDirect').onclick=()=>{const id=state.genericTemplateId;$('#genericTemplateModal').classList.remove('open');if(!id)return toast('请先选择通用模板');openRunModal(id)});
+  $('#runGenericTemplateDirect')&&($('#runGenericTemplateDirect').onclick=()=>{const id=state.genericTemplateId;$('#genericTemplateModal').classList.remove('open');if(!id)return toast(lfT('请先选择通用模板','Select a general template first'));openRunModal(id)});
   $('#confirmRun').onclick=startRun; $('#newAgent').onclick=()=>openAgentWizard();
   $('#agentForm').onsubmit=saveAgent;
   $('#agentForm').elements.executorId?.addEventListener('change',e=>applyAgentModelUI(e.target.value,'','',true));
@@ -1264,8 +1264,8 @@ function bind(){
   const markAssetFormDirty=e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='file')return;markAssetDirty()};
   $('#assetForm').addEventListener('input',markAssetFormDirty);
   $('#assetForm').addEventListener('change',markAssetFormDirty);
-  // 技能文件上传：事件委托绑定在持久表单节点上，表单 innerHTML 重建不影响。
-  // 每次渲染直接挂 onchange 会因轮询重建表单时 input 被替换而丢事件。
+  // Skill file upload: the event delegation is bound on the persistent form node, so rebuilding the form's innerHTML does not affect it.
+  // Attaching onchange on every render would lose the event whenever polling rebuilds the form and replaces the input.
   $('#assetForm').addEventListener('change',e=>{
     if(e.target.id==='skillFolderPick'||e.target.id==='skillZipPick')uploadSkillFiles(e.target);
     if(e.target.id==='skillMdPick')uploadSkillMd(e.target);
@@ -1281,7 +1281,7 @@ function bind(){
     const delBtn=e.target.closest('[data-skill-file-del]');
     if(delBtn){
       e.preventDefault();
-      if(skillWriteBlocked())return toast('共享资产只读');
+      if(skillWriteBlocked())return toast(lfT('共享资产只读','Shared assets are read-only'));
       deleteSkillFile(delBtn.getAttribute('data-skill-file-del'));
       return;
     }
@@ -1297,13 +1297,13 @@ function bind(){
     const zipBtn=e.target.closest('#skillZipBtn');
     const mdBtn=e.target.closest('#skillMdBtn');
     if(folderBtn||zipBtn||mdBtn){
-      if(state.selectedAsset==='__new__'||!state.selectedAsset)return toast('先保存技能，再上传文件');
-      if(skillWriteBlocked())return toast('共享资产只读');
+      if(state.selectedAsset==='__new__'||!state.selectedAsset)return toast(lfT('先保存技能，再上传文件','Save the skill before uploading files'));
+      if(skillWriteBlocked())return toast(lfT('共享资产只读','Shared assets are read-only'));
     }
     if(folderBtn){
       const inp=$('#skillFolderPick');if(!inp)return;
       inp.click();
-      // 兜底：个别场景 change 不触发，轮询 files 变化
+      // Fallback: in some cases change does not fire, so poll the files for changes
       let seen=0;
       const poll=setInterval(()=>{
         const n=inp.files?inp.files.length:0;
@@ -1482,13 +1482,13 @@ function bind(){
     }
   });
 
-  // --- 工作台 / 待办验收 / 可观测与分析 / Issue 详情抽屉 ---
+  // --- Workbench / approvals / observability and analytics / issue detail drawer ---
   $('.platform-sidebar .brand')?.addEventListener('click',()=>switchView('collaboration'));
   $('.rail-brand') && ($('.rail-brand').onclick=()=>switchView('collaboration'));
   $('#railUserBadge') && ($('#railUserBadge').onclick=()=>switchView('settings'));
   (function bindSidebarResize(){
     const KEY=SIDEBAR_WIDTH_KEY,MIN=220,MAX=420,wide=matchMedia('(min-width:1001px)'),sidebar=$('.platform-sidebar');
-    const handle=document.createElement('button');handle.type='button';handle.className='sidebar-resize';handle.title='拖动调整侧栏宽度，双击恢复默认';handle.setAttribute('aria-label','调整侧栏宽度');sidebar.append(handle);
+    const handle=document.createElement('button');handle.type='button';handle.className='sidebar-resize';handle.title=lfT('拖动调整侧栏宽度，双击恢复默认','Drag to resize the sidebar; double-click to reset');handle.setAttribute('aria-label',lfT('调整侧栏宽度','Resize sidebar'));sidebar.append(handle);
     const clamp=px=>Math.round(Math.min(MAX,Math.max(MIN,px)));
     const apply=()=>{const saved=Number(localStorage.getItem(KEY));if(wide.matches&&saved)document.documentElement.style.setProperty('--sidebar-w',clamp(saved)+'px');else document.documentElement.style.removeProperty('--sidebar-w')};
     const save=px=>{localStorage.setItem(KEY,String(clamp(px)));apply()};
@@ -1550,14 +1550,14 @@ function bindGlobalModals(){
     });
 
     copyBtn?.addEventListener('click', ()=>{
-      if(textarea) copyText(textarea.value, '代码已复制到剪贴板');
+      if(textarea) copyText(textarea.value, lfT('代码已复制到剪贴板','Code copied to clipboard'));
     });
 
     fullscreenBtn?.addEventListener('click', ()=>{
       const card=codeModal.querySelector('.code-editor-card');
       if(card){
         card.classList.toggle('fullscreen');
-        fullscreenBtn.textContent=card.classList.contains('fullscreen')?'缩回窗口':'⛶ 全屏';
+        fullscreenBtn.textContent=card.classList.contains('fullscreen')?lfT('缩回窗口','Exit fullscreen'):lfT('⛶ 全屏','⛶ Fullscreen');
       }
     });
 
@@ -1567,7 +1567,7 @@ function bindGlobalModals(){
         currentCodeEditorSave(textarea.value, lang);
       }
       closeEditor();
-      toast('代码已保存并应用', 'ok');
+      toast(lfT('代码已保存并应用','Code saved and applied'), 'ok');
     });
 
     if(textarea){
@@ -2035,15 +2035,15 @@ function setSettingsSidebarExpanded(expanded,focusToggle=false){
   const toggle=$('#settingsSidebarToggle');
   if(toggle){
     toggle.setAttribute('aria-expanded',String(open));
-    toggle.setAttribute('aria-label',open?'收起设置导航':'展开设置导航');
-    toggle.title=open?'收起设置导航':'展开设置导航';
+    toggle.setAttribute('aria-label',open?lfT('收起设置导航','Collapse settings navigation'):lfT('展开设置导航','Expand settings navigation'));
+    toggle.title=open?lfT('收起设置导航','Collapse settings navigation'):lfT('展开设置导航','Expand settings navigation');
   }
   const reopen=$('#settingsSidebarExpand');
   if(reopen&&!open)reopen.hidden=!managing;
   const mobileToggle=$('.collab-rail-toggle');
   if(mobileToggle){
     mobileToggle.setAttribute('aria-expanded',String(open));
-    mobileToggle.setAttribute('aria-label',open?'收起导航':'展开导航');
+    mobileToggle.setAttribute('aria-label',open?lfT('收起导航','Collapse navigation'):lfT('展开导航','Expand navigation'));
   }
   const sidebar=$('#settingsSidebar');
   if(!open&&sidebar?.contains(document.activeElement)){
@@ -2070,8 +2070,8 @@ function setSettingsSidebarExpanded(expanded,focusToggle=false){
     });
   }
 }
-function viewTitles(){return {management:'设置',collaboration:'AI 工作台',issues:'需求列表',aiSchedules:'定时任务',bots:'通道管理',assistant:'AI 助手',runs:'运行记录',approvals:'待我确认',sops:'流程模板',flow:'流程设计',agents:'角色定义',mcp:'能力资产',rules:'能力资产',skills:'能力资产',knowledge:'我的知识库',sandboxes:'沙箱管理',observability:'统计',projects:'项目配置',projectCredentials:'凭据管理',platform:'平台管理',runners:'执行机器',settings:'个人配置',access:'访问密钥',guide:'访问密钥',evolution:'RSI工作台'}}
-// 从流程模板打开的流程设计）按 data-nav-match 高亮它们所属的入口。
+function viewTitles(){return {management:lfT('设置','Settings'),collaboration:lfT('AI 工作台','AI workspace'),issues:lfT('需求列表','Requirements list'),aiSchedules:lfT('定时任务','Scheduled tasks'),bots:lfT('通道管理','Channels'),assistant:lfT('AI 助手','AI assistant'),runs:lfT('运行记录','Runs'),approvals:lfT('待我确认','Needs my confirmation'),sops:lfT('流程模板','Templates'),flow:lfT('流程设计','Flow designer'),agents:lfT('角色定义','Role definitions'),mcp:lfT('能力资产','Capability assets'),rules:lfT('能力资产','Capability assets'),skills:lfT('能力资产','Capability assets'),knowledge:lfT('我的知识库','My knowledge'),sandboxes:lfT('沙箱管理','Manage sandboxes'),observability:lfT('统计','Usage'),projects:lfT('项目配置','Project configuration'),projectCredentials:lfT('凭据管理','Credentials'),platform:lfT('平台管理','Platform admin'),runners:lfT('执行机器','Runners'),settings:lfT('个人配置','Personal settings'),access:lfT('访问密钥','Access keys'),guide:lfT('访问密钥','Access keys'),evolution:lfT('RSI工作台','RSI Workbench')}}
+// Pages opened from a template (such as the flow designer) are highlighted under their owning entry via data-nav-match.
 function settingsNavMatches(btn,name){return btn.dataset.view===name||String(btn.dataset.navMatch||'').split(/\s+/).includes(name)}
 const assetTypeGroups={capability:['mcp','rules','skills']};
 function assetTypeGroup(name){return Object.keys(assetTypeGroups).find(key=>assetTypeGroups[key].includes(name))||''}
@@ -2125,7 +2125,7 @@ function applyAssetRoute(){
     renderAssets();scrollAssetTop();return;
   }
   if(!hit){
-    toast('资产不存在或已删除');
+    toast(lfT('资产不存在或已删除','Asset not found or deleted'));
     history.replaceState(null,'',assetViewHash(type));
     resetAssetDetailState();renderAssets();return;
   }
@@ -2218,7 +2218,7 @@ async function selectProject(projectId){
   const workflow=state.workflow;
   const losesDraft=projectId!==state.projectFilter&&state.workflowDirty&&workflow&&
     (catalogGeneric(workflow)||workflow.projectId&&workflow.projectId!==projectId&&!workflow.shared);
-  if(losesDraft&&!await afConfirm({title:'放弃修改并切换项目？',message:'当前流程有未保存修改。切换项目后将丢弃这些修改。',danger:true,confirmText:'放弃修改并切换',cancelText:'继续编辑'})){
+  if(losesDraft&&!await afConfirm({title:lfT('放弃修改并切换项目？','Discard changes and switch project?'),message:lfT('当前流程有未保存修改。切换项目后将丢弃这些修改。','This LOOP has unsaved changes. Switching projects will discard them.'),danger:true,confirmText:lfT('放弃修改并切换','Discard and switch'),cancelText:lfT('继续编辑','Keep editing')})){
     if(select)select.value=state.projectFilter||'';
     return false;
   }
@@ -2262,7 +2262,7 @@ async function applyFlowRoute(){
   const project=route?.project||'';
   const wf=route?.workflow||null;
   if(!wf){missingWorkflowLinkToast();rememberOpenWorkflow();return}
-  if(state.workflowDirty&&!(await afConfirm({title:'未保存更改',message:'当前流程有未保存修改，切换将放弃这些修改。继续？',danger:true}))){rememberOpenWorkflow();return}
+  if(state.workflowDirty&&!(await afConfirm({title:lfT('未保存更改','Unsaved changes'),message:lfT('当前流程有未保存修改，切换将放弃这些修改。继续？','This LOOP has unsaved changes that will be discarded if you switch. Continue?'),danger:true}))){rememberOpenWorkflow();return}
   if(flowRouteId()!==id)return;
   if(project){
     // Open the linked LOOP first so the project switch keeps it instead of
@@ -2306,8 +2306,8 @@ function persistView(name,push=false){
     if(id)next='#/collaboration/'+encodeURIComponent(id);
   }
   if(location.hash===next)return;
-  // push=true 时压入新历史记录，让浏览器「后退」能在平台页面间回退；
-  // 否则原地替换，避免 boot 时把首个视图压栈。
+  // With push=true a new history entry is pushed so the browser's Back button can step between platform pages;
+  // otherwise the entry is replaced in place, so the first view is not pushed on the stack during boot.
   if(push)history.pushState(null,'',next);
   else history.replaceState(null,'',next);
 }
@@ -2322,7 +2322,7 @@ function switchView(name){
   const assetViews=['rules','skills','sandboxes'];
   const targetView=assetViews.includes(name)?'assets':name;
   if(!titles[name]||!$(`#${targetView}View`)){name='collaboration'}
-  // 手敲 #/platform 或者从别的账号留下的 localStorage 恢复进来，都要挡住。
+  // Block both a hand-typed #/platform and a view restored from localStorage left behind by another account.
   if(name==='platform'&&!isPlatformAdmin())name='collaboration';
   const previous=activeViewName();
   if(previous==='projects'&&name!=='projects'&&projectAdminDirty()){
@@ -2392,9 +2392,9 @@ function switchView(name){
   showDirectRunButton(name==='flow');
   closeIssueDrawer();
   if(name!=='sops'&&typeof hideSOPCardMenu==='function')hideSOPCardMenu();
-  // 仅真实用户切换时压栈：boot 首次进入（prevView 为空）与同视图重复调用
-  //（staying）不压；hashchange 后退触发的调用 prevView 非空且 hash 已是目标值，
-  // persistView 内部会短路，不会重复压栈。
+  // Push only on a real user-initiated switch: the first entry during boot (empty prevView) and repeated calls
+  // for the same view (staying) do not push; a call triggered by hashchange/back has a non-empty prevView and
+  // the hash already at the target value, so persistView short-circuits and does not push again.
   persistView(name,!staying&&!!prevView);
   const resumeQuickAccess=name==='collaboration'&&quickAccessExecutorSettingsActive;
   quickAccessExecutorSettingsActive=name==='settings'&&location.hash===QUICK_ACCESS_EXECUTOR_SETTINGS;

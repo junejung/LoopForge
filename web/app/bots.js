@@ -2,24 +2,24 @@ function loadBotModels(){return window.AgentFlowAssistantModels?.load?.()||Promi
 function botModelPickerHTML(){return `<div class="feature-model-picker" id="botModelPicker">${globalThis.AgentFlowAssistantModels?.featurePickerHTML('model')||''}</div>`}
 // Project-scoped enterprise chat notifications.
 const botUI={projectId:'',items:[],deliveries:[],selected:null,sessions:[],query:'',loading:false,error:'',busy:false,busyAction:'',revision:0,tab:'list',step:1,recordsTab:'deliveries',interactionBotId:'',interaction:null,interactionLoading:false,interactionError:'',testResult:'',flashId:'',motion:null,animations:[],shownCount:null,shownError:'',watchTimer:0,watchCount:0,deletingId:''};
-const BOT_TABS=['list','edit','records'],BOT_STEPS=[[1,'填写凭据'],[2,'选择接收会话'],[3,'发送测试']],BOT_TENANT_STEPS=[[1,'填写凭据'],[2,'企业确认'],[3,'通知接收人']];
+const BOT_TABS=['list','edit','records'],BOT_STEPS=[[1,lfT('填写凭据','Enter credentials')],[2,lfT('选择接收会话','Choose conversation')],[3,lfT('发送测试','Send test')]],BOT_TENANT_STEPS=[[1,lfT('填写凭据','Enter credentials')],[2,lfT('企业确认','Confirm organization')],[3,lfT('通知接收人','Notification recipient')]];
 // Channels: WeCom keeps the three-step notification setup; Feishu replaces
 // target selection with enterprise confirmation followed by a bound member
 // who passed a trial proactive send.
-const BOT_CHANNELS={wecom:{name:'企业微信',app:'Bot ID',secret:'Secret',appHint:'企业微信智能机器人 Bot ID',ready:true},feishu:{name:'飞书',app:'App ID',secret:'App Secret',appHint:'飞书企业自建应用 App ID（cli_ 开头）',ready:true},dingtalk:{name:'钉钉',app:'Client ID',secret:'Client Secret',appHint:'钉钉企业内部应用 Client ID（AppKey）',ready:true}};
-const BOT_TENANT={awaiting_confirmation:['企业待确认','warn'],locked:['企业已确认','success'],conflict:['企业冲突','error']};
+const BOT_CHANNELS={wecom:{name:lfT('企业微信','WeCom'),app:'Bot ID',secret:'Secret',appHint:lfT('企业微信智能机器人 Bot ID','WeCom intelligent bot Bot ID'),ready:true},feishu:{name:lfT('飞书','Feishu'),app:'App ID',secret:'App Secret',appHint:lfT('飞书企业自建应用 App ID（cli_ 开头）','Feishu self-built enterprise app App ID (starts with cli_)'),ready:true},dingtalk:{name:lfT('钉钉','DingTalk'),app:'Client ID',secret:'Client Secret',appHint:lfT('钉钉企业内部应用 Client ID（AppKey）','DingTalk internal enterprise app Client ID (AppKey)'),ready:true}};
+const BOT_TENANT={awaiting_confirmation:[lfT('企业待确认','Organization pending confirmation'),'warn'],locked:[lfT('企业已确认','Organization confirmed'),'success'],conflict:[lfT('企业冲突','Organization conflict'),'error']};
 function botChannel(bot){return BOT_CHANNELS[bot?.channel]?bot.channel:'wecom'}
 function botChannelInfo(bot){return BOT_CHANNELS[botChannel(bot)]}
 function botSteps(bot){return botChannel(bot)==='wecom'?BOT_STEPS:BOT_TENANT_STEPS}
 function botNewKey(){return (crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2)).replace(/-/g,'').slice(0,32)}
 // In-progress states breathe; terminal states stay still.
 const BOT_LIVE_STATES=['pending','sending','connecting','reconnecting','queued','running','ready'];
-const BOT_CONNECTION={connected:['已连接','success'],connecting:['连接中','info'],reconnecting:['重连中','info'],error:['连接异常','error'],offline:['未连接','neutral']};
-const BOT_MESSAGE={queued:['等待处理','info'],running:['处理中','info'],ready:['等待回复','info'],sending:['发送中','info'],replied:['已回复','success'],reply_failed:['回复失败','error'],reply_unknown:['送达待核对','warn'],cancelled:['已取消','neutral']};
-const BOT_TERMINAL_REASON={undelivered_exhausted:'多次发送未成功',rejected:'平台拒绝',delivery_unknown:'平台未确认送达',window_expired:'超过平台去重窗口',route_expired:'会话回复授权已过期',bot_disabled:'机器人已停用',bot_deleted:'机器人已删除',bot_disabled_during_send:'发送中停用',bot_deleted_during_send:'发送中删除'};
-function botTypeLabel(type){return type==='group'?'群聊':'单聊'}
-function botHealthLabel(health){return ({ready:'消息权限可用',unchecked:'待验证',error:'连接异常',awaiting_authorization:'需要重新授权'})[health]||'待验证'}
-function botStatusLabel(status){return ({pending:'等待发送',sending:'发送中',sent:'已发送',failed:'发送失败',send_unknown:'送达待核对',awaiting_authorization:'等待授权',target_unavailable:'会话不可用',cancelled:'已取消',expired:'已过期'})[status]||status}
+const BOT_CONNECTION={connected:[lfT('已连接','Connected'),'success'],connecting:[lfT('连接中','Connecting'),'info'],reconnecting:[lfT('重连中','Reconnecting'),'info'],error:[lfT('连接异常','Connection error'),'error'],offline:[lfT('未连接','Disconnected'),'neutral']};
+const BOT_MESSAGE={queued:[lfT('等待处理','Queued'),'info'],running:[lfT('处理中','Processing'),'info'],ready:[lfT('等待回复','Awaiting reply'),'info'],sending:[lfT('发送中','Sending'),'info'],replied:[lfT('已回复','Replied'),'success'],reply_failed:[lfT('回复失败','Reply failed'),'error'],reply_unknown:[lfT('送达待核对','Delivery unconfirmed'),'warn'],cancelled:[lfT('已取消','Canceled'),'neutral']};
+const BOT_TERMINAL_REASON={undelivered_exhausted:lfT('多次发送未成功','Several send attempts failed'),rejected:lfT('平台拒绝','Rejected by the platform'),delivery_unknown:lfT('平台未确认送达','Delivery not confirmed by the platform'),window_expired:lfT('超过平台去重窗口','Past the platform dedupe window'),route_expired:lfT('会话回复授权已过期','Conversation reply authorization expired'),bot_disabled:lfT('机器人已停用','Bot disabled'),bot_deleted:lfT('机器人已删除','Bot deleted'),bot_disabled_during_send:lfT('发送中停用','Disabled while sending'),bot_deleted_during_send:lfT('发送中删除','Deleted while sending')};
+function botTypeLabel(type){return type==='group'?lfT('群聊','Group chat'):lfT('单聊','Direct chat')}
+function botHealthLabel(health){return ({ready:lfT('消息权限可用','Messaging permission granted'),unchecked:lfT('待验证','Not verified'),error:lfT('连接异常','Connection error'),awaiting_authorization:lfT('需要重新授权','Reauthorization needed')})[health]||lfT('待验证','Not verified')}
+function botStatusLabel(status){return ({pending:lfT('等待发送','Pending'),sending:lfT('发送中','Sending'),sent:lfT('已发送','Sent'),failed:lfT('发送失败','Send failed'),send_unknown:lfT('送达待核对','Delivery unconfirmed'),awaiting_authorization:lfT('等待授权','Awaiting authorization'),target_unavailable:lfT('会话不可用','Conversation unavailable'),cancelled:lfT('已取消','Canceled'),expired:lfT('已过期','Expired')})[status]||status}
 function filteredBotSessions(items,query){const text=String(query||'').trim().toLocaleLowerCase();return(items||[]).filter(chat=>!text||String(chat.name||'').toLocaleLowerCase().includes(text))}
 function canCreateBot(){if(!state.authRequired||!state.currentUser||isPlatformAdmin())return true;const user=Number(state.currentUser.id),project=currentProject();return Number(project?.ownerId)===user||(project?.members||[]).some(m=>Number(m.userId)===user&&m.role!=='viewer')}
 function canManageBot(bot){
@@ -45,9 +45,9 @@ function botBadge(label,tone,live,state){tone=tone||'neutral';return `<span clas
 function botStatusTone(status){return ({sent:'success',failed:'error',target_unavailable:'error',awaiting_authorization:'warn',send_unknown:'warn',pending:'info',sending:'info'})[status]||'neutral'}
 function botStatusBadge(status){return botBadge(botStatusLabel(status),botStatusTone(status),BOT_LIVE_STATES.includes(status),status)}
 function botHealthBadge(health){return botBadge(botHealthLabel(health),({ready:'success',error:'error',awaiting_authorization:'warn'})[health]||'neutral',false,health||'unchecked')}
-function botEnabledBadge(enabled){return botBadge(enabled?'已启用':'已停用',enabled?'success':'neutral',false)}
+function botEnabledBadge(enabled){return botBadge(enabled?lfT('已启用','Enabled'):lfT('已停用','Disabled'),enabled?'success':'neutral',false)}
 function botTenantBadge(state){const [label,tone]=BOT_TENANT[state]||BOT_TENANT.awaiting_confirmation;return botBadge(label,tone,false,state)}
-function botConnectionBadge(connection){const [label,tone]=BOT_CONNECTION[connection]||[connection,'neutral'];return botBadge('对话连接 · '+label,tone,BOT_LIVE_STATES.includes(connection),connection)}
+function botConnectionBadge(connection){const [label,tone]=BOT_CONNECTION[connection]||[connection,'neutral'];return botBadge(lfT('对话连接 · ','Chat connection · ')+label,tone,BOT_LIVE_STATES.includes(connection),connection)}
 function botMessageBadge(status){const [label,tone]=BOT_MESSAGE[status]||[status,'neutral'];return botBadge(label,tone,BOT_LIVE_STATES.includes(status),status)}
 function botBusyLabel(action,icon,label,busyLabel){return botUI.busy&&botUI.busyAction===action?`<span class="bot-icon bot-spin" data-bot-icon="spinner" aria-hidden="true"></span>${busyLabel}`:`${icon?botIcon(icon):''}${label}`}
 
@@ -55,33 +55,33 @@ function botBusyLabel(action,icon,label,busyLabel){return botUI.busy&&botUI.busy
 function botTabsHTML(tab,count){
  const n=Number(count)||0,on=tab==='records'?'records':'list';
  const item=(id,label,extra='')=>`<button type="button" role="tab" aria-selected="${on===id}" class="${on===id?'active':''}" data-bot-tab="${id}" ${botUI.busy&&tab!==id?'aria-disabled="true"':''}><span>${label}</span>${extra}</button>`;
- return `<div class="bot-tabs" role="tablist" aria-label="通道管理">${item('list','机器人',n?`<span class="bot-tab-count sliding-tab-count" data-bot-count>${n}</span>`:'')}${item('records','记录')}</div>`;
+ return `<div class="bot-tabs" role="tablist" aria-label="${lfT('通道管理','Channels')}">${item('list',lfT('机器人','Bots'),n?`<span class="bot-tab-count sliding-tab-count" data-bot-count>${n}</span>`:'')}${item('records',lfT('记录','Records'))}</div>`;
 }
 function botCrumbHTML(bot){
- const stored=botStoredBot(bot),manage=!!bot.id&&canManageBot(bot),current=bot.id?escapeHTML(stored?.name||bot.name||'未命名 Bot'):'新建 Bot';
- return `<nav class="bot-crumbs" aria-label="位置"><button type="button" class="bot-crumb-link" data-bot-back ${botUI.busy?'disabled':''}>${botIcon('robot')}<span>机器人</span></button>${botIcon('chevron-right')}<span class="bot-crumb-current" aria-current="page">${current}</span></nav><span class="bot-head-spacer"></span>${manage?`<button type="button" class="button small danger-outline" id="botDelete" ${botUI.busy?'disabled':''}>${botIcon('trash')}删除 Bot</button>`:''}`;
+ const stored=botStoredBot(bot),manage=!!bot.id&&canManageBot(bot),current=bot.id?escapeHTML(stored?.name||bot.name||lfT('未命名 Bot','Unnamed bot')):lfT('新建 Bot','New bot');
+ return `<nav class="bot-crumbs" aria-label="${lfT('位置','Breadcrumb')}"><button type="button" class="bot-crumb-link" data-bot-back ${botUI.busy?'disabled':''}>${botIcon('robot')}<span>${lfT('机器人','Bots')}</span></button>${botIcon('chevron-right')}<span class="bot-crumb-current" aria-current="page">${current}</span></nav><span class="bot-head-spacer"></span>${manage?`<button type="button" class="button small danger-outline" id="botDelete" ${botUI.busy?'disabled':''}>${botIcon('trash')}${lfT('删除 Bot','Delete bot')}</button>`:''}`;
 }
 function botPanelHeadHTML(){
  if(botUI.tab==='edit'&&botUI.selected)return `<div class="bot-panel-head is-crumb">${botCrumbHTML(botUI.selected)}</div>`;
  const loading=botUI.loading;
- return `<div class="bot-panel-head">${botTabsHTML(botUI.tab,botUI.items.length)}<span class="bot-head-spacer"></span><button type="button" class="hui-icon-btn" data-bot-refresh title="刷新" aria-label="刷新" ${loading?'disabled':''}>${loading?'<span class="bot-icon bot-spin" data-bot-icon="spinner" aria-hidden="true"></span>':botIcon('refresh')}</button></div>`;
+ return `<div class="bot-panel-head">${botTabsHTML(botUI.tab,botUI.items.length)}<span class="bot-head-spacer"></span><button type="button" class="hui-icon-btn" data-bot-refresh title="${lfT('刷新','Refresh')}" aria-label="${lfT('刷新','Refresh')}" ${loading?'disabled':''}>${loading?'<span class="bot-icon bot-spin" data-bot-icon="spinner" aria-hidden="true"></span>':botIcon('refresh')}</button></div>`;
 }
-function botTargetHTML(target){return target?`<span class="bot-target"><span class="bot-chip">${botTypeLabel(target.type)}</span><span class="bot-target-name">${escapeHTML(target.name)}</span></span>`:'<span class="bot-target is-empty">尚未选择接收会话</span>'}
+function botTargetHTML(target){return target?`<span class="bot-target"><span class="bot-chip">${botTypeLabel(target.type)}</span><span class="bot-target-name">${escapeHTML(target.name)}</span></span>`:`<span class="bot-target is-empty">${lfT('尚未选择接收会话','No conversation selected')}</span>`}
 function botRowHTML(bot){
  const id=escapeHTML(bot.id),name=escapeHTML(bot.name),manage=canManageBot(bot),wecom=botChannel(bot)==='wecom';
  const target=wecom||bot.target?botTargetHTML(bot.target):`<span class="bot-target">${botTenantBadge(bot.tenantState)}</span>`;
  const model=globalThis.AgentFlowAssistantModels?.concreteModelId(bot.model)??bot.model;
- const sub=[wecom?'':escapeHTML(botChannelInfo(bot).name),escapeHTML(model||''),bot.interactionEnabled?({readonly:'已启用对话（只读）',confirm:'已启用对话（网页确认）'}[botWriteApproval(bot)]||'已启用对话'):''].filter(Boolean).join(' · ');
- return `<tr data-bot-row="${id}"><td><div class="bot-row-main"><span class="bot-glyph">${botIcon('robot')}</span><span class="bot-row-text"><b class="bot-row-name">${name}</b><small class="bot-row-sub">${sub}</small><small class="bot-row-target">${target}</small></span></div></td><td class="bot-col-target">${target}</td><td>${botEnabledBadge(bot.enabled)}</td><td class="bot-col-sub">${botHealthBadge(bot.health)}</td><td class="bot-col-actions"><div class="bot-row-actions"><button type="button" class="hui-icon-btn" data-bot-edit="${id}" aria-label="编辑 ${name}" title="编辑">${botIcon('edit')}</button>${manage?`<button type="button" class="hui-icon-btn is-danger" data-bot-delete="${id}" aria-label="删除 ${name}" title="删除">${botIcon('trash')}</button>`:''}</div></td></tr>`;
+ const sub=[wecom?'':escapeHTML(botChannelInfo(bot).name),escapeHTML(model||''),bot.interactionEnabled?({readonly:lfT('已启用对话（只读）','Chat enabled (read-only)'),confirm:lfT('已启用对话（网页确认）','Chat enabled (web confirmation)')}[botWriteApproval(bot)]||lfT('已启用对话','Chat enabled')):''].filter(Boolean).join(' · ');
+ return `<tr data-bot-row="${id}"><td><div class="bot-row-main"><span class="bot-glyph">${botIcon('robot')}</span><span class="bot-row-text"><b class="bot-row-name">${name}</b><small class="bot-row-sub">${sub}</small><small class="bot-row-target">${target}</small></span></div></td><td class="bot-col-target">${target}</td><td>${botEnabledBadge(bot.enabled)}</td><td class="bot-col-sub">${botHealthBadge(bot.health)}</td><td class="bot-col-actions"><div class="bot-row-actions"><button type="button" class="hui-icon-btn" data-bot-edit="${id}" aria-label="${lfT(`编辑 ${name}`,`Edit ${name}`)}" title="${lfT('编辑','Edit')}">${botIcon('edit')}</button>${manage?`<button type="button" class="hui-icon-btn is-danger" data-bot-delete="${id}" aria-label="${lfT(`删除 ${name}`,`Delete ${name}`)}" title="${lfT('删除','Delete')}">${botIcon('trash')}</button>`:''}</div></td></tr>`;
 }
 function botListHTML(items){
  if(!items?.length)return botGuideHTML();
- return `<div class="bot-table-wrap"><table class="bot-table bot-list-table"><thead><tr><th>名称</th><th class="bot-col-target">接收会话</th><th>启用状态</th><th class="bot-col-sub">连接健康</th><th class="bot-col-actions"><span class="bot-sr">操作</span></th></tr></thead><tbody>${items.map(botRowHTML).join('')}</tbody></table></div>`;
+ return `<div class="bot-table-wrap"><table class="bot-table bot-list-table"><thead><tr><th>${lfT('名称','Name')}</th><th class="bot-col-target">${lfT('接收会话','Target conversation')}</th><th>${lfT('启用状态','Status')}</th><th class="bot-col-sub">${lfT('连接健康','Connection health')}</th><th class="bot-col-actions"><span class="bot-sr">${lfT('操作','Actions')}</span></th></tr></thead><tbody>${items.map(botRowHTML).join('')}</tbody></table></div>`;
 }
 function botGuideHTML(){
  const project=typeof currentProject==='function'?currentProject():null;
- const steps=[['① 填写凭据','名称、Bot ID 与 Secret'],['② 选择接收会话','绑定单聊或群聊'],['③ 发送测试','确认消息能送达']];
- return `<div class="bot-guide"><div class="bot-guide-icon">${botIcon('robot')}</div><h2>让任务进展抵达企业微信</h2><p class="muted">还没有机器人。三步完成配置，随后在 LOOP 设置或 AI 定时任务中选择这个 Bot。</p><ol>${steps.map(([title,text],i)=>`<li style="--i:${i}"><b>${title}</b><span>${text}</span></li>`).join('')}</ol>${project?.name?`<p class="muted">当前项目：${escapeHTML(project.name)}</p>`:''}<button type="button" class="button primary" data-bot-new ${canCreateBot()?'':'disabled'}>${botIcon('plus')}开始添加</button></div>`;
+ const steps=[[lfT('① 填写凭据','① Enter credentials'),lfT('名称、Bot ID 与 Secret','Name, Bot ID and Secret')],[lfT('② 选择接收会话','② Choose a conversation'),lfT('绑定单聊或群聊','Bind a direct or group chat')],[lfT('③ 发送测试','③ Send a test'),lfT('确认消息能送达','Confirm messages arrive')]];
+ return `<div class="bot-guide"><div class="bot-guide-icon">${botIcon('robot')}</div><h2>${lfT('让任务进展抵达企业微信','Get task updates delivered to WeCom')}</h2><p class="muted">${lfT('还没有机器人。三步完成配置，随后在 LOOP 设置或 AI 定时任务中选择这个 Bot。','No bots yet. Set one up in three steps, then choose it in a LOOP setting or an AI scheduled task.')}</p><ol>${steps.map(([title,text],i)=>`<li style="--i:${i}"><b>${title}</b><span>${text}</span></li>`).join('')}</ol>${project?.name?`<p class="muted">${lfT('当前项目：','Current project: ')}${escapeHTML(project.name)}</p>`:''}<button type="button" class="button primary" data-bot-new ${canCreateBot()?'':'disabled'}>${botIcon('plus')}${lfT('开始添加','Get started')}</button></div>`;
 }
 function botStepsHTML(bot,step){
  const steps=botSteps(bot);
@@ -92,21 +92,21 @@ function botEditTabHTML(bot){
  const manage=!bot.id||canManageBot(bot),step=botUI.step;
  const wecom=botChannel(bot)==='wecom';
  const pane=step===2?(wecom?botTargetPaneHTML(bot,manage):botTenantPaneHTML(bot,manage)):step===3?(wecom?botTestPaneHTML(bot,manage):botPushTargetPaneHTML(bot,manage)):botCredentialPaneHTML(bot,manage);
- return `<div class="bot-editor">${botStepsHTML(bot,step)}<div class="bot-step-fold"><div class="bot-step-pane" data-bot-pane="${step}">${pane}</div></div>${!manage?'<p class="muted bot-hint">仅创建者或项目管理员可修改凭据和接收目标。</p>':''}</div>`;
+ return `<div class="bot-editor">${botStepsHTML(bot,step)}<div class="bot-step-fold"><div class="bot-step-pane" data-bot-pane="${step}">${pane}</div></div>${!manage?`<p class="muted bot-hint">${lfT('仅创建者或项目管理员可修改凭据和接收目标。','Only the creator or a project admin can change credentials and the target.')}</p>`:''}</div>`;
 }
 function botChannelFieldHTML(bot){
- if(bot.id)return `<label>渠道<span class="bot-channel-fixed"><span class="bot-chip">${escapeHTML(botChannelInfo(bot).name)}</span><small class="muted">创建后不可修改</small></span></label>`;
- return `<label>渠道<select class="select" name="channel">${Object.entries(BOT_CHANNELS).map(([id,c])=>`<option value="${id}" ${botChannel(bot)===id?'selected':''} ${c.ready?'':'disabled'}>${escapeHTML(c.name)}${c.ready?'':'（开发中）'}</option>`).join('')}</select></label>`;
+ if(bot.id)return `<label>${lfT('渠道','Channel')}<span class="bot-channel-fixed"><span class="bot-chip">${escapeHTML(botChannelInfo(bot).name)}</span><small class="muted">${lfT('创建后不可修改','Cannot be changed after creation')}</small></span></label>`;
+ return `<label>${lfT('渠道','Channel')}<select class="select" name="channel">${Object.entries(BOT_CHANNELS).map(([id,c])=>`<option value="${id}" ${botChannel(bot)===id?'selected':''} ${c.ready?'':'disabled'}>${escapeHTML(c.name)}${c.ready?'':lfT('（开发中）',' (in development)')}</option>`).join('')}</select></label>`;
 }
 function botWriteFieldHTML(bot){
  const mode=botWriteApproval(bot);
  // Feishu and DingTalk: writes only through web confirmation.
- if(botChannel(bot)!=='wecom')return `<label>执行权限<select class="select" name="writeApproval"><option value="readonly" ${mode==='readonly'?'selected':''}>只读查询（写操作到平台页面完成）</option><option value="confirm" ${mode==='confirm'?'selected':''}>网页确认（发送者在平台页面确认后执行）</option></select></label>`;
- return `<label>执行权限<select class="select" name="writeApproval"><option value="readonly" ${mode==='readonly'?'selected':''}>只读查询（写操作到平台页面完成）</option><option value="confirm" ${mode==='confirm'?'selected':''}>网页确认（发送者在平台页面确认后执行）</option><option value="auto" ${mode==='auto'?'selected':''}>自动执行（沿用发送者权限直接写入）</option></select></label>`;
+ if(botChannel(bot)!=='wecom')return `<label>${lfT('执行权限','Write permission')}<select class="select" name="writeApproval"><option value="readonly" ${mode==='readonly'?'selected':''}>${lfT('只读查询（写操作到平台页面完成）','Read-only queries (do writes on the platform pages)')}</option><option value="confirm" ${mode==='confirm'?'selected':''}>${lfT('网页确认（发送者在平台页面确认后执行）','Web confirmation (runs after the sender confirms on the platform)')}</option></select></label>`;
+ return `<label>${lfT('执行权限','Write permission')}<select class="select" name="writeApproval"><option value="readonly" ${mode==='readonly'?'selected':''}>${lfT('只读查询（写操作到平台页面完成）','Read-only queries (do writes on the platform pages)')}</option><option value="confirm" ${mode==='confirm'?'selected':''}>${lfT('网页确认（发送者在平台页面确认后执行）','Web confirmation (runs after the sender confirms on the platform)')}</option><option value="auto" ${mode==='auto'?'selected':''}>${lfT('自动执行（沿用发送者权限直接写入）','Automatic (writes directly with the sender\'s permissions)')}</option></select></label>`;
 }
 function botCredentialPaneHTML(bot,manage){
  const c=botChannelInfo(bot),plaintext=bot.credentialFormat==='plaintext';
- return (bot.id?'':botCredentialPreparationHTML(bot))+`<form id="botForm" novalidate><fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-fields"><label>名称<input class="input" name="name" required maxlength="80" value="${escapeHTML(bot.name)}" placeholder="例如：研发进展通知"></label>${botChannelFieldHTML(bot)}<label>${escapeHTML(c.app)}<input class="input" name="botId" required maxlength="191" value="${escapeHTML(bot.botId)}" autocomplete="off" placeholder="${escapeHTML(c.appHint)}" ${bot.id&&botChannel(bot)!=='wecom'?'readonly':''}></label><label>${escapeHTML(c.secret)}<input class="input" name="secret" type="password" value="${escapeHTML(bot._secret||'')}" maxlength="512" ${bot.id?'':'required'} autocomplete="new-password" placeholder="${bot.secretConfigured?'已配置 · 留空保留，填写则替换':'填写'+escapeHTML(c.secret)}">${plaintext?'<small class="bot-record-error">Secret 仍为旧格式存储，等待管理员执行加密迁移。</small>':''}</label>${botCorpFieldHTML(bot)}<div class="bot-model-field"><span>执行器与模型</span>${botModelPickerHTML()}<small class="muted">Bot 回答对话和生成完成汇报时使用；对话使用发送者绑定的平台账号凭据，LOOP 汇报使用本次执行者凭据。</small></div>${botWriteFieldHTML(bot)}<label class="bot-check"><input name="enabled" type="checkbox" role="switch" ${bot.enabled?'checked':''}>启用此 Bot</label><label class="bot-check"><input name="interactionEnabled" type="checkbox" role="switch" ${bot.interactionEnabled?'checked':''}>启用对话</label></div><p class="muted bot-hint">${botChannel(bot)==='wecom'?'首次对话请按 Bot 提示关联平台账号；新单聊和群聊会自动建立上下文。发送 /new 或“开启新会话”开始新的对话。':botChannel(bot)==='dingtalk'?'处理单聊和群聊中 @ Bot 的文字消息。保存时会校验凭据；首条消息的企业与 CorpId 一致时自动确认企业。':'处理单聊和群聊中 @ Bot 的文字消息。保存时会校验凭据；首次收到消息后，需在第②步确认所属企业。'}</p><div class="bot-save-row"><button type="submit" class="button primary">${botBusyLabel('save','','保存并下一步','保存中…')}</button></div></fieldset></form>`;
+ return (bot.id?'':botCredentialPreparationHTML(bot))+`<form id="botForm" novalidate><fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-fields"><label>${lfT('名称','Name')}<input class="input" name="name" required maxlength="80" value="${escapeHTML(bot.name)}" placeholder="${lfT('例如：研发进展通知','e.g. Engineering progress updates')}"></label>${botChannelFieldHTML(bot)}<label>${escapeHTML(c.app)}<input class="input" name="botId" required maxlength="191" value="${escapeHTML(bot.botId)}" autocomplete="off" placeholder="${escapeHTML(c.appHint)}" ${bot.id&&botChannel(bot)!=='wecom'?'readonly':''}></label><label>${escapeHTML(c.secret)}<input class="input" name="secret" type="password" value="${escapeHTML(bot._secret||'')}" maxlength="512" ${bot.id?'':'required'} autocomplete="new-password" placeholder="${bot.secretConfigured?lfT('已配置 · 留空保留，填写则替换','Configured · leave blank to keep, or enter a new one to replace'):lfT('填写'+escapeHTML(c.secret),'Enter '+escapeHTML(c.secret))}">${plaintext?`<small class="bot-record-error">${lfT('Secret 仍为旧格式存储，等待管理员执行加密迁移。','The Secret is still stored in the legacy format, waiting for an admin to run the encryption migration.')}</small>`:''}</label>${botCorpFieldHTML(bot)}<div class="bot-model-field"><span>${lfT('执行器与模型','Executor and model')}</span>${botModelPickerHTML()}<small class="muted">${lfT('Bot 回答对话和生成完成汇报时使用；对话使用发送者绑定的平台账号凭据，LOOP 汇报使用本次执行者凭据。','Used when the bot answers chats and writes completion reports. Chats use the credentials of the platform account the sender is bound to; LOOP reports use the credentials of whoever ran it.')}</small></div>${botWriteFieldHTML(bot)}<label class="bot-check"><input name="enabled" type="checkbox" role="switch" ${bot.enabled?'checked':''}>${lfT('启用此 Bot','Enable this bot')}</label><label class="bot-check"><input name="interactionEnabled" type="checkbox" role="switch" ${bot.interactionEnabled?'checked':''}>${lfT('启用对话','Enable chat')}</label></div><p class="muted bot-hint">${botChannel(bot)==='wecom'?lfT('首次对话请按 Bot 提示关联平台账号；新单聊和群聊会自动建立上下文。发送 /new 或“开启新会话”开始新的对话。','For the first chat, follow the bot prompt to link a platform account. New direct and group chats start their own context automatically. Send /new or "start a new conversation" to begin a new one.'):botChannel(bot)==='dingtalk'?lfT('处理单聊和群聊中 @ Bot 的文字消息。保存时会校验凭据；首条消息的企业与 CorpId 一致时自动确认企业。','Handles text messages that @-mention the bot in direct and group chats. Credentials are validated on save; the organization is confirmed automatically when the first message comes from the matching CorpId.'):lfT('处理单聊和群聊中 @ Bot 的文字消息。保存时会校验凭据；首次收到消息后，需在第②步确认所属企业。','Handles text messages that @-mention the bot in direct and group chats. Credentials are validated on save; after the first message arrives, confirm the organization in step ②.')}</p><div class="bot-save-row"><button type="submit" class="button primary">${botBusyLabel('save','',lfT('保存并下一步','Save and continue'),lfT('保存中…','Saving…'))}</button></div></fieldset></form>`;
 }
 function botCredentialPreparationHTML(bot){
  const instructions={
@@ -121,57 +121,57 @@ function botCredentialPreparationHTML(bot){
 function botCorpFieldHTML(bot){
  if(botChannel(bot)!=='dingtalk')return '';
  const locked=bot.tenantState==='locked',value=bot._tenantKey??bot.tenantExpected??'';
- return `<label>企业 CorpId<input class="input" name="tenantKey" ${bot.id?'':'required'} maxlength="191" autocomplete="off" value="${escapeHTML(value)}" placeholder="钉钉管理后台“企业信息”中的 CorpId（ding 开头）" ${locked?'readonly':''}><small class="muted">${locked?'企业已确认，更换企业请新建配置。':'首条单聊消息的企业与此一致时自动确认；不一致时停止处理并提示冲突。'}</small></label><label>互动卡片模板 ID（可选）<input class="input" name="cardTemplateId" maxlength="128" autocomplete="off" value="${escapeHTML(bot._cardTemplateId??bot.cardTemplateId??'')}" placeholder="开发者后台 → 卡片平台中已发布的模板 ID"><small class="muted">填写后，待处理和失败的通知以带按钮的卡片发送，可直接通过、重试或退回；留空则发送文字通知。模板变量见使用手册。</small></label>`;
+ return `<label>${lfT('企业 CorpId','Organization CorpId')}<input class="input" name="tenantKey" ${bot.id?'':'required'} maxlength="191" autocomplete="off" value="${escapeHTML(value)}" placeholder="${lfT('钉钉管理后台“企业信息”中的 CorpId（ding 开头）','The CorpId under Organization info in the DingTalk admin console (starts with ding)')}" ${locked?'readonly':''}><small class="muted">${locked?lfT('企业已确认，更换企业请新建配置。','Organization confirmed. To switch organizations, create a new configuration.'):lfT('首条单聊消息的企业与此一致时自动确认；不一致时停止处理并提示冲突。','Confirmed automatically when the first direct message comes from this organization; if it differs, processing stops and a conflict is reported.')}</small></label><label>${lfT('互动卡片模板 ID（可选）','Interactive card template ID (optional)')}<input class="input" name="cardTemplateId" maxlength="128" autocomplete="off" value="${escapeHTML(bot._cardTemplateId??bot.cardTemplateId??'')}" placeholder="${lfT('开发者后台 → 卡片平台中已发布的模板 ID','Published template ID from Developer Console → Card Platform')}"><small class="muted">${lfT('填写后，待处理和失败的通知以带按钮的卡片发送，可直接通过、重试或退回；留空则发送文字通知。模板变量见使用手册。','When set, pending and failed notifications are sent as cards with buttons so you can approve, retry or send back directly; leave blank to send text notifications. See the user guide for template variables.')}</small></label>`;
 }
 // Enterprise confirmation: the candidate comes from the first trusted event
 // of the authenticated connection; the platform query is shown alongside.
 function botTenantPaneHTML(bot,manage){
  if(botChannel(bot)==='dingtalk')return botDingTalkTenantPaneHTML(bot,manage);
  const info=botUI.tenant?.botId===bot.id?botUI.tenant:null,candidate=bot.tenantCandidate,state=bot.tenantState||'awaiting_confirmation';
- const queried=info?.queried?`${escapeHTML(info.queried.tenantName||'未返回名称')} · ${escapeHTML(info.queried.tenantKey||'未返回企业标识')}`:info?.queryError?`<span class="bot-record-error">${escapeHTML(info.queryError)}</span>`:'<span class="muted">读取中…</span>';
- const match=candidate&&info?.queried?.tenantKey?(candidate.tenantKey===info.queried.tenantKey?'<span class="bot-chip">与平台查询一致</span>':'<span class="bot-record-error">与平台查询不一致，请核实</span>'):'';
+ const queried=info?.queried?`${escapeHTML(info.queried.tenantName||lfT('未返回名称','No name returned'))} · ${escapeHTML(info.queried.tenantKey||lfT('未返回企业标识','No organization ID returned'))}`:info?.queryError?`<span class="bot-record-error">${escapeHTML(info.queryError)}</span>`:`<span class="muted">${lfT('读取中…','Loading…')}</span>`;
+ const match=candidate&&info?.queried?.tenantKey?(candidate.tenantKey===info.queried.tenantKey?`<span class="bot-chip">${lfT('与平台查询一致','Matches the platform lookup')}</span>`:`<span class="bot-record-error">${lfT('与平台查询不一致，请核实','Does not match the platform lookup. Please verify')}</span>`):'';
  let body;
- if(state==='locked')body=`<p>已确认企业：<b>${escapeHTML(bot.tenantName||'')}</b> <code>${escapeHTML(bot.tenantKey||'')}</code></p><p class="muted bot-hint">只接收该企业的消息。更换应用或企业请新建配置。</p><div class="bot-save-row"><button type="button" class="button primary" data-bot-step="3" ${botUI.busy?'disabled':''}>下一步：通知接收人</button></div>`;
- else if(state==='conflict')body=`<p class="bot-record-error">收到了两个不同企业的消息：<code>${escapeHTML(candidate?.tenantKey||'')}</code> 与 <code>${escapeHTML(candidate?.conflict||'')}</code>。请核实应用发布范围后重新发现。</p><div class="bot-save-row"><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','refresh','重新发现','处理中…')}</button></div>`;
- else if(!candidate)body='<p>等待第一条消息。请让测试成员在飞书中给机器人发送一条单聊消息，收到后这里会显示候选企业。</p><p class="muted bot-hint">确认前机器人只回复“正在完成企业确认”的提示，不会处理业务。</p>';
- else body=`<p>候选企业标识：<code>${escapeHTML(candidate.tenantKey)}</code> ${match}</p><p class="muted bot-hint">来自 ${escapeHTML(new Date(candidate.receivedAt).toLocaleString())} 收到的消息。确认后只接收该企业的消息。</p><div class="bot-save-row"><button type="button" class="button primary" id="botTenantConfirm" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','check','确认企业','确认中…')}</button><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>重新发现</button></div>`;
- return `<div class="bot-summary"><span class="muted">状态</span><span>${botTenantBadge(state)}</span><span class="muted">平台查询</span><span>${queried}</span></div>${body}<div class="bot-save-row"><button type="button" class="hui-icon-btn" id="botTenantRefresh" title="刷新" aria-label="刷新企业信息">${botIcon('refresh')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>返回列表</button></div>`;
+ if(state==='locked')body=`<p>${lfT('已确认企业：','Confirmed organization: ')}<b>${escapeHTML(bot.tenantName||'')}</b> <code>${escapeHTML(bot.tenantKey||'')}</code></p><p class="muted bot-hint">${lfT('只接收该企业的消息。更换应用或企业请新建配置。','Only messages from this organization are accepted. To switch apps or organizations, create a new configuration.')}</p><div class="bot-save-row"><button type="button" class="button primary" data-bot-step="3" ${botUI.busy?'disabled':''}>${lfT('下一步：通知接收人','Next: notification recipient')}</button></div>`;
+ else if(state==='conflict')body=`<p class="bot-record-error">${lfT('收到了两个不同企业的消息：','Received messages from two different organizations: ')}<code>${escapeHTML(candidate?.tenantKey||'')}</code> ${lfT('与','and')} <code>${escapeHTML(candidate?.conflict||'')}</code>${lfT('。请核实应用发布范围后重新发现。','. Check the app\'s release scope, then rediscover.')}</p><div class="bot-save-row"><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','refresh',lfT('重新发现','Rediscover'),lfT('处理中…','Working…'))}</button></div>`;
+ else if(!candidate)body=`<p>${lfT('等待第一条消息。请让测试成员在飞书中给机器人发送一条单聊消息，收到后这里会显示候选企业。','Waiting for the first message. Ask a test member to send the bot a direct message in Feishu; the candidate organization will appear here once it arrives.')}</p><p class="muted bot-hint">${lfT('确认前机器人只回复“正在完成企业确认”的提示，不会处理业务。','Until confirmed, the bot only replies that organization confirmation is in progress and does not handle any work.')}</p>`;
+ else body=`<p>${lfT('候选企业标识：','Candidate organization ID: ')}<code>${escapeHTML(candidate.tenantKey)}</code> ${match}</p><p class="muted bot-hint">${lfT(`来自 ${escapeHTML(new Date(candidate.receivedAt).toLocaleString())} 收到的消息。确认后只接收该企业的消息。`,`From the message received ${escapeHTML(new Date(candidate.receivedAt).toLocaleString())}. Once confirmed, only messages from this organization are accepted.`)}</p><div class="bot-save-row"><button type="button" class="button primary" id="botTenantConfirm" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','check',lfT('确认企业','Confirm organization'),lfT('确认中…','Confirming…'))}</button><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>${lfT('重新发现','Rediscover')}</button></div>`;
+ return `<div class="bot-summary"><span class="muted">${lfT('状态','Status')}</span><span>${botTenantBadge(state)}</span><span class="muted">${lfT('平台查询','Platform lookup')}</span><span>${queried}</span></div>${body}<div class="bot-save-row"><button type="button" class="hui-icon-btn" id="botTenantRefresh" title="${lfT('刷新','Refresh')}" aria-label="${lfT('刷新企业信息','Refresh organization info')}">${botIcon('refresh')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>${lfT('返回列表','Back to list')}</button></div>`;
 }
 function botDingTalkTenantPaneHTML(bot,manage){
  const state=bot.tenantState||'awaiting_confirmation',candidate=bot.tenantCandidate;
  let body;
- if(state==='locked')body=`<p>已确认企业 <code>${escapeHTML(bot.tenantKey||'')}</code>，只接收该企业的消息。</p><p class="muted bot-hint">更换应用或企业请新建配置。</p><div class="bot-save-row"><button type="button" class="button primary" data-bot-step="3" ${botUI.busy?'disabled':''}>下一步：通知接收人</button></div>`;
- else if(state==='conflict')body=`<p class="bot-record-error">收到的消息来自企业 <code>${escapeHTML(candidate?.conflict||'')}</code>，与填写的 CorpId <code>${escapeHTML(bot.tenantExpected||'')}</code> 不一致，已停止处理。</p><p class="muted bot-hint">核实后在第①步改正 CorpId 并保存，或点“重新发现”重新检查下一条消息。</p><div class="bot-save-row"><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','refresh','重新发现','处理中…')}</button></div>`;
- else body=`<p>等待第一条消息。请让测试成员在钉钉中给机器人发一条单聊消息；企业与 <code>${escapeHTML(bot.tenantExpected||'')}</code> 一致时自动确认，这条消息也会正常处理。</p>`;
- return `<div class="bot-summary"><span class="muted">状态</span><span>${botTenantBadge(state)}</span><span class="muted">填写的 CorpId</span><span><code>${escapeHTML(bot.tenantExpected||'')}</code></span></div>${body}<div class="bot-save-row"><button type="button" class="hui-icon-btn" id="botTenantRefresh" title="刷新" aria-label="刷新企业信息">${botIcon('refresh')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>返回列表</button></div>`;
+ if(state==='locked')body=`<p>${lfT(`已确认企业 <code>${escapeHTML(bot.tenantKey||'')}</code>，只接收该企业的消息。`,`Organization <code>${escapeHTML(bot.tenantKey||'')}</code> confirmed. Only its messages are accepted.`)}</p><p class="muted bot-hint">${lfT('更换应用或企业请新建配置。','To switch apps or organizations, create a new configuration.')}</p><div class="bot-save-row"><button type="button" class="button primary" data-bot-step="3" ${botUI.busy?'disabled':''}>${lfT('下一步：通知接收人','Next: notification recipient')}</button></div>`;
+ else if(state==='conflict')body=`<p class="bot-record-error">${lfT(`收到的消息来自企业 <code>${escapeHTML(candidate?.conflict||'')}</code>，与填写的 CorpId <code>${escapeHTML(bot.tenantExpected||'')}</code> 不一致，已停止处理。`,`The message came from organization <code>${escapeHTML(candidate?.conflict||'')}</code>, which does not match the CorpId you entered, <code>${escapeHTML(bot.tenantExpected||'')}</code>. Processing has stopped.`)}</p><p class="muted bot-hint">${lfT('核实后在第①步改正 CorpId 并保存，或点“重新发现”重新检查下一条消息。','After verifying, correct the CorpId in step ① and save, or click "Rediscover" to check the next message.')}</p><div class="bot-save-row"><button type="button" class="button ghost" id="botTenantRediscover" ${manage&&!botUI.busy?'':'disabled'}>${botBusyLabel('tenant','refresh',lfT('重新发现','Rediscover'),lfT('处理中…','Working…'))}</button></div>`;
+ else body=`<p>${lfT(`等待第一条消息。请让测试成员在钉钉中给机器人发一条单聊消息；企业与 <code>${escapeHTML(bot.tenantExpected||'')}</code> 一致时自动确认，这条消息也会正常处理。`,`Waiting for the first message. Ask a test member to send the bot a direct message in DingTalk; if the organization matches <code>${escapeHTML(bot.tenantExpected||'')}</code> it is confirmed automatically and the message is handled normally.`)}</p>`;
+ return `<div class="bot-summary"><span class="muted">${lfT('状态','Status')}</span><span>${botTenantBadge(state)}</span><span class="muted">${lfT('填写的 CorpId','CorpId entered')}</span><span><code>${escapeHTML(bot.tenantExpected||'')}</code></span></div>${body}<div class="bot-save-row"><button type="button" class="hui-icon-btn" id="botTenantRefresh" title="${lfT('刷新','Refresh')}" aria-label="${lfT('刷新企业信息','Refresh organization info')}">${botIcon('refresh')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>${lfT('返回列表','Back to list')}</button></div>`;
 }
 function botTargetPaneHTML(bot,manage){
  const changed=!!bot._targetChanged;
- return `<fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-bar"><b>接收会话</b><button type="button" class="button ghost small" id="botRefreshSessions" ${bot.id?'':'disabled'}>${botBusyLabel('sessions','refresh','刷新可发送列表','刷新中…')}</button></div><p class="muted bot-hint">只展示机器人当前可通知的最近会话。找不到目标时，请先在企业微信与 Bot 互动，再刷新。</p><div class="bot-current">${bot.target?`当前目标：<span class="bot-chip">${botTypeLabel(bot.target.type)}</span> ${escapeHTML(bot.target.name)}<button type="button" class="button ghost small" id="botClearTarget">清除目标</button>`:'尚未绑定接收会话'}</div><input class="input" id="botSessionSearch" type="search" placeholder="搜索已获取的联系人或群名" value="${escapeHTML(botUI.query)}"><div id="botSessionList" class="bot-sessions">${botSessionHTML()}</div><div class="bot-save-row"><button type="button" class="button primary" id="botSaveTarget" ${changed||bot.target?'':'disabled'}>${changed?botBusyLabel('target','','保存接收会话','保存中…'):'下一步'}</button></div></fieldset>`;
+ return `<fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-bar"><b>${lfT('接收会话','Target conversation')}</b><button type="button" class="button ghost small" id="botRefreshSessions" ${bot.id?'':'disabled'}>${botBusyLabel('sessions','refresh',lfT('刷新可发送列表','Refresh sendable list'),lfT('刷新中…','Refreshing…'))}</button></div><p class="muted bot-hint">${lfT('只展示机器人当前可通知的最近会话。找不到目标时，请先在企业微信与 Bot 互动，再刷新。','Only recent conversations the bot can currently notify are shown. If you cannot find the target, interact with the bot in WeCom first, then refresh.')}</p><div class="bot-current">${bot.target?`${lfT('当前目标：','Current target: ')}<span class="bot-chip">${botTypeLabel(bot.target.type)}</span> ${escapeHTML(bot.target.name)}<button type="button" class="button ghost small" id="botClearTarget">${lfT('清除目标','Clear target')}</button>`:lfT('尚未绑定接收会话','No conversation bound yet')}</div><input class="input" id="botSessionSearch" type="search" placeholder="${lfT('搜索已获取的联系人或群名','Search fetched contacts or group names')}" value="${escapeHTML(botUI.query)}"><div id="botSessionList" class="bot-sessions">${botSessionHTML()}</div><div class="bot-save-row"><button type="button" class="button primary" id="botSaveTarget" ${changed||bot.target?'':'disabled'}>${changed?botBusyLabel('target','',lfT('保存接收会话','Save conversation'),lfT('保存中…','Saving…')):lfT('下一步','Next')}</button></div></fieldset>`;
 }
 // Feishu/DingTalk notifications go to a member who bound a platform account
 // in a private chat with this Bot; saving sends a trial message first.
 function botPushTargetPaneHTML(bot,manage){
  const changed=!!bot._targetChanged,verified=!!bot.target?.verifiedAt&&!changed,name=botChannelInfo(bot).name;
- const current=bot.target?`当前接收人：${escapeHTML(bot.target.name)} ${verified?'<span class="bot-chip">试发成功</span>':'<span class="bot-record-error">未验证或已解绑，请重新试发</span>'}<button type="button" class="button ghost small" id="botClearTarget">清除</button>`:'尚未选择通知接收人';
- const result=botUI.testResult?`<div class="bot-result-fold"><div class="bot-result" role="status">${botIcon('check-draw')}<span>试发消息已发送到 ${escapeHTML(botUI.testResult)}，可在「记录 → 发送记录」查看。</span></div></div>`:'';
- return `<fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-bar"><b>通知接收人</b><button type="button" class="button ghost small" id="botRefreshSessions" ${bot.id?'':'disabled'}>${botBusyLabel('sessions','refresh','刷新成员列表','刷新中…')}</button></div><p class="muted bot-hint">只列出在${escapeHTML(name)}中与本 Bot 单聊并完成账号绑定的成员。保存时先向该成员发送一条试发消息，平台确认送达后才会保存；LOOP 的完成、失败和待处理通知会以单聊发送给他。关闭“启用对话”后通知仍可发送。</p><div class="bot-current">${current}</div><input class="input" id="botSessionSearch" type="search" placeholder="搜索成员" value="${escapeHTML(botUI.query)}"><div id="botSessionList" class="bot-sessions">${botSessionHTML()}</div>${result}<div class="bot-save-row"><button type="button" class="button primary" id="botSaveTarget" ${changed?'':'disabled'}>${bot.target?botBusyLabel('target','send','试发并保存','试发中…'):botBusyLabel('target','','保存','保存中…')}</button><button type="button" class="button ghost" id="botSendTest" ${verified&&bot.enabled&&!botUI.busy?'':'disabled'}>${botBusyLabel('test','send','重新试发','发送中…')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>返回列表</button></div></fieldset>`;
+ const current=bot.target?`${lfT('当前接收人：','Current recipient: ')}${escapeHTML(bot.target.name)} ${verified?`<span class="bot-chip">${lfT('试发成功','Test sent')}</span>`:`<span class="bot-record-error">${lfT('未验证或已解绑，请重新试发','Not verified or unbound. Send a test again')}</span>`}<button type="button" class="button ghost small" id="botClearTarget">${lfT('清除','Clear')}</button>`:lfT('尚未选择通知接收人','No notification recipient selected');
+ const result=botUI.testResult?`<div class="bot-result-fold"><div class="bot-result" role="status">${botIcon('check-draw')}<span>${lfT(`试发消息已发送到 ${escapeHTML(botUI.testResult)}，可在「记录 → 发送记录」查看。`,`The test message was sent to ${escapeHTML(botUI.testResult)}. See Records → Delivery records.`)}</span></div></div>`:'';
+ return `<fieldset ${!manage||botUI.busy?'disabled':''}><div class="bot-bar"><b>${lfT('通知接收人','Notification recipient')}</b><button type="button" class="button ghost small" id="botRefreshSessions" ${bot.id?'':'disabled'}>${botBusyLabel('sessions','refresh',lfT('刷新成员列表','Refresh member list'),lfT('刷新中…','Refreshing…'))}</button></div><p class="muted bot-hint">${lfT(`只列出在${escapeHTML(name)}中与本 Bot 单聊并完成账号绑定的成员。保存时先向该成员发送一条试发消息，平台确认送达后才会保存；LOOP 的完成、失败和待处理通知会以单聊发送给他。关闭“启用对话”后通知仍可发送。`,`Only members who have chatted with this bot in ${escapeHTML(name)} and linked their account are listed. On save, a test message is sent to the member first and the setting is saved only after the platform confirms delivery; LOOP completion, failure and pending notifications are then sent to them as direct messages. Notifications still work when "Enable chat" is turned off.`)}</p><div class="bot-current">${current}</div><input class="input" id="botSessionSearch" type="search" placeholder="${lfT('搜索成员','Search members')}" value="${escapeHTML(botUI.query)}"><div id="botSessionList" class="bot-sessions">${botSessionHTML()}</div>${result}<div class="bot-save-row"><button type="button" class="button primary" id="botSaveTarget" ${changed?'':'disabled'}>${bot.target?botBusyLabel('target','send',lfT('试发并保存','Test and save'),lfT('试发中…','Sending test…')):botBusyLabel('target','',lfT('保存','Save'),lfT('保存中…','Saving…'))}</button><button type="button" class="button ghost" id="botSendTest" ${verified&&bot.enabled&&!botUI.busy?'':'disabled'}>${botBusyLabel('test','send',lfT('重新试发','Send test again'),lfT('发送中…','Sending…'))}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>${lfT('返回列表','Back to list')}</button></div></fieldset>`;
 }
 function botTestPaneHTML(bot,manage){
  const ready=!!(bot.enabled&&bot.target);
- const result=botUI.testResult?`<div class="bot-result-fold"><div class="bot-result" role="status">${botIcon('check-draw')}<span>测试通知已发送到 ${escapeHTML(botUI.testResult)}，可在「记录 → 发送记录」查看。</span></div></div>`:'';
- return `<div class="bot-summary"><span class="muted">Bot</span><b>${escapeHTML(bot.name)}</b><span class="muted">接收会话</span><span>${bot.target?`${botTypeLabel(bot.target.type)} · ${escapeHTML(bot.target.name)}`:'尚未绑定接收会话'}</span><span class="muted">状态</span><span>${botEnabledBadge(bot.enabled)}</span></div>${bot.enabled?'':'<p class="muted bot-hint">Bot 未启用，请回到第①步启用并保存后再发送测试。</p>'}${result}<div class="bot-save-row"><button type="button" class="button primary" id="botSendTest" ${manage&&ready&&!botUI.busy?'':'disabled'}>${botBusyLabel('test','send','发送测试通知','发送中…')}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>完成，返回列表</button></div>`;
+ const result=botUI.testResult?`<div class="bot-result-fold"><div class="bot-result" role="status">${botIcon('check-draw')}<span>${lfT(`测试通知已发送到 ${escapeHTML(botUI.testResult)}，可在「记录 → 发送记录」查看。`,`The test notification was sent to ${escapeHTML(botUI.testResult)}. See Records → Delivery records.`)}</span></div></div>`:'';
+ return `<div class="bot-summary"><span class="muted">Bot</span><b>${escapeHTML(bot.name)}</b><span class="muted">${lfT('接收会话','Target conversation')}</span><span>${bot.target?`${botTypeLabel(bot.target.type)} · ${escapeHTML(bot.target.name)}`:lfT('尚未绑定接收会话','No conversation bound yet')}</span><span class="muted">${lfT('状态','Status')}</span><span>${botEnabledBadge(bot.enabled)}</span></div>${bot.enabled?'':`<p class="muted bot-hint">${lfT('Bot 未启用，请回到第①步启用并保存后再发送测试。','The bot is disabled. Go back to step ①, enable it and save before sending a test.')}</p>`}${result}<div class="bot-save-row"><button type="button" class="button primary" id="botSendTest" ${manage&&ready&&!botUI.busy?'':'disabled'}>${botBusyLabel('test','send',lfT('发送测试通知','Send test notification'),lfT('发送中…','Sending…'))}</button><button type="button" class="button ghost" data-bot-back ${botUI.busy?'disabled':''}>${lfT('完成，返回列表','Done, back to list')}</button></div>`;
 }
 function botSessionHTML(){
  const chats=filteredBotSessions(botUI.sessions,botUI.query);
- if(!botUI.sessions.length)return botChannel(botUI.selected)==='wecom'?'<p class="muted bot-empty">点击刷新获取可发送会话；列表为空时，先与 Bot 互动。</p>':'<p class="muted bot-empty">点击刷新获取成员；列表为空时，请成员先在单聊中向 Bot 发送“绑定账号”完成绑定。</p>';
- if(!chats.length)return '<p class="muted bot-empty">没有匹配的会话，尝试其他名称。</p>';
- return '<span class="bot-session-hl" aria-hidden="true"></span>'+chats.map(chat=>`<label class="bot-session"><input type="radio" name="targetId" value="${escapeHTML(chat.id)}" ${botUI.selected?.target?.id===chat.id?'checked':''}><span><b>${escapeHTML(chat.name||'未命名会话')}</b><small>${escapeHTML(chat.lastMessageTime||'')}</small></span><span class="bot-chip">${chat.verifiedAt?'已试发 · ':''}${botTypeLabel(chat.type)}</span></label>`).join('');
+ if(!botUI.sessions.length)return botChannel(botUI.selected)==='wecom'?`<p class="muted bot-empty">${lfT('点击刷新获取可发送会话；列表为空时，先与 Bot 互动。','Click refresh to fetch sendable conversations. If the list is empty, interact with the bot first.')}</p>`:`<p class="muted bot-empty">${lfT('点击刷新获取成员；列表为空时，请成员先在单聊中向 Bot 发送“绑定账号”完成绑定。','Click refresh to fetch members. If the list is empty, ask the member to send "bind account" to the bot in a direct chat first.')}</p>`;
+ if(!chats.length)return `<p class="muted bot-empty">${lfT('没有匹配的会话，尝试其他名称。','No matching conversations. Try another name.')}</p>`;
+ return '<span class="bot-session-hl" aria-hidden="true"></span>'+chats.map(chat=>`<label class="bot-session"><input type="radio" name="targetId" value="${escapeHTML(chat.id)}" ${botUI.selected?.target?.id===chat.id?'checked':''}><span><b>${escapeHTML(chat.name||lfT('未命名会话','Unnamed conversation'))}</b><small>${escapeHTML(chat.lastMessageTime||'')}</small></span><span class="bot-chip">${chat.verifiedAt?lfT('已试发 · ','Tested · '):''}${botTypeLabel(chat.type)}</span></label>`).join('');
 }
-function botRecordTabsHTML(active){const item=(id,label)=>{const on=id==='interactions'?active==='interactions':active!=='interactions';return `<button type="button" role="tab" aria-selected="${on}" class="${on?'active':''}" data-bot-records="${id}">${label}</button>`};return `<div class="bot-record-tabs" role="tablist" aria-label="记录类型">${item('deliveries','发送记录')}${item('interactions','对话记录')}</div>`}
+function botRecordTabsHTML(active){const item=(id,label)=>{const on=id==='interactions'?active==='interactions':active!=='interactions';return `<button type="button" role="tab" aria-selected="${on}" class="${on?'active':''}" data-bot-records="${id}">${label}</button>`};return `<div class="bot-record-tabs" role="tablist" aria-label="${lfT('记录类型','Record type')}">${item('deliveries',lfT('发送记录','Delivery records'))}${item('interactions',lfT('对话记录','Chat records'))}</div>`}
 function botRecordsHTML(){
  const deliveries=botUI.recordsTab!=='interactions';
- return `<div class="bot-subbar">${botRecordTabsHTML(botUI.recordsTab)}${deliveries?'<span class="bot-subbar-hint">保留最近 100 条</span>':''}</div><div class="bot-record-pane">${deliveries?botDeliveryHTML():botInteractionPanelHTML()}</div>`;
+ return `<div class="bot-subbar">${botRecordTabsHTML(botUI.recordsTab)}${deliveries?`<span class="bot-subbar-hint">${lfT('保留最近 100 条','Latest 100 kept')}</span>`:''}</div><div class="bot-record-pane">${deliveries?botDeliveryHTML():botInteractionPanelHTML()}</div>`;
 }
 function botDeliveryExtraHTML(item){
  const followUp=item.eventType==='waiting_reminder'&&item.status==='pending'&&!item.attempts&&item.nextAttemptAt;
@@ -180,20 +180,20 @@ function botDeliveryExtraHTML(item){
 }
 // send_unknown: the administrator checks the chat, then confirms receipt or
 // sends again (a new generation and key).
-function botDeliveryActionHTML(item){const bot=botUI.items.find(b=>b.id===item.botId);if(!bot||!canManageBot(bot)||item.contentSource==='invalid'||item.contentSource==='purged')return '';const id=escapeHTML(item.id);if(item.status==='send_unknown')return `<button type="button" class="button small hui-btn-soft" data-delivery-confirm="${id}">${botIcon('check')}确认已收到</button><button type="button" class="button small hui-btn-soft" data-delivery-retry="${id}">${botIcon('refresh')}再次发送</button>`;return ['failed','awaiting_authorization','target_unavailable'].includes(item.status)?`<button type="button" class="button small hui-btn-soft" data-delivery-retry="${id}">${botIcon('refresh')}重试</button>`:''}
+function botDeliveryActionHTML(item){const bot=botUI.items.find(b=>b.id===item.botId);if(!bot||!canManageBot(bot)||item.contentSource==='invalid'||item.contentSource==='purged')return '';const id=escapeHTML(item.id);if(item.status==='send_unknown')return `<button type="button" class="button small hui-btn-soft" data-delivery-confirm="${id}">${botIcon('check')}${lfT('确认已收到','Confirm received')}</button><button type="button" class="button small hui-btn-soft" data-delivery-retry="${id}">${botIcon('refresh')}${lfT('再次发送','Send again')}</button>`;return ['failed','awaiting_authorization','target_unavailable'].includes(item.status)?`<button type="button" class="button small hui-btn-soft" data-delivery-retry="${id}">${botIcon('refresh')}${lfT('重试','Retry')}</button>`:''}
 function botDeliveryHTML(){
- if(!botUI.deliveries.length)return '<p class="bot-empty">暂无发送记录。Agent 节点触发通知后，会在这里展示发送状态。</p>';
- return `<div class="bot-table-wrap"><table class="bot-table bot-record-table"><thead><tr><th>时间</th><th class="bot-col-sub">Bot</th><th class="bot-col-sub">接收会话</th><th>来源 / 触发条件</th><th>状态</th><th></th></tr></thead><tbody>${botUI.deliveries.map(item=>{const bot=botUI.items.find(b=>b.id===item.botId);return `<tr data-delivery-row="${escapeHTML(item.id)}"><td class="bot-nowrap bot-time">${escapeHTML(new Date(item.createdAt).toLocaleString())}</td><td class="bot-col-sub">${escapeHTML(bot?.name||'已删除的 Bot')}</td><td class="bot-col-sub">${escapeHTML(item.targetName)}</td><td>${escapeHTML(item.sourceName||'')}<small class="bot-source-label">${escapeHTML(({schedule_job:'定时任务',assistant_task:'AI 助手任务',run:'流程'})[item.sourceType]||'流程')} · ${escapeHTML(({succeeded:'完成',failed:'失败',waiting:'人工处理',waiting_reminder:lfT('待确认超时提醒','Overdue approval reminder'),test:'测试通知'})[item.eventType]||item.eventType)}</small>${item.contentSource&&item.contentSource!=='template'?`<small class="bot-source-label">${escapeHTML(({ai:'AI 内容',simulated_ai:'模拟 AI 内容',result_fallback:'执行结果回退',context_fallback:'状态摘要回退',invalid:'内容格式异常',fallback:'标准消息回退',purged:'正文已按保留期清理'})[item.contentSource]||item.contentSource)}</small>`:''}</td><td data-delivery-status>${botStatusBadge(item.status)}<span data-delivery-extra>${botDeliveryExtraHTML(item)}</span></td><td class="bot-nowrap" data-delivery-action>${botDeliveryActionHTML(item)}</td></tr>`}).join('')}</tbody></table></div>`;
+ if(!botUI.deliveries.length)return `<p class="bot-empty">${lfT('暂无发送记录。Agent 节点触发通知后，会在这里展示发送状态。','No delivery records yet. Once an agent step triggers a notification, its delivery status appears here.')}</p>`;
+ return `<div class="bot-table-wrap"><table class="bot-table bot-record-table"><thead><tr><th>${lfT('时间','Time')}</th><th class="bot-col-sub">Bot</th><th class="bot-col-sub">${lfT('接收会话','Target conversation')}</th><th>${lfT('来源 / 触发条件','Source / trigger')}</th><th>${lfT('状态','Status')}</th><th></th></tr></thead><tbody>${botUI.deliveries.map(item=>{const bot=botUI.items.find(b=>b.id===item.botId);return `<tr data-delivery-row="${escapeHTML(item.id)}"><td class="bot-nowrap bot-time">${escapeHTML(new Date(item.createdAt).toLocaleString())}</td><td class="bot-col-sub">${escapeHTML(bot?.name||lfT('已删除的 Bot','Deleted bot'))}</td><td class="bot-col-sub">${escapeHTML(item.targetName)}</td><td>${escapeHTML(item.sourceName||'')}<small class="bot-source-label">${escapeHTML(({schedule_job:lfT('定时任务','Scheduled task'),assistant_task:lfT('AI 助手任务','AI assistant task'),run:lfT('流程','LOOP')})[item.sourceType]||lfT('流程','LOOP'))} · ${escapeHTML(({succeeded:lfT('完成','Completed'),failed:lfT('失败','Failed'),waiting:lfT('人工处理','Needs human action'),waiting_reminder:lfT('待确认超时提醒','Overdue approval reminder'),test:lfT('测试通知','Test notification')})[item.eventType]||item.eventType)}</small>${item.contentSource&&item.contentSource!=='template'?`<small class="bot-source-label">${escapeHTML(({ai:lfT('AI 内容','AI content'),simulated_ai:lfT('模拟 AI 内容','Simulated AI content'),result_fallback:lfT('执行结果回退','Result fallback'),context_fallback:lfT('状态摘要回退','Status summary fallback'),invalid:lfT('内容格式异常','Invalid content format'),fallback:lfT('标准消息回退','Standard message fallback'),purged:lfT('正文已按保留期清理','Body removed after the retention period')})[item.contentSource]||item.contentSource)}</small>`:''}</td><td data-delivery-status>${botStatusBadge(item.status)}<span data-delivery-extra>${botDeliveryExtraHTML(item)}</span></td><td class="bot-nowrap" data-delivery-action>${botDeliveryActionHTML(item)}</td></tr>`}).join('')}</tbody></table></div>`;
 }
 function botInteractionBots(){return botUI.items.filter(bot=>canManageBot(bot))}
 function botInteractionPanelHTML(){
  const bots=botInteractionBots();
- if(!bots.length)return '<p class="bot-empty">暂无可查看对话的 Bot。仅创建者或项目管理员可查看对话记录。</p>';
+ if(!bots.length)return `<p class="bot-empty">${lfT('暂无可查看对话的 Bot。仅创建者或项目管理员可查看对话记录。','No bots with viewable chats. Only the creator or a project admin can view chat records.')}</p>`;
  const bot=bots.find(b=>b.id===botUI.interactionBotId)||bots[0],data=botUI.interaction,connection=data?.connection?.state||'offline';
  const messages=(data?.messages||[]).filter(m=>m.action!=='notification').slice(0,12);
- const count=data?`<span class="bot-subbar-hint">最近对话 · ${data.conversations?.length||0} 个聊天</span>`:'';
- const body=botUI.interactionError?`<p class="bot-record-error">${escapeHTML(botUI.interactionError)}</p>`:!data&&botUI.interactionLoading?botSkeletonHTML(2):messages.map(m=>`<div class="bot-entry"><div class="bot-entry-meta"><small>${escapeHTML(new Date(m.createdAt).toLocaleString())} · ${escapeHTML(m.senderId||'')}</small>${botMessageBadge(m.status)}</div><p>${m.bodyPurgedAt?'<span class="muted">正文已按保留期清理</span>':escapeHTML(m.content||m.action||'')}</p>${m.terminalReason&&BOT_TERMINAL_REASON[m.terminalReason]?`<small class="bot-source-label">${escapeHTML(BOT_TERMINAL_REASON[m.terminalReason])}${m.receiptSource==='manual'?' · 人工确认':''}</small>`:m.receiptSource==='manual'?'<small class="bot-source-label">人工确认已收到</small>':''}${m.lastError?`<small class="bot-record-error">${escapeHTML(m.lastError)}</small>`:''}${m.reply?`<p class="bot-entry-reply">${escapeHTML(m.reply.slice(0,240))}</p>`:''}${botInteractionActionsHTML(m,bot)}</div>`).join('')||'<p class="bot-empty">还没有对话记录</p>';
- return `<div class="bot-conv"><div class="bot-conv-bar"><span class="bot-interaction-pick"><label><span class="bot-sr">Bot</span><select class="select" id="botInteractionBot" aria-label="选择 Bot">${bots.map(b=>`<option value="${escapeHTML(b.id)}" ${b.id===bot.id?'selected':''}>${escapeHTML(b.name)}</option>`).join('')}</select></label>${botConnectionBadge(connection)}</span><span class="bot-head-spacer"></span>${count}<button type="button" class="hui-icon-btn" id="botRefreshInteractions" title="刷新对话记录" aria-label="刷新对话记录" ${botUI.interactionLoading?'disabled':''}>${botUI.interactionLoading?'<span class="bot-icon bot-spin" data-bot-icon="spinner" aria-hidden="true"></span>':botIcon('refresh')}</button></div>${data?.connection?.lastError?`<p class="bot-record-error">${escapeHTML(data.connection.lastError)}</p>`:''}${body}</div>`;
+ const count=data?`<span class="bot-subbar-hint">${lfT(`最近对话 · ${data.conversations?.length||0} 个聊天`,`Recent chats · ${data.conversations?.length||0} conversation${(data.conversations?.length||0)===1?'':'s'}`)}</span>`:'';
+ const body=botUI.interactionError?`<p class="bot-record-error">${escapeHTML(botUI.interactionError)}</p>`:!data&&botUI.interactionLoading?botSkeletonHTML(2):messages.map(m=>`<div class="bot-entry"><div class="bot-entry-meta"><small>${escapeHTML(new Date(m.createdAt).toLocaleString())} · ${escapeHTML(m.senderId||'')}</small>${botMessageBadge(m.status)}</div><p>${m.bodyPurgedAt?`<span class="muted">${lfT('正文已按保留期清理','Body removed after the retention period')}</span>`:escapeHTML(m.content||m.action||'')}</p>${m.terminalReason&&BOT_TERMINAL_REASON[m.terminalReason]?`<small class="bot-source-label">${escapeHTML(BOT_TERMINAL_REASON[m.terminalReason])}${m.receiptSource==='manual'?lfT(' · 人工确认',' · Confirmed manually'):''}</small>`:m.receiptSource==='manual'?`<small class="bot-source-label">${lfT('人工确认已收到','Receipt confirmed manually')}</small>`:''}${m.lastError?`<small class="bot-record-error">${escapeHTML(m.lastError)}</small>`:''}${m.reply?`<p class="bot-entry-reply">${escapeHTML(m.reply.slice(0,240))}</p>`:''}${botInteractionActionsHTML(m,bot)}</div>`).join('')||`<p class="bot-empty">${lfT('还没有对话记录','No chat records yet')}</p>`;
+ return `<div class="bot-conv"><div class="bot-conv-bar"><span class="bot-interaction-pick"><label><span class="bot-sr">Bot</span><select class="select" id="botInteractionBot" aria-label="${lfT('选择 Bot','Choose bot')}">${bots.map(b=>`<option value="${escapeHTML(b.id)}" ${b.id===bot.id?'selected':''}>${escapeHTML(b.name)}</option>`).join('')}</select></label>${botConnectionBadge(connection)}</span><span class="bot-head-spacer"></span>${count}<button type="button" class="hui-icon-btn" id="botRefreshInteractions" title="${lfT('刷新对话记录','Refresh chat records')}" aria-label="${lfT('刷新对话记录','Refresh chat records')}" ${botUI.interactionLoading?'disabled':''}>${botUI.interactionLoading?'<span class="bot-icon bot-spin" data-bot-icon="spinner" aria-hidden="true"></span>':botIcon('refresh')}</button></div>${data?.connection?.lastError?`<p class="bot-record-error">${escapeHTML(data.connection.lastError)}</p>`:''}${body}</div>`;
 }
 // Manual handling of a reply whose delivery is unknown or failed. The
 // action key makes a repeated click return the same result.
@@ -202,30 +202,30 @@ function botInteractionActionsHTML(m,bot){
  const id=escapeHTML(m.id),buttons=[];
  // Text removed by the retention cleanup cannot be sent again.
  if(m.bodyPurgedAt)return '';
- if(m.status==='reply_unknown')buttons.push(`<button type="button" class="button small hui-btn-soft" data-interaction-confirm="${id}">${botIcon('check')}确认已收到</button>`);
- if((m.status==='reply_unknown'||m.status==='reply_failed')&&m.terminalReason!=='route_expired'&&!String(m.terminalReason||'').startsWith('bot_deleted'))buttons.push(`<button type="button" class="button small hui-btn-soft" data-interaction-resend="${id}">${botIcon('refresh')}再次发送</button>`);
+ if(m.status==='reply_unknown')buttons.push(`<button type="button" class="button small hui-btn-soft" data-interaction-confirm="${id}">${botIcon('check')}${lfT('确认已收到','Confirm received')}</button>`);
+ if((m.status==='reply_unknown'||m.status==='reply_failed')&&m.terminalReason!=='route_expired'&&!String(m.terminalReason||'').startsWith('bot_deleted'))buttons.push(`<button type="button" class="button small hui-btn-soft" data-interaction-resend="${id}">${botIcon('refresh')}${lfT('再次发送','Send again')}</button>`);
  // An expired DingTalk reply can go out as a proactive private message to
  // its original sender once that member passed a trial send.
- if(botChannel(bot)==='dingtalk'&&m.status==='reply_failed'&&m.terminalReason==='route_expired')buttons.push(m.pushResendAvailable?`<button type="button" class="button small hui-btn-soft" data-interaction-push-resend="${id}">${botIcon('send')}改用主动单聊发送</button>`:`<button type="button" class="button small hui-btn-soft" data-interaction-push-verify="${escapeHTML(m.senderId||'')}">${botIcon('send')}试发给原发送者</button>`);
+ if(botChannel(bot)==='dingtalk'&&m.status==='reply_failed'&&m.terminalReason==='route_expired')buttons.push(m.pushResendAvailable?`<button type="button" class="button small hui-btn-soft" data-interaction-push-resend="${id}">${botIcon('send')}${lfT('改用主动单聊发送','Send as a direct message instead')}</button>`:`<button type="button" class="button small hui-btn-soft" data-interaction-push-verify="${escapeHTML(m.senderId||'')}">${botIcon('send')}${lfT('试发给原发送者','Send a test to the original sender')}</button>`);
  return buttons.length?`<div class="bot-entry-actions">${buttons.join('')}</div>`:'';
 }
 async function botInteractionAction(id,kind,button){
- if(kind==='resend'&&!await afConfirm({message:'再次发送会把已保存的回复重新发给对方，对方可能收到重复消息。确定继续？',confirmText:'再次发送'}))return;
- if(kind==='push-resend'&&!await afConfirm({message:'会话回复授权已过期。改用主动单聊，会把已保存的回复以 Bot 单聊消息发给原发送者。确定继续？',confirmText:'改用主动单聊发送'}))return;
+ if(kind==='resend'&&!await afConfirm({message:lfT('再次发送会把已保存的回复重新发给对方，对方可能收到重复消息。确定继续？','Sending again resends the saved reply, so the recipient may get a duplicate message. Continue?'),confirmText:lfT('再次发送','Send again')}))return;
+ if(kind==='push-resend'&&!await afConfirm({message:lfT('会话回复授权已过期。改用主动单聊，会把已保存的回复以 Bot 单聊消息发给原发送者。确定继续？','The conversation reply authorization has expired. Switching to a direct message sends the saved reply to the original sender as a bot direct message. Continue?'),confirmText:lfT('改用主动单聊发送','Send as a direct message')}))return;
  button.disabled=true;
  try{
-  await api(`/api/bot-interactions/${encodeURIComponent(id)}/${kind}`,{method:'POST',body:JSON.stringify({actionKey:botNewKey(),reason:kind==='resend'?'记录页再次发送':kind==='push-resend'?'会话回复已过期，记录页改用主动单聊':''})});
-  toast(kind==='confirm'?'已标记为已收到':'已重新加入发送队列','ok');loadBotInteractions();
+  await api(`/api/bot-interactions/${encodeURIComponent(id)}/${kind}`,{method:'POST',body:JSON.stringify({actionKey:botNewKey(),reason:kind==='resend'?lfT('记录页再次发送','Resent from the records page'):kind==='push-resend'?lfT('会话回复已过期，记录页改用主动单聊','Conversation reply expired; sent as a direct message from the records page'):''})});
+  toast(kind==='confirm'?lfT('已标记为已收到','Marked as received'):lfT('已重新加入发送队列','Re-queued for sending'),'ok');loadBotInteractions();
  }catch(e){toast(e.message,'err');button.disabled=false}
 }
 async function botVerifySender(sender,button){
  const bot=botInteractionBots().find(b=>b.id===botUI.interactionBotId)||botInteractionBots()[0];if(!bot)return;
  button.disabled=true;
- try{await api(`/api/notification-bots/${encodeURIComponent(bot.id)}/targets/verify`,{method:'POST',body:JSON.stringify({targetId:sender})});toast('试发成功，现在可以改用主动单聊发送','ok');loadBotInteractions()}
+ try{await api(`/api/notification-bots/${encodeURIComponent(bot.id)}/targets/verify`,{method:'POST',body:JSON.stringify({targetId:sender})});toast(lfT('试发成功，现在可以改用主动单聊发送','Test sent. You can now resend as a direct message'),'ok');loadBotInteractions()}
  catch(e){toast(e.message,'err');button.disabled=false}
 }
 function botSkeletonHTML(rows=3){return `<div class="bot-skeleton-rows" aria-hidden="true">${'<div class="bot-skeleton"></div>'.repeat(rows)}</div>`}
-function botLoadingShell(){return `<section class="bot-panel" data-bot-panel="${botUI.tab}">${botPanelHeadHTML()}<div class="bot-panel-body is-loading" role="status" aria-label="正在读取机器人">${botSkeletonHTML()}</div></section>`}
+function botLoadingShell(){return `<section class="bot-panel" data-bot-panel="${botUI.tab}">${botPanelHeadHTML()}<div class="bot-panel-body is-loading" role="status" aria-label="${lfT('正在读取机器人','Loading bots')}">${botSkeletonHTML()}</div></section>`}
 
 // One-shot motion: state transitions register an intent, the next render consumes it.
 // Ordinary re-renders (typing, busy toggles, background refreshes) carry no intent and never replay entrances.
@@ -344,7 +344,7 @@ function renderBots(){
  botCancelMotion();
  if(botUI.tab==='edit'&&!botUI.selected)botUI.tab='list';
  renderBotHeading();
- if(!state.projectFilter){host.innerHTML='<div class="empty-properties"><b>请先选择项目</b><p>机器人和通知目标按项目管理。</p></div>';botUI.shownError='';return}
+ if(!state.projectFilter){host.innerHTML=`<div class="empty-properties"><b>${lfT('请先选择项目','Select a project first')}</b><p>${lfT('机器人和通知目标按项目管理。','Bots and notification targets are managed per project.')}</p></div>`;botUI.shownError='';return}
  const error=botUI.error?`<div class="bot-message-bar bot-error" role="alert">${escapeHTML(botUI.error)}</div>`:'';
  if(botUI.loading){host.innerHTML=error+botLoadingShell();renderBotIcons(host);bindBots(host);applyBotMotion(host,{},before);return}
  const content=botUI.tab==='edit'?botEditTabHTML(botUI.selected):botUI.tab==='records'?botRecordsHTML():botListHTML(botUI.items);
@@ -355,7 +355,7 @@ function renderBots(){
  applyBotMotion(host,motion,before);
 }
 
-// The heading owns the page's solid "添加 Bot"; on an empty list the guide's "开始添加" replaces it.
+// The heading owns the page's solid "Add bot" button; on an empty list the guide's "Get started" replaces it.
 // The editor has its own primary action, and reopening it here would drop unsaved edits.
 function renderBotHeading(){
  const add=$('#botNew');if(!add)return;
@@ -380,8 +380,8 @@ function botOpenEditor(bot){
 function botGoStep(step,options={}){
  const bot=botUI.selected;if(!bot||botUI.busy||step===botUI.step)return false;
  if(step===2&&botChannel(bot)!=='wecom'&&bot.id)loadBotTenant(bot.id);
- if(!botStepAllowed(bot,step)){toast(bot.id?'请先选择并保存接收会话':'请先保存凭据','warn');return false}
- if(botUI.step===1&&bot.id&&botCredentialsDirty(bot)){toast('凭据有未保存的修改，请先保存','warn');return false}
+ if(!botStepAllowed(bot,step)){toast(bot.id?lfT('请先选择并保存接收会话','Select and save a conversation first'):lfT('请先保存凭据','Save the credentials first'),'warn');return false}
+ if(botUI.step===1&&bot.id&&botCredentialsDirty(bot)){toast(lfT('凭据有未保存的修改，请先保存','The credentials have unsaved changes. Save them first'),'warn');return false}
  botMotion('step',{dir:step>botUI.step?1:-1,from:botUI.step});botUI.step=step;botUI.testResult='';
  if(options.render!==false)renderBots();
  return true;
@@ -431,23 +431,23 @@ function bindBotEditor(host){
    const bot=botUI.selected,projectId=botUI.projectId,revision=botUI.revision,creating=!bot.id;
    const dingtalk=botChannel(bot)==='dingtalk';
    const missing=['name','botId',...(creating?['secret']:[]),...(creating&&dingtalk?['tenantKey']:[])].map(name=>form.elements[name]).filter(input=>input&&!input.value.trim());
-   if(missing.length){botShake(missing);const c=botChannelInfo(bot);toast(creating?`请填写名称、${c.app}、${c.secret}${dingtalk?' 和企业 CorpId':''}`:`请填写名称和 ${c.app}`,'warn');return}
+   if(missing.length){botShake(missing);const c=botChannelInfo(bot);toast(creating?lfT(`请填写名称、${c.app}、${c.secret}${dingtalk?' 和企业 CorpId':''}`,`Enter the name, ${c.app}, ${c.secret}${dingtalk?' and the organization CorpId':''}`):lfT(`请填写名称和 ${c.app}`,`Enter the name and ${c.app}`),'warn');return}
    if(bot.interactionEnabled&&!botStoredBot(bot)?.interactionEnabled&&!window.AgentFlowAssistantModels?.concreteModelId(bot.model)){
     form.querySelector('#botModelPicker [data-feature-model]')?.focus();
-    toast('请先选择模型','warn');return;
+    toast(lfT('请先选择模型','Select a model first'),'warn');return;
    }
    const stored=botStoredBot(bot);
    const payload={projectId,name:bot.name,channel:botChannel(bot),botId:bot.botId,enabled:bot.enabled,model:bot.model,interactionEnabled:bot.interactionEnabled,writeApproval:botWriteApproval(bot),secret:form.elements.secret.value};
    if(stored)payload.configVersion=stored.configVersion;
    if(dingtalk){payload.tenantKey=(form.elements.tenantKey?.value||'').trim();payload.cardTemplateId=(form.elements.cardTemplateId?.value||'').trim()}
    if(bot.id&&!payload.secret&&bot.botId===botStoredBot(bot)?.botId&&bot._targetChanged)payload.targetId=bot.target?.id||'';
-   if(bot._targetChanged&&(payload.secret||!bot.id)){toast('请先保存凭据，再刷新并选择目标','warn');return}
+   if(bot._targetChanged&&(payload.secret||!bot.id)){toast(lfT('请先保存凭据，再刷新并选择目标','Save the credentials first, then refresh and choose a target'),'warn');return}
    botUI.busy=true;botUI.busyAction='save';renderBots();
    let saved=null;
    try{
     saved=await api(bot.id?`/api/notification-bots/${encodeURIComponent(bot.id)}`:'/api/notification-bots',{method:bot.id?'PUT':'POST',body:JSON.stringify(payload)});
     if(revision!==botUI.revision||projectId!==state.projectFilter){saved=null;return}
-    botSaveSelected(saved);if(creating)botUI.flashId=saved.id;toast('机器人设置已保存','ok');
+    botSaveSelected(saved);if(creating)botUI.flashId=saved.id;toast(lfT('机器人设置已保存','Bot settings saved'),'ok');
    }catch(e){if(revision===botUI.revision)botUI.error=e.message}
    finally{botUI.busy=false;botUI.busyAction='';if(saved&&botUI.tab==='edit'&&botUI.selected?.id===saved.id&&botGoStep(2,{render:false}))botMotion('check',1);renderBots()}
   };
@@ -456,9 +456,9 @@ function bindBotEditor(host){
  bindBotSessionSelection(host);
  host.querySelector('#botRefreshSessions')?.addEventListener('click',async()=>{
   if(botUI.busy)return;
-  if(botCredentialsDirty(botUI.selected)){toast('请先保存新的凭据','warn');return}
+  if(botCredentialsDirty(botUI.selected)){toast(lfT('请先保存新的凭据','Save the new credentials first'),'warn');return}
   const id=botUI.selected.id,revision=botUI.revision;botUI.busy=true;botUI.busyAction='sessions';botUI.sessions=[];renderBots();
-  try{const result=await api(`/api/notification-bots/${encodeURIComponent(id)}/sessions`);if(revision!==botUI.revision||botUI.selected?.id!==id)return;botUI.sessions=result.sessions;botUI.error='';botUI.selected.health='ready';const stored=botUI.items.find(b=>b.id===id);if(stored)stored.health='ready';botMotion('sessions');toast(`已刷新 ${result.total} 个可发送会话`,'ok')}
+  try{const result=await api(`/api/notification-bots/${encodeURIComponent(id)}/sessions`);if(revision!==botUI.revision||botUI.selected?.id!==id)return;botUI.sessions=result.sessions;botUI.error='';botUI.selected.health='ready';const stored=botUI.items.find(b=>b.id===id);if(stored)stored.health='ready';botMotion('sessions');toast(lfT(`已刷新 ${result.total} 个可发送会话`,`Refreshed ${result.total} sendable conversation${result.total===1?'':'s'}`),'ok')}
   catch(e){if(revision===botUI.revision)botUI.error=e.message}
   finally{botUI.busy=false;botUI.busyAction='';renderBots()}
  });
@@ -467,7 +467,7 @@ function bindBotEditor(host){
   const bot=botUI.selected;if(botUI.busy||!bot?.id)return;
   if(!bot._targetChanged){botGoStep(3);return}
   const stored=botStoredBot(bot),projectId=botUI.projectId,revision=botUI.revision;if(!stored)return;
-  if(botCredentialsDirty(bot)){toast('请先保存凭据，再刷新并选择目标','warn');return}
+  if(botCredentialsDirty(bot)){toast(lfT('请先保存凭据，再刷新并选择目标','Save the credentials first, then refresh and choose a target'),'warn');return}
   botUI.busy=true;botUI.busyAction='target';renderBots();
   let saved=null;const wecom=botChannel(stored)==='wecom';
   const put=pendingTargetAction=>api(`/api/notification-bots/${encodeURIComponent(bot.id)}`,{method:'PUT',body:JSON.stringify({projectId,name:stored.name,channel:botChannel(stored),botId:stored.botId,enabled:stored.enabled,model:stored.model,interactionEnabled:stored.interactionEnabled,writeApproval:botWriteApproval(stored),secret:'',targetId:bot.target?.id||'',configVersion:stored.configVersion,pendingTargetAction})});
@@ -476,21 +476,21 @@ function bindBotEditor(host){
    catch(e){
     if(e.code!=='pending_deliveries')throw e;
     // Queued notifications of the previous recipient need an explicit choice.
-    const action=await afConfirm({title:'原接收人还有待发通知',message:e.message+'。改发后这些通知会发给新接收人。',confirmText:'改发到新接收人',cancelText:'不改发'})?'migrate':await afConfirm({danger:true,title:'取消待发通知',message:'不改发时，原接收人的待发通知会被取消，并在发送记录中注明原因。',confirmText:'取消这些通知并切换',cancelText:'返回'})?'cancel':'';
+    const action=await afConfirm({title:lfT('原接收人还有待发通知','The previous recipient has pending notifications'),message:e.message+lfT('。改发后这些通知会发给新接收人。','. If you resend them, they go to the new recipient.'),confirmText:lfT('改发到新接收人','Resend to new recipient'),cancelText:lfT('不改发','Do not resend')})?'migrate':await afConfirm({danger:true,title:lfT('取消待发通知','Cancel pending notifications'),message:lfT('不改发时，原接收人的待发通知会被取消，并在发送记录中注明原因。','If you do not resend them, the previous recipient\'s pending notifications are canceled and the reason is noted in the delivery records.'),confirmText:lfT('取消这些通知并切换','Cancel them and switch'),cancelText:lfT('返回','Back')})?'cancel':'';
     if(!action)return;
     saved=await put(action);
    }
    if(revision!==botUI.revision||projectId!==state.projectFilter){saved=null;return}
-   botSaveSelected(saved);toast(saved.target?(wecom?'接收会话已保存':`试发成功，已保存接收人 ${saved.target.name}`):(wecom?'已清除接收会话':'已清除接收人'),'ok');
+   botSaveSelected(saved);toast(saved.target?(wecom?lfT('接收会话已保存','Conversation saved'):lfT(`试发成功，已保存接收人 ${saved.target.name}`,`Test sent. Saved recipient ${saved.target.name}`)):(wecom?lfT('已清除接收会话','Conversation cleared'):lfT('已清除接收人','Recipient cleared')),'ok');
    if(!wecom&&saved.target)botUI.testResult=saved.target.name;
   }catch(e){if(revision===botUI.revision)botUI.error=e.message}
   finally{botUI.busy=false;botUI.busyAction='';if(wecom&&saved?.target&&botUI.tab==='edit'&&botUI.selected?.id===saved.id&&botGoStep(3,{render:false}))botMotion('check',2);renderBots()}
  });
  host.querySelector('#botSendTest')?.addEventListener('click',async()=>{
   const bot=botUI.selected;if(botUI.busy||!bot?.id)return;
-  if(bot._targetChanged||botCredentialsDirty(bot)){toast('请先保存设置，再发送测试通知','warn');return}
+  if(bot._targetChanged||botCredentialsDirty(bot)){toast(lfT('请先保存设置，再发送测试通知','Save the settings first, then send a test notification'),'warn');return}
   const id=bot.id,projectId=botUI.projectId,revision=botUI.revision;botUI.busy=true;botUI.busyAction='test';botUI.testResult='';renderBots();
-  try{const result=await api(`/api/notification-bots/${encodeURIComponent(id)}/test`,{method:'POST'});toast(`测试通知已发送到 ${result.targetName}`,'ok');if(revision===botUI.revision&&botUI.selected?.id===id){botUI.testResult=result.targetName||bot.target?.name||'';botUI.error='';botMotion('result')}try{const records=await api(`/api/notification-deliveries?projectId=${encodeURIComponent(projectId)}`,{silent:true});if(revision===botUI.revision){botUI.deliveries=records;botUI.watchCount=0;botWatchDeliveries()}}catch{}}
+  try{const result=await api(`/api/notification-bots/${encodeURIComponent(id)}/test`,{method:'POST'});toast(lfT(`测试通知已发送到 ${result.targetName}`,`Test notification sent to ${result.targetName}`),'ok');if(revision===botUI.revision&&botUI.selected?.id===id){botUI.testResult=result.targetName||bot.target?.name||'';botUI.error='';botMotion('result')}try{const records=await api(`/api/notification-deliveries?projectId=${encodeURIComponent(projectId)}`,{silent:true});if(revision===botUI.revision){botUI.deliveries=records;botUI.watchCount=0;botWatchDeliveries()}}catch{}}
   catch(e){if(revision===botUI.revision)botUI.error=e.message}finally{botUI.busy=false;botUI.busyAction='';renderBots()}
  });
 }
@@ -506,14 +506,14 @@ async function botTenantAction(rediscover){
  try{
   const saved=await api(`/api/notification-bots/${encodeURIComponent(bot.id)}/tenant/confirm`,{method:'POST',body:JSON.stringify({tenantKey:bot.tenantCandidate?.tenantKey||'',configVersion:stored.configVersion,rediscover})});
   if(revision!==botUI.revision||projectId!==state.projectFilter)return;
-  botSaveSelected(saved);toast(rediscover?'已重新开始企业发现':'企业已确认','ok');
+  botSaveSelected(saved);toast(rediscover?lfT('已重新开始企业发现','Organization discovery restarted'):lfT('企业已确认','Organization confirmed'),'ok');
  }catch(e){if(revision===botUI.revision)botUI.error=e.message}
  finally{botUI.busy=false;botUI.busyAction='';renderBots()}
 }
 function bindBotSessionSelection(host){host.querySelectorAll('[name="targetId"]').forEach(el=>el.onchange=()=>{botUI.selected.target=structuredClone(botUI.sessions.find(chat=>chat.id===el.value));botUI.selected._targetChanged=botStoredBot(botUI.selected)?.target?.id!==el.value;botMotion('pick');renderBots()})}
 async function botDelete(bot,row){
  if(!bot?.id||botUI.busy||botUI.deletingId===bot.id)return;
- if(!await afConfirm(`确定删除「${bot.name}」？已有节点绑定将无法继续发送。`))return;
+ if(!await afConfirm(lfT(`确定删除「${bot.name}」？已有节点绑定将无法继续发送。`,`Delete “${bot.name}”? Steps already bound to it can no longer send.`)))return;
  if(botUI.deletingId===bot.id)return;
  const projectId=botUI.projectId,revision=botUI.revision;botUI.deletingId=bot.id;
  try{await botDeleteRequest(bot,row,projectId,revision)}
@@ -522,7 +522,7 @@ async function botDelete(bot,row){
 async function botDeleteRequest(bot,row,projectId,revision){
  try{await api(`/api/notification-bots/${encodeURIComponent(bot.id)}`,{method:'DELETE'})}
  catch(e){if(revision===botUI.revision){botUI.error=e.message;renderBots()}return}
- nodeBotCache.delete(projectId);toast('机器人已删除','ok');
+ nodeBotCache.delete(projectId);toast(lfT('机器人已删除','Bot deleted'),'ok');
  if(revision!==botUI.revision)return;
  botUI.error='';
  if(row?.isConnected){row.inert=true;await botCollapseRow(row)}
@@ -535,15 +535,15 @@ function bindBotRetry(host){host.querySelectorAll('[data-delivery-retry]').forEa
 async function botConfirmDelivery(id,button){
  button.disabled=true;
  try{
-  await api(`/api/notification-deliveries/${encodeURIComponent(id)}/confirm?projectId=${encodeURIComponent(state.projectFilter)}`,{method:'POST'});toast('已记录为收到','ok');
-  const item=botUI.deliveries.find(d=>d.id===id);if(item){item.status='sent';item.receiptSource='manual';item.lastError='管理员已确认收到'}
+  await api(`/api/notification-deliveries/${encodeURIComponent(id)}/confirm?projectId=${encodeURIComponent(state.projectFilter)}`,{method:'POST'});toast(lfT('已记录为收到','Recorded as received'),'ok');
+  const item=botUI.deliveries.find(d=>d.id===id);if(item){item.status='sent';item.receiptSource='manual';item.lastError=lfT('管理员已确认收到','Confirmed received by an administrator')}
   const host=$('#botsContent');if(host&&item)botPatchDeliveryRow(host,item);
  }catch(e){toast(e.message,'err');button.disabled=false}
 }
 async function botRetryDelivery(id,button){
  button.disabled=true;
  try{
-  await api(`/api/notification-deliveries/${encodeURIComponent(id)}/retry?projectId=${encodeURIComponent(state.projectFilter)}`,{method:'POST'});toast('已加入重试队列','ok');
+  await api(`/api/notification-deliveries/${encodeURIComponent(id)}/retry?projectId=${encodeURIComponent(state.projectFilter)}`,{method:'POST'});toast(lfT('已加入重试队列','Added to the retry queue'),'ok');
   const item=botUI.deliveries.find(d=>d.id===id);if(item){item.status='pending';item.lastError=''}
   const host=$('#botsContent');if(host&&item)botPatchDeliveryRow(host,item);
   botUI.watchCount=0;botWatchDeliveries();

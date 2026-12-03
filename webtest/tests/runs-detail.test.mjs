@@ -18,8 +18,8 @@ test('a workflow card opens only its waiting runs and keeps delivered artifacts 
     switchView('sops');
   `);
   const waiting = app.document.querySelector('#sopCatalog [data-sop="flow-1"] [data-sop-waiting]');
-  assert.match(waiting.textContent, /1待确认/);
-  assert.match(waiting.closest('article').textContent, /1执行中/);
+  assert.match(waiting.textContent, /1Needs review/);
+  assert.match(waiting.closest('article').textContent, /1Running/);
   waiting.click();
   assert.equal(app.document.querySelector('#runWorkflowFilter').value, 'flow-1');
   assert.equal(app.document.querySelector('[data-run-filter="waiting"]').getAttribute('aria-selected'), 'true');
@@ -31,11 +31,29 @@ test('a workflow card opens only its waiting runs and keeps delivered artifacts 
   ],{attempt:2,status:'succeeded'})`);
   const artifacts=app.document.createElement('div');
   artifacts.innerHTML=html;
-  assert.match(artifacts.querySelector('[data-artifact="final"]').textContent,/最终版/);
+  assert.match(artifacts.querySelector('[data-artifact="final"]').textContent,/Final/);
   assert.equal(artifacts.querySelector('[data-artifact="old"]').closest('details').dataset.artifactGroup,'history');
   assert.equal(artifacts.querySelector('[data-artifact="retro"]').closest('details').dataset.artifactGroup,'retrospectives');
   assert.match(app.evaluate(`traceArtifactPreviewHTML({runId:'scope-waiting',category:'artifact',
       name:'artifact.published',attributes:{artifactId:'final'}})`),/data-review-artifact="final"/);
+});
+
+test('Chinese mode keeps the workflow card counts and artifact labels in Chinese', async t => {
+  const app = await loadApp({ lang: 'zh' });
+  t.after(app.close);
+  app.evaluate(`
+    const flow = state.data.workflows[0];
+    const now=new Date().toISOString();
+    const base={workflowId:flow.id,createdAt:now,updatedAt:now,executionContext:{projectId:state.projectFilter}};
+    state.data.runs=[{...base,id:'scope-waiting',status:'waiting'},{...base,id:'scope-running',status:'running'}];
+    switchView('sops');
+  `);
+  const waiting = app.document.querySelector('#sopCatalog [data-sop="flow-1"] [data-sop-waiting]');
+  assert.match(waiting.textContent, /1待确认/); // i18n:zh-fixture
+  assert.match(waiting.closest('article').textContent, /1执行中/); // i18n:zh-fixture
+  const artifacts = app.document.createElement('div');
+  artifacts.innerHTML = app.evaluate(`nodeArtifactsHTML([{id:'final',name:'Report',path:'report.md',attempt:2}],{attempt:2,status:'succeeded'})`);
+  assert.match(artifacts.querySelector('[data-artifact="final"]').textContent, /最终版/); // i18n:zh-fixture
 });
 
 test('run detail loads logs, telemetry, preview, workspace, evaluation, and child runs', async (t) => {
@@ -97,7 +115,7 @@ test('run detail loads logs, telemetry, preview, workspace, evaluation, and chil
     await settle(2);
   }
   assert.match(app.document.querySelector('#runsView').textContent, /Implemented|Strong result|Report|2400|2\.4k/i);
-  assert.match(app.document.querySelector('.run-clarification-evidence').textContent,/本次运行已携带澄清结论.*clarification-0123/s);
+  assert.match(app.document.querySelector('.run-clarification-evidence').textContent,/This run included the clarification summary.*clarification-0123/s);
 });
 
 for (const entry of ['showRunDetail', 'applyRunPayload']) {
@@ -105,7 +123,7 @@ for (const entry of ['showRunDetail', 'applyRunPayload']) {
     const app = await loadApp();
     t.after(app.close);
     const workflow = app.evaluate('structuredClone(state.data.workflows[0])');
-    const reason = '兼容的项目执行机器已离线超过 2 分钟，请启动执行机器后重试';
+    const reason = 'the compatible project runners have been offline for more than 2 minutes; start a runner and retry';
     const run = {
       id: 'run-1', workflowId: workflow.id, workflowSnapshot: workflow,
       status: 'failed', admissionState: 'unstarted', revision: 2,
@@ -128,7 +146,7 @@ for (const entry of ['showRunDetail', 'applyRunPayload']) {
       stream.emit({ run: update, telemetryDelta: [], logDelta: [] }, 'run');
     }
     const callout = app.document.querySelector('#runDetail .run-detail-header + .approval-callout');
-    assert.equal(callout?.querySelector('b')?.textContent, '自动分配失败');
+    assert.equal(callout?.querySelector('b')?.textContent, 'Automatic assignment failed');
     assert.equal(callout.querySelector('p').textContent, reason);
     assert.equal(callout.closest('[hidden]'), null);
   });
@@ -166,7 +184,7 @@ test('live run redraws keep the current IDE document until the workspace is recy
   const stream = app.evaluate('state.runStream');
   const sandbox = header.querySelector('[data-run-sandbox]');
   assert.equal(sandbox.title, 'project-toolchain');
-  const events = [{ type: 'sandbox.selected', message: 'Agent 选择沙箱 project-toolchain' }];
+  const events = [{ type: 'sandbox.selected', message: 'Agent selected sandbox project-toolchain' }];
   stream.emit({ run: { ...run, revision: 2, events } }, 'run');
   assert.equal(detail.querySelector('.run-detail-header'), header, 'a passed gate needs no prompt');
   assert.equal(sandbox.title, events[0].message);
@@ -188,11 +206,11 @@ test('live run redraws keep the current IDE document until the workspace is recy
   app.evaluate('renderWorkspacePane(state.activeRun)');
   assert.ok(frame.contentWindow === frameWindow, 'workspace render keeps the IDE browsing context');
 
-  app.router.get(workspacePath, { available: false, reason: '工作区已回收' });
+  app.router.get(workspacePath, { available: false, reason: 'The workspace was reclaimed' });
   stream.emit({ run: { ...withOutput, revision: 4, workspaceCleanedAt: '2026-11-23T08:00:00Z' } }, 'run');
   await settle(8);
   assert.equal(detail.querySelector('[data-vscode-frame]'), null);
-  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /工作区已回收/);
+  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /The workspace was reclaimed/);
 });
 
 test('reopening a completed child workspace checks the owner and keeps a healthy IDE', async (t) => {
@@ -233,13 +251,13 @@ test('reopening a completed child workspace checks the owner and keeps a healthy
   assert.equal(frame().contentWindow, initialWindow);
 
   overview.click();
-  info = { available: false, restorable: true, reason: '工作区已回收' };
+  info = { available: false, restorable: true, reason: 'The workspace was reclaimed' };
   let finishRestore;
   app.router.post(restorePath, () => new Promise((resolve) => { finishRestore = resolve; }));
   workspace.click();
   await settle();
   assert.equal(frame(), null);
-  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /正在恢复工作区/);
+  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /Restoring workspace/);
   assert.equal(app.router.calls.filter((call) => call.path === restorePath).length, 1);
   info = active;
   finishRestore({ restored: true });
@@ -247,11 +265,11 @@ test('reopening a completed child workspace checks the owner and keeps a healthy
   assert.ok(frame());
 
   overview.click();
-  info = { available: false, restorable: false, reason: '远程执行机器当前离线或工作区通道不可用' };
+  info = { available: false, restorable: false, reason: 'The remote runner is offline or the workspace channel is unavailable' };
   workspace.click();
   await settle();
   assert.equal(frame(), null);
-  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /远程执行机器当前离线/);
+  assert.match(detail.querySelector('[data-run-pane="workspace"]').textContent, /The remote runner is offline/);
   assert.equal(detail.querySelector('[data-workspace-restore]').hidden, true);
   assert.equal(app.router.calls.filter((call) => call.path === restorePath).length, 1);
 });
@@ -291,7 +309,7 @@ test('run filtering, paging, status actions, and list/detail transitions remain 
   app.document.querySelector('[data-page-key="runs"][data-page="2"]')?.click();
   for (const button of app.document.querySelectorAll('#runsView [data-run-filter], #runsView .run-filter')) button.click();
   app.evaluate(`showRunList();showRunDetail('run-2');showRunList();renderRunFilterCounts(state.data.runs)`);
-  assert.match(app.document.querySelector('#runsView').textContent, /共 28 条|运行记录/);
+  assert.match(app.document.querySelector('#runsView').textContent, /28 in total|Runs/);
 });
 
 test('run search counts respect the keyword while project totals stay cumulative', async (t) => {
@@ -299,21 +317,21 @@ test('run search counts respect the keyword while project totals stay cumulative
   t.after(app.close);
   app.evaluate(`
     const project=state.data.projects[0].id, flow=state.data.workflows[0].id;
-    const template={workflowId:flow,executionContext:{projectId:project},input:'验收',createdAt:new Date().toISOString()};
+    const template={workflowId:flow,executionContext:{projectId:project},input:'acceptance',createdAt:new Date().toISOString()};
     state.projectFilter=project;
     state.data.runs=[
       {...template,id:'pending-review',status:'waiting',usage:{totalTokens:12}},
-      {...template,id:'ready',input:'安排发布',status:'succeeded',usage:{totalTokens:30}},
+      {...template,id:'ready',input:'schedule release',status:'succeeded',usage:{totalTokens:30}},
     ];
     state.runFilter='waiting';
     state.runWorkflowFilter=flow;
-    state.runQuery='发布';
-    document.querySelector('#runSearch').value='发布';
+    state.runQuery='release';
+    document.querySelector('#runSearch').value='release';
     renderRuns();
   `);
   const total = app.document.querySelector('#runOverview').textContent;
-  assert.match(total, /本项目累计.*Token42/);
-  assert.match(app.document.querySelector('#runFilterScope').textContent, /当前搜索结果/);
+  assert.match(total, /Project totals.*Tokens?42/);
+  assert.match(app.document.querySelector('#runFilterScope').textContent, /Search results/);
   assert.equal(app.document.querySelector('[data-run-filter="waiting"] .sliding-tab-count').textContent, '0');
   app.document.querySelector('#clearRunSearch').click();
   assert.equal(app.document.querySelector('#runSearch').value, '');
@@ -328,39 +346,40 @@ test('conversation workspaces stay out of LOOP run lists and counts but keep the
   t.after(app.close);
   const out = JSON.parse(app.evaluate(`
     const pid=state.projectFilter||state.data.projects[0].id;
-    state.data.issues=[...(state.data.issues||[]),{id:'iss-conv',projectId:pid,number:42,title:'修复登录页文案',workflowId:state.data.workflows[0].id}];
+    state.data.issues=[...(state.data.issues||[]),{id:'iss-conv',projectId:pid,number:42,title:'Fix login page copy',workflowId:state.data.workflows[0].id}];
     state.data.runs=[
       {id:'sop-1',workflowId:'wf-a',status:'succeeded',input:'LOOP run',createdAt:new Date(Date.now()-60000).toISOString(),executionContext:{projectId:pid},nodes:{a:{status:'succeeded'}},workflowSnapshot:{name:'LOOP A'}},
-      {id:'ws-linked',kind:'workspace',workflowId:'conversation-workspace',status:'waiting',input:'对话改代码：改登录文案',createdAt:new Date().toISOString(),executionContext:{projectId:pid,issueId:'iss-conv'},usage:{totalTokens:999},workflowSnapshot:{id:'conversation-workspace',name:'对话工作区'}},
-      {id:'ws-review',kind:'workspace',workflowId:'conversation-workspace',status:'waiting',input:'对话改代码：只读评审 MR 546',createdAt:new Date().toISOString(),workspaceCleanedAt:new Date().toISOString(),executionContext:{projectId:pid},workflowSnapshot:{name:'对话工作区'}}
+      {id:'ws-linked',kind:'workspace',workflowId:'conversation-workspace',status:'waiting',input:'Chat code change: update login copy',createdAt:new Date().toISOString(),executionContext:{projectId:pid,issueId:'iss-conv'},usage:{totalTokens:999},workflowSnapshot:{id:'conversation-workspace',name:'Conversation workspace'}},
+      {id:'ws-review',kind:'workspace',workflowId:'conversation-workspace',status:'waiting',input:'Chat code change: read-only review of MR 546',createdAt:new Date().toISOString(),workspaceCleanedAt:new Date().toISOString(),executionContext:{projectId:pid},workflowSnapshot:{name:'Conversation workspace'}}
     ];
     state.runFilter='all';state.runQuery='';state.runWorkflowFilter='';renderRuns();
     const ids=[...document.querySelectorAll('#runList .run-card')].map(el=>el.dataset.id);
     const total=document.querySelector('#runPager .run-total').textContent;
     const overview=document.querySelector('#runOverview').textContent;
-    state.runQuery='对话改代码';renderRuns();
+    state.runQuery='Chat code change';renderRuns();
     const searched=document.querySelectorAll('#runList .run-card').length;
     state.runQuery='';
     const issue=state.data.issues.find(i=>i.id==='iss-conv');
+    // i18n:zh-fixture (the command palette tags run entries with the Chinese kind 运行)
     const box=document.createElement('div');box.innerHTML=issueRow(issue);
     const row=[...box.querySelectorAll('.issue-table-row > *')].map(c=>c.textContent.trim());
     JSON.stringify({ids,total,overview,searched,live:liveRuns().map(r=>r.id),latest:latestIssueRun(issue,null)?.id||null,sop:issueSOPLabel(issue),row,palette:commandCatalog().filter(x=>x.kind==='运行').length})
   `));
   assert.deepEqual(out.ids, ['sop-1']);
-  assert.match(out.total, /共 1 条/);
+  assert.match(out.total, /1 in total/);
   assert.doesNotMatch(out.overview, /999/);
   assert.equal(out.searched, 0);
   assert.deepEqual(out.live, []);
   // The requirement list is unchanged: the linked workspace still shows as its LOOP.
   assert.equal(out.latest, 'ws-linked');
-  assert.equal(out.sop, '对话工作区');
-  assert.ok(out.row.includes('对话工作区'), JSON.stringify(out.row));
+  assert.equal(out.sop, 'Conversation workspace');
+  assert.ok(out.row.includes('Conversation workspace'), JSON.stringify(out.row));
   assert.equal(out.palette, 1);
   // A direct link from the conversation still opens the workspace detail.
   app.router.get('/api/runs/ws-review', app.evaluate("structuredClone(state.data.runs.find(r=>r.id==='ws-review'))"));
   app.evaluate(`showRunDetail('ws-review')`);
   await settle(8);
-  assert.match(app.document.querySelector('#runDetail').textContent, /对话工作区/);
+  assert.match(app.document.querySelector('#runDetail').textContent, /Conversation workspace/);
 });
 
 test('run detail waits for an authoritative response and reacts to a failure while sibling work changes', async t => {
@@ -375,16 +394,16 @@ test('run detail waits for an authoritative response and reacts to a failure whi
   app.evaluate(`state.data.runs=[${JSON.stringify({...run,revision:2,nodes:{},workflowSnapshot:{id:workflow.id,name:workflow.name}})}];
     switchView('runs');showRunDetail('run-loading');`);
   const host = app.document.querySelector('#runDetail');
-  assert.match(host.querySelector('[role="status"]').textContent,/正在读取运行详情/);
+  assert.match(host.querySelector('[role="status"]').textContent,/Loading run details/);
   assert.equal(host.querySelector('.run-detail-header'),null);
   release(run);
   await settle(8);
-  assert.match(host.querySelector('.run-header-main .status').textContent,/节点失败，正在收尾/);
+  assert.match(host.querySelector('.run-header-main .status').textContent,/A step failed\. Finishing the run/);
   assert.equal(host.querySelector('[data-pause-run],[data-cancel-run]'),null);
-  assert.match(host.querySelector('[data-run-node="node-2"]').textContent,/执行完成/);
+  assert.match(host.querySelector('[data-run-node="node-2"]').textContent,/Execution finished/);
   assert.ok(host.querySelector('[data-run-node="node-2"] .run-step-done'));
   app.evaluate(`applyRunPayload(${JSON.stringify({...run,revision:4,nodes:{...run.nodes,'node-2':{status:'running',attempt:2}}})})`);
-  assert.match(host.querySelector('.run-header-main .status').textContent,/运行中 · 有节点失败/);
+  assert.match(host.querySelector('.run-header-main .status').textContent,/Running · a step has failed/);
   assert.ok(host.querySelector('[data-pause-run]'));
   assert.ok(host.querySelector('[data-cancel-run]'));
 });
@@ -440,7 +459,7 @@ test('run detail topology shows each stage time window beside its stage label', 
   assert.equal(labels.length, stageIds.length, 'every stage should keep its label');
   stageIds.forEach((ids, index) => {
     const label = labels[index];
-    assert.match(label.querySelector('.graph-stage-name').textContent, /^\u9636\u6bb5 \d/);
+    assert.match(label.querySelector('.graph-stage-name').textContent, /^Stage \d/);
     const starts = ids.map((id) => new Date(nodes[id].startedAt).getTime());
     const ends = ids.map((id) => new Date(nodes[id].finishedAt).getTime());
     const expected = `${new Date(Math.min(...starts)).toLocaleTimeString()} \u2192 ${new Date(Math.max(...ends)).toLocaleTimeString()}`;
@@ -473,22 +492,22 @@ test('a stage that has not started or finished hides the zero default time', asy
   const labels = [...app.document.querySelectorAll('#runsView .graph-stage-label')];
   const times = labels.map((label) => label.querySelector('.graph-stage-time')?.textContent || '');
   assert.ok(times.some((text) => text === ''), 'an unstarted stage has no duration');
-  assert.ok(times.some((text) => text.includes('现在') && !text.includes('0001')), `an open stage shows now, not year 1: ${times.join(' | ')}`);
+  assert.ok(times.some((text) => text.includes('now') && !text.includes('0001')), `an open stage shows now, not year 1: ${times.join(' | ')}`);
   assert.ok(times.every((text) => !text.includes('0001')), times.join(' | '));
 });
 
-/** 渲染正在执行的节点，保留真实详情页与实时更新入口。 */
+/** Renders a running node while keeping the real detail page and its live-update hooks. */
 function renderActivityFixture(app) {
   app.evaluate(`
     state.activeRun={...state.data.runs[0],status:'running',pauseRequested:false,cancelRequested:false,
       workflowSnapshot:structuredClone(state.data.workflows[0]),artifacts:[],
-      nodes:{'node-1':{status:'running',attempt:1,activity:'正在分析需求'},'node-2':{status:'pending'}}};
+      nodes:{'node-1':{status:'running',attempt:1,activity:'Analyzing the requirement'},'node-2':{status:'pending'}}};
     state.selectedRun=state.activeRun.id;state.selectedRunNode='node-1';
     renderRunDetail(state.activeRun);
   `);
 }
 
-/** 同时检查活动文字与节点状态的动态反馈。 */
+/** Checks the motion of both the activity text and the node status. */
 function assertInspectorMotion(app, active, message) {
   for (const selector of ['.node-activity-inline', '.node-inspector-status']) {
     const element = app.document.querySelector(`#runDetail ${selector}`);
@@ -508,7 +527,7 @@ test('running node activity keeps its DOM and motion across streamed text update
   assert.equal(activity.hidden, false);
   app.evaluate(`startLiveRun(state.activeRun.id)`);
   const stream = app.evaluate('state.runStream');
-  const next = '正在读取 <component> & 接口规范';
+  const next = 'Reading <component> & the API spec';
   stream.emit({ run: { id: 'run-1', status: 'running', nodes: { 'node-1': { activity: next } } } }, 'run');
   assert.equal(app.document.querySelector('#runDetail .node-activity-inline'), activity);
   assert.equal(activity.querySelector('b'), text, 'streamed text should not replace the animated element');
@@ -539,7 +558,7 @@ test('terminal, human-waiting, paused and cancelling runs stop inspector motion'
     app.evaluate(`Object.assign(state.activeRun,${JSON.stringify(runPatch)});
       state.activeRun.nodes['node-1'].status=${JSON.stringify(nodeStatus)};patchRunLive(state.activeRun)`);
     assertInspectorMotion(app, false, label);
-    assert.equal(app.document.querySelector('#runDetail .node-activity-inline b').textContent, '正在分析需求', label);
+    assert.equal(app.document.querySelector('#runDetail .node-activity-inline b').textContent, 'Analyzing the requirement', label);
   }
 });
 
@@ -587,41 +606,41 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
 
   const workflow = {
     ...app.evaluate('structuredClone(state.data.workflows[0])'),
-    nodes: [{ id: 'node-1', name: '方案设计', type: 'agent' }],
+    nodes: [{ id: 'node-1', name: 'Solution design', type: 'agent' }],
   };
   const knowledgeReads = [
     {
       id: 'kr-cat',
       serverId: 'agentflow-knowledge',
       tool: 'list_documents',
-      status: '命中',
+      status: '命中', // i18n:zh-fixture (persisted status value)
       attempt: 1,
-      evidences: [{ id: 'ev_cat_1', documentId: 'doc-cat', title: '目录文档不应混入.md' }],
+      evidences: [{ id: 'ev_cat_1', documentId: 'doc-cat', title: 'Catalog document must not be mixed in.md' }],
     },
     {
       id: 'kr-search',
       serverId: 'agentflow-knowledge',
       tool: 'search_knowledge',
-      query: '网关端口',
-      status: '命中',
+      query: 'gateway port',
+      status: '命中', // i18n:zh-fixture (persisted status value)
       attempt: 1,
       cited: true,
       evidences: [
         {
           id: 'ev_aaa_1',
           sourceId: 'wk::kb1',
-          sourceName: '研发规范库',
+          sourceName: 'Engineering standards',
           documentId: 'wk::doc1',
-          title: '部署规范.md',
+          title: 'Deployment guide.md',
           locator: '#chunk-2',
           cited: true,
         },
         {
           id: 'ev_aaa_2',
           sourceId: 'wk::kb1',
-          sourceName: '研发规范库',
+          sourceName: 'Engineering standards',
           documentId: 'wk::doc2',
-          title: '排障手册.md',
+          title: 'Troubleshooting handbook.md',
           locator: '#chunk-0',
           cited: false,
         },
@@ -632,16 +651,16 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
       serverId: 'agentflow-knowledge',
       tool: 'read_document',
       query: 'wk::doc3',
-      status: '命中',
+      status: '命中', // i18n:zh-fixture (persisted status value)
       attempt: 1,
       cited: false,
       evidences: [
         {
           id: 'ev_bbb_1',
           sourceId: 'wk::kb1',
-          sourceName: '研发规范库',
+          sourceName: 'Engineering standards',
           documentId: 'wk::doc3',
-          title: '发布流程.md',
+          title: 'Release process.md',
           locator: '#chunk-0..#chunk-2',
           cited: false,
         },
@@ -658,7 +677,7 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
       'node-1': {
         status: 'succeeded',
         attempt: 1,
-        output: '采用默认端口 8080 [[knowledge:ev_aaa_1]]。',
+        output: 'Use the default port 8080 [[knowledge:ev_aaa_1]].',
         knowledgeReads,
       },
     },
@@ -672,7 +691,7 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
         mediaType: 'text/markdown',
         size: 512,
         sha256: '1234567890abcdef',
-        content: '# 总结\n\n端口见规范 [[knowledge:ev_aaa_1]]，示例代码 `[[knowledge:ev_aaa_1]]`。\n',
+        content: '# Summary\n\nSee the guide for the port [[knowledge:ev_aaa_1]]; sample code `[[knowledge:ev_aaa_1]]`.\n',
       },
     ],
   };
@@ -685,14 +704,14 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
 
   const kbCard = app.document.querySelector('#runDetail .run-kb-card');
   assert.ok(kbCard, 'node inspector should render .run-kb-card');
-  assert.match(kbCard.textContent, /实际使用 1 篇 · 检索读取 3 篇/);
-  assert.match(kbCard.textContent, /部署规范\.md/);
-  assert.match(kbCard.textContent, /发布流程\.md/);
-  assert.match(kbCard.textContent, /排障手册\.md/);
-  assert.match(kbCard.textContent, /\[1\] 已用于回答/);
-  assert.match(kbCard.textContent, /已读正文 · 未引用/);
-  assert.match(kbCard.textContent, /仅检索未采用/);
-  assert.doesNotMatch(kbCard.textContent, /目录文档不应混入\.md/);
+  assert.match(kbCard.textContent, /1 used · 3 searched or read/);
+  assert.match(kbCard.textContent, /Deployment guide\.md/);
+  assert.match(kbCard.textContent, /Release process\.md/);
+  assert.match(kbCard.textContent, /Troubleshooting handbook\.md/);
+  assert.match(kbCard.textContent, /\[1\] used in the answer/);
+  assert.match(kbCard.textContent, /Full text read · not cited/);
+  assert.match(kbCard.textContent, /Retrieved only, not used/);
+  assert.doesNotMatch(kbCard.textContent, /Catalog document must not be mixed in\.md/);
   assert.match(kbCard.querySelector('.run-kb-trace').textContent, /list_documents/);
 
   const outputPre = app.document.querySelector('#runDetail .node-output pre');
@@ -715,8 +734,8 @@ test('run detail and artifact preview display strict two-layer knowledge citatio
   assert.ok(mdBody.querySelector('[data-kb-cite="1"]'), 'artifact preview should render numbered superscript [1]');
   const artFooter = modal.querySelector('.run-kb-artifact-cites');
   assert.ok(artFooter, 'artifact preview should render citation footer');
-  assert.match(artFooter.textContent, /实际使用 1 篇 · 检索读取 3 篇/);
-  assert.match(artFooter.textContent, /部署规范\.md/);
+  assert.match(artFooter.textContent, /1 used · 3 searched or read/);
+  assert.match(artFooter.textContent, /Deployment guide\.md/);
 });
 
 test('run detail knowledge citations handle stripped artifacts, attempt isolation, copy cleanup, links, and English i18n', async (t) => {
@@ -738,25 +757,25 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
       [firstNodeId]: {
         status: 'succeeded',
         attempt: 1,
-        output: '结论 [链接](https://example.com/spec?x=1) 见规范 [[knowledge:ev_aaa_1]]，示例代码 `[[knowledge:ev_aaa_1]]`。',
+        output: 'Conclusion [link](https://example.com/spec?x=1) see the guide [[knowledge:ev_aaa_1]], sample code `[[knowledge:ev_aaa_1]]`.',
         knowledgeReads: [
           {
             id: 'kr-1',
             attempt: 1,
             serverId: 'agentflow-knowledge',
             tool: 'search_knowledge',
-            status: '命中',
+            status: '命中', // i18n:zh-fixture (persisted status value)
             cited: true,
             evidences: [
               {
                 id: 'ev_aaa_1',
                 sourceId: 'wk::kb1',
-                sourceName: '研发规范库',
+                sourceName: 'Engineering standards',
                 documentId: 'wk::doc1',
-                title: '部署规范.md',
+                title: '部署规范.md', // i18n:zh-fixture (a Chinese document title must stay intact in English mode)
                 locator: '#chunk-2',
                 cited: true,
-                citedIn: ['节点输出', 'artifacts/report.md'],
+                citedIn: ['节点输出', 'artifacts/report.md'], // i18n:zh-fixture (persisted citation label)
               },
             ],
           },
@@ -765,9 +784,9 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
       [workflow.nodes[1]?.id || 'node-2']: {
         status: 'succeeded',
         attempt: 2,
-        output: '重试无检索',
+        output: 'Retry without retrieval',
         knowledgeReads: [
-          { id: 'kr-stale', attempt: 1, serverId: 'agentflow-knowledge', tool: 'search_knowledge', status: '命中', evidences: [{ id: 'ev_stale', title: '旧重试.md' }] },
+          { id: 'kr-stale', attempt: 1, serverId: 'agentflow-knowledge', tool: 'search_knowledge', status: '命中', evidences: [{ id: 'ev_stale', title: 'Old retry.md' }] }, // i18n:zh-fixture (persisted status value)
         ],
       },
     },
@@ -799,7 +818,7 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
   app.router.get('/api/runs/run-kb-edges', run);
   app.router.get(
     '/api/runs/run-kb-edges/artifacts/art-stripped',
-    '# 交付\n\n[链接 [[knowledge:ev_aaa_1]]](https://example.com) 与正文 [[knowledge:ev_aaa_1]]。\n\n```md\n[[knowledge:ev_aaa_1]]\n```',
+    '# Delivery\n\n[Link [[knowledge:ev_aaa_1]]](https://example.com) and body [[knowledge:ev_aaa_1]].\n\n```md\n[[knowledge:ev_aaa_1]]\n```',
   );
   app.evaluate(`state.data.runs=[${JSON.stringify(run)}];state.selectedRun='run-kb-edges';state.activeRun=state.data.runs[0]`);
   app.evaluate(`switchView('runs');showRunDetail('run-kb-edges')`);
@@ -807,14 +826,14 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
 
   const kbCard = app.document.querySelector('#runDetail .run-kb-card');
   assert.ok(kbCard, 'node 1 should render .run-kb-card');
-  assert.match(kbCard.textContent, /引用位置：/);
+  assert.match(kbCard.textContent, /Cited in:/);
   assert.match(kbCard.textContent, /artifacts\/report\.md/);
 
   // Clicking [data-copy-output] copies formatted citation [1] + References block cleanly.
   app.document.querySelector('#runDetail [data-copy-output]')?.click();
   await settle(2);
-  assert.ok(copied.at(-1)?.includes('见规范 [1]'), 'copied node output should convert citation marker to [1]');
-  assert.ok(copied.at(-1)?.includes('参考来源:'), 'copied node output should include References');
+  assert.ok(copied.at(-1)?.includes('see the guide [1]'), 'copied node output should convert citation marker to [1]');
+  assert.ok(copied.at(-1)?.includes('References:'), 'copied node output should include References');
   assert.ok(copied.at(-1)?.includes('`[[knowledge:ev_aaa_1]]`'), 'copied node output should preserve code marker');
 
   // Previewing artifact: no button inside <a>, preview copy converts [1], source copy keeps raw marker.
@@ -824,12 +843,12 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
   assert.equal(modal.querySelectorAll('.markdown-body a button').length, 0, 'must not nest <button> inside <a>');
   modal.querySelector('[data-copy-artifact]')?.click();
   await settle(2);
-  assert.ok(copied.at(-1)?.includes('与正文 [1]。'));
+  assert.ok(copied.at(-1)?.includes('and body [1].'));
   modal.querySelector('[data-mode="source"]')?.click();
   await settle(2);
   modal.querySelector('[data-copy-artifact]')?.click();
   await settle(2);
-  assert.ok(copied.at(-1)?.includes('与正文 [[knowledge:ev_aaa_1]]。'));
+  assert.ok(copied.at(-1)?.includes('and body [[knowledge:ev_aaa_1]].'));
 
   // Attempt 2 node with zero attempt-2 reads must not leak attempt 1 reads.
   if (workflow.nodes[1]?.id) {
@@ -838,7 +857,7 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
     assert.equal(app.document.querySelector('#runDetail .run-kb-card'), null);
   }
 
-  // Verify English i18n renders KB chrome cleanly while preserving data-i18n-data doc titles.
+  // The dictionary pass over the rendered English page must keep data-i18n-data doc titles intact.
   app.evaluate(`selectRunNode(${JSON.stringify(firstNodeId)});renderRunDetail(state.activeRun)`);
   await settle(4);
   app.document.documentElement.dataset.lang = 'en';
@@ -849,7 +868,7 @@ test('run detail knowledge citations handle stripped artifacts, attempt isolatio
   }
   const enCard = app.document.querySelector('#runDetail .run-kb-card');
   assert.match(enCard.textContent, /Knowledge base sources/);
-  assert.match(enCard.textContent, /1 doc/);
-  assert.match(enCard.textContent, /部署规范\.md/, 'document title in data-i18n-data must stay intact');
-  assert.match(enCard.textContent, /Used in answer/);
+  assert.match(enCard.textContent, /1 used · 1 searched or read/);
+  assert.match(enCard.textContent, /部署规范\.md/, 'document title in data-i18n-data must stay intact'); // i18n:zh-fixture
+  assert.match(enCard.textContent, /\[1\] used in the answer/);
 });

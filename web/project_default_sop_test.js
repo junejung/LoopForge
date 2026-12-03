@@ -7,6 +7,7 @@ const requests = [];
 const notices = [];
 const project = {id:"pay",key:"PAY",name:"Payments",workflowId:"deleted-sop",members:[],ownerId:1};
 const ctx = {
+  lfT:(zh,en)=>(en===undefined?zh:en),
   projectCacheRevisions:new Map(),
   state:{projectFilter:"pay",projectDraft:null,data:{projects:[project],repositories:[],workflows:[
     {id:"new-sop",name:"New LOOP",projectId:"pay"},
@@ -27,7 +28,7 @@ for(const name of ["canManageProjectSettings","projectDefaultSOPField","applyPro
 }
 const html=ctx.projectDefaultSOPField(project);
 assert.match(html,/select name="workflowId"/);
-assert.match(html,/已失效：deleted-sop/);
+assert.match(html,/No longer valid: deleted-sop/);
 assert.match(html,/value="new-sop"/);
 assert.match(html,/value="generic-backend-delivery"/);
 assert.ok(!html.includes('value="foreign"'));

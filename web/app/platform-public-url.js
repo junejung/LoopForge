@@ -1,20 +1,21 @@
 const platformPublicURLEndpoint = '/api/platform/public-url';
 
-// 平台管理 → 外部访问地址。这个地址会被平台写进发到站外的链接里：IM 的账号
-// 绑定链接、写操作确认链接，以及通知里的运行详情链接。没有它，Bot 只能回复
-// 「生成不了绑定链接」。
+// Platform admin -> public address. The platform writes this address into the links it
+// sends outside the app: IM account binding links, write-confirmation links, and the run
+// details link in notifications. Without it, the bot can only reply that it
+// "cannot generate a binding link".
 //
-// 「填入当前访问地址」取的是浏览器自己的 location.origin，不读也不信任服务端
-// 的 Host 头：这个值会被拼进带一次性 token 的绑定链接，可被伪造就是钓鱼面。
+// "Use current address" takes the browser's own location.origin and neither reads nor
+// trusts the server's Host header: this value is spliced into binding links that carry a
+// one-time token, so a spoofable value would be a phishing surface.
 function platformPublicURLHTML() {
   return `
     <section class="platform-admin-main-card" id="platformPublicURLCard">
       <div class="platform-admin-head">
         <div class="platform-admin-head-meta">
           <h2>${lfT('平台外部访问地址', 'Platform public address')}</h2>
-          <p>${lfT(
-            '用户打开平台用的地址。平台会把它写进发到站外的链接：IM 账号绑定链接、写操作确认链接，以及通知里的运行详情链接。',
-            'The address users open this platform on. It goes into the links the platform sends elsewhere: chat account binding, write confirmation, and the run detail link in notifications.',
+          <p>${lfT('用户打开平台用的地址。平台会把它写进发到站外的链接：IM 账号绑定链接、写操作确认链接，以及通知里的运行详情链接。',
+            'The address users open this platform at. The platform writes it into the links it sends outside the app: chat account binding links, write confirmation links, and the run details link in notifications.',
           )}</p>
         </div>
       </div>
@@ -25,9 +26,8 @@ function platformPublicURLHTML() {
         <label class="platform-field">
           <span>${lfT('访问地址', 'Public address')}</span>
           <input name="value" type="url" placeholder="https://loopforge.example.com" maxlength="512" spellcheck="false" autocapitalize="off" required>
-          <small class="platform-field-hint">${lfT(
-            '只填到主机和端口，例如 https://loopforge.example.com 或 http://203.0.113.10:8090。必须是用户手机上的 IM 能打开的地址。',
-            'Host and port only, e.g. https://loopforge.example.com or http://203.0.113.10:8090. It must be reachable from the phone that opens the chat link.',
+          <small class="platform-field-hint">${lfT('只填到主机和端口，例如 https://loopforge.example.com 或 http://203.0.113.10:8090。必须是用户手机上的 IM 能打开的地址。',
+            'Host and port only, for example https://loopforge.example.com or http://203.0.113.10:8090. It must be reachable from the phone that opens the chat link.',
           )}</small>
         </label>
         <div class="platform-shared-key-actions">
@@ -58,7 +58,7 @@ async function loadPlatformPublicURL(host) {
 
   function render(view) {
     const lines = [`<strong>${view.value ? escapeHTML(view.value) : lfT('未配置，IM 绑定链接和确认链接都生成不了', 'Not configured: chat binding and confirmation links cannot be built')}</strong>`, sourceBadge(view)];
-    // 页面设置优先于环境变量，所以被盖掉的那个要讲清楚，不然运维会以为改了没生效。
+    // The page setting takes precedence over the environment variable, so say clearly which one was overridden; otherwise operators think their change had no effect.
     if (view.source === 'settings' && view.envValue && view.envValue !== view.value) {
       lines.push(`<small>${lfT('环境变量 AGENTFLOW_PUBLIC_URL 当前是', 'AGENTFLOW_PUBLIC_URL is currently')} <code>${escapeHTML(view.envValue)}</code>${lfT('，已被这里的设置覆盖。', ', overridden by this setting.')}</small>`);
     }
@@ -66,7 +66,7 @@ async function loadPlatformPublicURL(host) {
       lines.push(`<small>${lfT('来自部署时的环境变量；在这里保存会覆盖它。', 'From the deployment environment; saving here overrides it.')}</small>`);
     }
     if (view.warning) lines.push(`<small class="bot-record-error">${escapeHTML(view.warning)}</small>`);
-    if (view.updatedBy) lines.push(`<small>${lfT('最后修改', 'Last changed by')}：${escapeHTML(view.updatedBy)}${view.updatedAt ? ` · ${escapeHTML(new Date(view.updatedAt).toLocaleString())}` : ''}</small>`);
+    if (view.updatedBy) lines.push(`<small>${lfT('最后修改：', 'Last changed by: ')}${escapeHTML(view.updatedBy)}${view.updatedAt ? ` · ${escapeHTML(new Date(view.updatedAt).toLocaleString())}` : ''}</small>`);
     current.innerHTML = lines.join('');
     field.value = view.stored || '';
     field.placeholder = view.envValue || 'https://loopforge.example.com';
@@ -99,9 +99,8 @@ async function loadPlatformPublicURL(host) {
   clear.onclick = async () => {
     if (busy || !await afConfirm({
       title: lfT('清除外部访问地址', 'Clear public address'),
-      message: lfT(
-        '清除后将使用部署环境变量中的地址。如果环境变量未配置，平台将无法生成 IM 绑定和确认链接。',
-        'Clearing the setting uses the deployment environment address. If it is unset, the platform cannot generate chat binding or confirmation links.',
+      message: lfT('清除后将使用部署环境变量中的地址。如果环境变量未配置，平台将无法生成 IM 绑定和确认链接。',
+        'Clearing this setting falls back to the address in the deployment environment variable. If that is not set, the platform cannot generate chat binding or confirmation links.',
       ),
       confirmText: lfT('清除', 'Clear'),
       danger: true,

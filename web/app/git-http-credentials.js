@@ -1,4 +1,4 @@
-const GIT_HTTP_PLATFORMS = [['github', 'GitHub / GitHub Enterprise'], ['gitlab', 'GitLab'], ['other', '其他平台']];
+const GIT_HTTP_PLATFORMS = [['github', 'GitHub / GitHub Enterprise'], ['gitlab', 'GitLab'], ['other', lfT('其他平台', 'Other platform')]];
 
 function gitHTTPDefaultUsername(platform) {
   return platform === 'gitlab' ? 'oauth2' : 'x-access-token';
@@ -25,13 +25,13 @@ function openGitHTTPCredentials(options = {}) {
   dialog.setAttribute('aria-labelledby', 'gitHTTPCredentialTitle');
   dialog.innerHTML = `
     <header class="git-ssh-dialog-head">
-      <h2 id="gitHTTPCredentialTitle">Git 访问令牌（按主机）</h2>
-      <button type="button" class="credential-btn ghost icon" data-http-cred-close aria-label="关闭">${credentialGlyph('close', 16)}</button>
+      <h2 id="gitHTTPCredentialTitle">${lfT('Git 访问令牌（按主机）', 'Git access tokens (per host)')}</h2>
+      <button type="button" class="credential-btn ghost icon" data-http-cred-close aria-label="${lfT('关闭', 'Close')}">${credentialGlyph('close', 16)}</button>
     </header>
-    <p class="git-ssh-description">令牌按协议、主机和端口匹配。平台与工作区使用本轮责任人或发言人的凭据。</p>
-    <p class="git-ssh-status" role="status">正在读取凭据…</p>
+    <p class="git-ssh-description">${lfT('令牌按协议、主机和端口匹配。平台与工作区使用本轮责任人或发言人的凭据。', 'Tokens are matched by protocol, host and port. The platform and workspaces use the credentials of this round\'s owner or speaker.')}</p>
+    <p class="git-ssh-status" role="status">${lfT('正在读取凭据…', 'Loading credentials…')}</p>
     <div class="git-ssh-key-list"></div>
-    <button type="button" class="credential-btn primary" data-http-cred-add disabled>添加令牌</button>
+    <button type="button" class="credential-btn primary" data-http-cred-add disabled>${lfT('添加令牌', 'Add token')}</button>
     <form class="git-ssh-key-form" hidden>
       <h3></h3>
       <label class="credential-field" data-git-https-instance hidden>
@@ -40,22 +40,22 @@ function openGitHTTPCredentials(options = {}) {
           <select name="instance" class="git-http-select"></select>
         </div>
       </label>
-      ${credentialFieldHTML({label:'Git 主机', name:'host', type:'text', placeholder:'github.com 或 gitlab.example.org:8443', hint:'手动输入时填写 HTTPS 主机。HTTP 实例由平台管理员授权。'})}
+      ${credentialFieldHTML({label:lfT('Git 主机', 'Git host'), name:'host', type:'text', placeholder:lfT('github.com 或 gitlab.example.org:8443', 'github.com or gitlab.example.org:8443'), hint:lfT('手动输入时填写 HTTPS 主机。HTTP 实例由平台管理员授权。', 'When entering one manually, use an HTTPS host. HTTP instances are authorized by a platform admin.')})}
       <label class="credential-field">
-        <span>平台</span>
+        <span>${lfT('平台', 'Platform')}</span>
         <div class="credential-input is-plain">
-          <select name="platform" class="git-http-select" aria-label="平台" aria-describedby="gitHTTPCredentialPlatformHint">
+          <select name="platform" class="git-http-select" aria-label="${lfT('平台', 'Platform')}" aria-describedby="gitHTTPCredentialPlatformHint">
             ${GIT_HTTP_PLATFORMS.map(([value, label]) => `<option value="${value}">${escapeHTML(label)}</option>`).join('')}
           </select>
         </div>
-        <small id="gitHTTPCredentialPlatformHint">GitHub 和 GitLab 支持 gh / glab 认证和 PR/MR 合并状态同步。其他平台也可由 Agent 创建 PR/MR，合并状态请到托管平台查看。</small>
+        <small id="gitHTTPCredentialPlatformHint">${lfT('GitHub 和 GitLab 支持 gh / glab 认证和 PR/MR 合并状态同步。其他平台也可由 Agent 创建 PR/MR，合并状态请到托管平台查看。', 'GitHub and GitLab support gh / glab authentication and PR/MR merge-status sync. On other platforms the agent can still create PRs/MRs, but check the hosting platform for merge status.')}</small>
       </label>
-      ${credentialFieldHTML({label:'名称', name:'name', type:'text', placeholder:'例如 公司 GitLab', hint:null})}
-      ${credentialFieldHTML({label:'个人访问令牌', name:'token', placeholder:'粘贴个人访问令牌', hint:'保存后不再显示；编辑时留空保留现有令牌。'})}
-      ${credentialFieldHTML({label:'Git 认证用户名（选填）', name:'username', type:'text', placeholder:'x-access-token', hint:'Git 服务器要求指定用户名时填写。'})}
+      ${credentialFieldHTML({label:lfT('名称', 'Name'), name:'name', type:'text', placeholder:lfT('例如 公司 GitLab', 'e.g. Company GitLab'), hint:null})}
+      ${credentialFieldHTML({label:lfT('个人访问令牌', 'Personal access token'), name:'token', placeholder:lfT('粘贴个人访问令牌', 'Paste a personal access token'), hint:lfT('保存后不再显示；编辑时留空保留现有令牌。', 'It is not shown again after saving; leave blank when editing to keep the current token.')})}
+      ${credentialFieldHTML({label:lfT('Git 认证用户名（选填）', 'Git auth username (optional)'), name:'username', type:'text', placeholder:'x-access-token', hint:lfT('Git 服务器要求指定用户名时填写。', 'Fill in when the Git server requires a specific username.')})}
       <footer class="git-ssh-form-actions">
-        <button type="button" class="credential-btn secondary" data-http-cred-cancel>取消</button>
-        <button type="submit" class="credential-btn primary">保存令牌</button>
+        <button type="button" class="credential-btn secondary" data-http-cred-cancel>${lfT('取消', 'Cancel')}</button>
+        <button type="submit" class="credential-btn primary">${lfT('保存令牌', 'Save token')}</button>
       </footer>
     </form>
     <form class="git-ssh-key-form" data-http-repo-check hidden>
@@ -93,7 +93,7 @@ function openGitHTTPCredentials(options = {}) {
 
   function credentialSummary(cred) {
     const platformLabel = (GIT_HTTP_PLATFORMS.find(([value]) => value === cred.platform) || [, cred.platform])[1];
-    const tags = [platformLabel, cred.managed ? '平台托管' : ''].filter(Boolean);
+    const tags = [platformLabel, cred.managed ? lfT('平台托管', 'Managed by the platform') : ''].filter(Boolean);
     return `<div class="git-ssh-key-summary"><b>${escapeHTML(cred.name)}</b><small><code>${escapeHTML(cred.host)}</code> · ${tags.map(escapeHTML).join(' · ')}</small></div>`;
   }
 
@@ -102,12 +102,12 @@ function openGitHTTPCredentials(options = {}) {
       const id = escapeHTML(cred.id);
       const verify = cred.host.startsWith('http://')
         ? `<button type="button" class="credential-btn ghost" data-http-cred-verify="${id}">${lfT('检查仓库访问', 'Check repository access')}</button>`
-        : cred.platform !== 'other' || cred.managed ? `<button type="button" class="credential-btn ghost" data-http-cred-verify="${id}">校验令牌</button>` : '';
+        : cred.platform !== 'other' || cred.managed ? `<button type="button" class="credential-btn ghost" data-http-cred-verify="${id}">${lfT('校验令牌', 'Verify token')}</button>` : '';
       const actions = cred.managed
         ? verify
         : deleting === cred.id
-          ? `<span>删除这条令牌？</span><button type="button" class="credential-btn ghost" data-http-cred-keep>取消</button><button type="button" class="credential-btn danger-solid" data-http-cred-remove="${id}">确认删除</button>`
-          : `${verify}<button type="button" class="credential-btn ghost" data-http-cred-edit="${id}">编辑</button><button type="button" class="credential-btn ghost" data-http-cred-delete="${id}">删除</button>`;
+          ? `<span>${lfT('删除这条令牌？', 'Delete this token?')}</span><button type="button" class="credential-btn ghost" data-http-cred-keep>${lfT('取消', 'Cancel')}</button><button type="button" class="credential-btn danger-solid" data-http-cred-remove="${id}">${lfT('确认删除', 'Delete')}</button>`
+          : `${verify}<button type="button" class="credential-btn ghost" data-http-cred-edit="${id}">${lfT('编辑', 'Edit')}</button><button type="button" class="credential-btn ghost" data-http-cred-delete="${id}">${lfT('删除', 'Delete')}</button>`;
       return `<div class="git-ssh-key-row">${credentialSummary(cred)}${actions}</div>`;
     }).join('');
   }
@@ -120,7 +120,7 @@ function openGitHTTPCredentials(options = {}) {
     form.reset();
     form.hidden = false;
     add.hidden = true;
-    form.querySelector('h3').textContent = cred ? '编辑令牌' : '添加令牌';
+    form.querySelector('h3').textContent = cred ? lfT('编辑令牌', 'Edit token') : lfT('添加令牌', 'Add token');
     const choices = cred ? [] : instances.filter(item =>
       (!options.platform || item.platform === options.platform) && !creds.some(saved => saved.host === item.host));
     instanceField.hidden = !choices.length;
@@ -133,11 +133,11 @@ function openGitHTTPCredentials(options = {}) {
     host.readOnly = !!cred;
     platform.value = cred?.platform || options.platform || 'github';
     name.value = cred?.name || '';
-    name.placeholder = '例如 公司 GitLab';
+    name.placeholder = lfT('例如 公司 GitLab', 'e.g. Company GitLab');
     username.value = cred?.username || '';
     username.placeholder = gitHTTPDefaultUsername(platform.value);
     token.required = !cred;
-    token.placeholder = cred ? '留空保留现有令牌' : '粘贴个人访问令牌';
+    token.placeholder = cred ? lfT('留空保留现有令牌', 'Leave blank to keep the current token') : lfT('粘贴个人访问令牌', 'Paste a personal access token');
     (cred ? name : instanceField.hidden ? host : instance).focus();
   }
 
@@ -168,7 +168,7 @@ function openGitHTTPCredentials(options = {}) {
     if (busy) return;
     closeRepoCheck(false);
     setBusy(true);
-    setStatus(method === 'PUT' ? '正在保存…' : '正在删除…');
+    setStatus(method === 'PUT' ? lfT('正在保存…', 'Saving…') : lfT('正在删除…', 'Deleting…'));
     try {
       creds = await api(id ? `${endpoint}/${encodeURIComponent(id)}` : endpoint, {
         method, silent:true, ...(body ? {body:JSON.stringify(body)} : {}),
@@ -179,7 +179,7 @@ function openGitHTTPCredentials(options = {}) {
       deleting = '';
       renderList();
       if (method === 'PUT') closeForm();
-      setStatus(method === 'PUT' ? '令牌已保存' : '令牌已删除');
+      setStatus(method === 'PUT' ? lfT('令牌已保存', 'Token saved') : lfT('令牌已删除', 'Token deleted'));
     } catch (error) {
       setStatus(error.message, true);
     } finally {
@@ -214,12 +214,12 @@ function openGitHTTPCredentials(options = {}) {
     if (busy) return;
     const body = repoUrl ? JSON.stringify({repoUrl}) : undefined;
     setBusy(true);
-    setStatus('正在校验…');
+    setStatus(lfT('正在校验…', 'Verifying…'));
     try {
       const result = await api(`${endpoint}/${encodeURIComponent(cred.id)}/verify`, {method:'POST', silent:true, ...(body ? {body} : {})});
       if (result?.repositoryReadable) setStatus(lfT('仓库可读', 'Repository is readable'));
-      else if (result?.valid) setStatus(result.login ? `令牌有效，账号 ${result.login}` : '令牌有效');
-      else setStatus(result?.error || '令牌校验未通过', true);
+      else if (result?.valid) setStatus(result.login ? lfT(`令牌有效，账号 ${result.login}`, `Token is valid, account ${result.login}`) : lfT('令牌有效', 'Token is valid'));
+      else setStatus(result?.error || lfT('令牌校验未通过', 'Token verification failed'), true);
     } catch (error) {
       setStatus(error.message, true);
     } finally {
@@ -256,7 +256,7 @@ function openGitHTTPCredentials(options = {}) {
     if (scope === 'github.com') platform.value = 'github';
     else if (/(^|\.)gitlab\./.test(scope)) platform.value = 'gitlab';
     username.placeholder = gitHTTPDefaultUsername(platform.value);
-    name.placeholder = scope || '例如 公司 GitLab';
+    name.placeholder = scope || lfT('例如 公司 GitLab', 'e.g. Company GitLab');
   });
   platform.addEventListener('change', () => { username.placeholder = gitHTTPDefaultUsername(platform.value); });
   instance.addEventListener('change', updateInstanceFields);
@@ -299,7 +299,7 @@ function openGitHTTPCredentials(options = {}) {
     creds = Array.isArray(items) ? items : [];
     instances = [secureChoices, plainChoices].flatMap(choices => Array.isArray(choices) ? choices : []);
     add.disabled = false;
-    setStatus(creds.length ? '' : '还没有配置 Git 访问令牌');
+    setStatus(creds.length ? '' : lfT('还没有配置 Git 访问令牌', 'No Git access tokens configured yet'));
     renderList();
     const selected = creds.find(cred => cred.id === options.id);
     if (selected && !selected.managed) openForm(selected);

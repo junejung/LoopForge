@@ -1,13 +1,15 @@
-// Runtime UI translation. The app renders Chinese copy directly; in English
-// mode this layer rewrites text nodes and a few attributes as they appear,
-// using the zh→en dictionary in i18n-en.js. Chinese mode is a no-op.
+// Runtime UI language layer. English is the default language. Copy written as
+// lfT(zh, en) pairs resolves directly; static HTML is authored in English and
+// Chinese mode swaps it back once from the en→zh map in i18n-zh.js. Chinese
+// text that still reaches the page (server messages, legacy data) is rewritten
+// as it appears in English mode, using the zh→en dictionary in i18n-en.js.
 (() => {
   const root = document.documentElement;
-  const lang = root.dataset.lang === 'en' ? 'en' : 'zh';
+  const lang = root.dataset.lang === 'zh' ? 'zh' : 'en';
   window.lfLang = () => lang;
   window.lfSetLang = next => {
-    const value = next === 'en' ? 'en' : 'zh';
-    const current = root.dataset.lang === 'en' ? 'en' : 'zh';
+    const value = next === 'zh' ? 'zh' : 'en';
+    const current = root.dataset.lang === 'zh' ? 'zh' : 'en';
     if (value === current || root.classList.contains('lang-leaving')) return;
     try { localStorage.setItem('loopforge.lang', value); } catch { /* A blocked store keeps the previous language after reload. */ }
     // Pages that hold unsaved input (the login form) stash it before the reload.
@@ -34,10 +36,10 @@
     }
     setTimeout(finish, 560);
   };
-  window.lfT = (zh, en) => (lang === 'en' ? en : zh);
+  window.lfT = (zh, en) => (lang === 'zh' || en === undefined ? zh : en);
 
   function bindLangSwitch() {
-    const current = root.dataset.lang === 'en' ? 'en' : 'zh';
+    const current = root.dataset.lang === 'zh' ? 'zh' : 'en';
     document.querySelectorAll('.lang-switch').forEach(group => {
       group.querySelectorAll('[data-lang-value]').forEach(btn => {
         const on = btn.dataset.langValue === current;
@@ -85,16 +87,53 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startLangMotion, { once: true });
   else startLangMotion();
 
-  if (lang !== 'en') return;
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'NOSCRIPT']);
+  const SKIP_SEL = '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,.markdown-body,[contenteditable="true"]';
+  const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip', 'data-tooltip', 'data-meta'];
+
+  // Chinese mode: the static HTML shell is written in English. Swap each exact
+  // English string back to Chinese once, when the document is parsed. Nothing
+  // observes later changes, so user-authored text can never be rewritten.
+  if (lang === 'zh') {
+    const zh = window.LF_I18N_ZH || {};
+    const swap = text => {
+      const trimmed = text && text.trim();
+      return trimmed && Object.prototype.hasOwnProperty.call(zh, trimmed) ? text.replace(trimmed, zh[trimmed]) : text;
+    };
+    const walkZh = node => {
+      if (node.nodeType === 3) {
+        const next = swap(node.nodeValue);
+        if (next !== node.nodeValue) node.nodeValue = next;
+        return;
+      }
+      if (node.nodeType !== 1 || (node.closest && node.closest(SKIP_SEL))) return;
+      // A textarea keeps its typed text, but its placeholder and labels are still interface copy.
+      if (SKIP.has(node.tagName) && node.tagName !== 'TEXTAREA') return;
+      for (const name of ATTRS) {
+        const value = node.getAttribute(name);
+        if (value) {
+          const next = swap(value);
+          if (next !== value) node.setAttribute(name, next);
+        }
+      }
+      if (SKIP.has(node.tagName)) return;
+      for (const child of [...node.childNodes]) walkZh(child);
+    };
+    const applyZh = () => {
+      if (document.body) walkZh(document.body);
+      const next = swap(document.title);
+      if (next !== document.title) document.title = next;
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyZh, { once: true });
+    else applyZh();
+    return;
+  }
 
   const dict = window.LF_I18N_EN || {};
   const HAN = /[\u3400-\u9fff\u300c\u300d\uff0c\u3002\uff1a\uff08\uff09\u3001\uff1b\uff01\uff1f]/;
-  const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'NOSCRIPT']);
-  const SKIP_SEL = '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,.markdown-body,[contenteditable="true"]';
   // User-authored text only gets whole-string dictionary hits, never fragment
   // rewrites, so a sentence typed by a person is not turned into mixed prose.
   const DATA_SEL = '[data-i18n-data],.ai-user-bubble,.ai-think-body,.collab-process-body,.collab-list-item,.issue-title-cell b,#issueDetailTitle,.detail-desc,.comment-row p';
-  const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip', 'data-tooltip'];
   // data-i18n-data-attrs="aria-label title" marks only those attributes as
   // user data, for an element whose own copy must still be translated (a card
   // labelled with the asset name it shows).

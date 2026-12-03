@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, settle } from '../lib/load-app.mjs';
 
-const HAN = /[㐀-鿿]/;
+const HAN = /[\u3400-\u9fff]/;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip', 'data-tooltip'];
 
 const runner = {
@@ -17,7 +17,7 @@ const runner = {
 };
 const offline = { ...runner, id: 'runner-old', name: 'old-box', status: 'offline', runnerVersion: '0.1.0', runtimes: [], sharedProjectIds: [] };
 const shared = { ...runner, id: 'runner-team', name: 'team-box', ownerUserId: 2, runtimes: [runner.runtimes[0]] };
-const platformRunner = { name: '平台执行机器（云端）', status: 'online', runLimit: 10, canEditLimit: true, allowPrivilegedSandbox: true, load: { runningRuns: 0, occupiedRuns: 1 } };
+const platformRunner = { name: 'Platform runner (cloud)', status: 'online', runLimit: 10, canEditLimit: true, allowPrivilegedSandbox: true, load: { runningRuns: 0, occupiedRuns: 1 } };
 
 async function runnersPage(lang, defaults) {
   const app = await loadApp({ lang });
@@ -36,7 +36,7 @@ async function runnersPage(lang, defaults) {
   return app;
 }
 
-// What the English page still shows in Chinese once i18n.js has rewritten the
+// What the English page still shows in Chinese once i18n.js has run over the
 // text the app rendered (its MutationObserver is stubbed out in these tests).
 function leftoverChinese(window, root) {
   const left = [];
@@ -59,7 +59,7 @@ for (const [mode, defaults] of [
   ['auto-assign', { projectRunnerMode: 'auto' }],
   ['offline project default', { runnerId: 'runner-old', projectRunnerId: 'runner-old' }],
 ]) {
-  test(`English 执行机器 page leaves no Chinese (${mode})`, async (t) => {
+  test(`English runners page leaves no Chinese (${mode})`, async (t) => {
     const app = await runnersPage('en', defaults);
     t.after(app.close);
     const view = app.document.querySelector('#runnersView');
@@ -68,7 +68,7 @@ for (const [mode, defaults] of [
   });
 }
 
-test('English 执行机器 page renders whole English phrases, not mixed fragments', async (t) => {
+test('English runners page renders whole English phrases, not mixed fragments', async (t) => {
   const app = await runnersPage('en', { runnerId: 'runner-mac', personalRunnerId: 'runner-mac' });
   t.after(app.close);
   const { document } = app;
@@ -89,7 +89,7 @@ test('English 执行机器 page renders whole English phrases, not mixed fragmen
   }
 });
 
-test('English 执行机器 dialogs: share, remove and the auth help are English', async (t) => {
+test('English runners dialogs: share, remove and the auth help are English', async (t) => {
   const app = await runnersPage('en', { runnerId: 'runner-mac', personalRunnerId: 'runner-mac' });
   t.after(app.close);
   const { document } = app;
@@ -114,16 +114,16 @@ test('English 执行机器 dialogs: share, remove and the auth help are English'
   await app.evaluate('window.__remove');
 });
 
-test('English 执行机器 page keeps runner and project names as typed', async (t) => {
+test('English runners page keeps runner and project names as typed', async (t) => {
   const app = await loadApp({ lang: 'en' });
   t.after(app.close);
   app.router.post('/api/runners/bind-codes', { code: 'BIND123', expiresAt: '2099-01-01T00:00:00Z' });
-  app.router.get('/api/runners?projectId=p1', [{ ...runner, name: '测试 机器' }]);
+  app.router.get('/api/runners?projectId=p1', [{ ...runner, name: '测试 机器' }]); // i18n:zh-fixture
   app.router.get('/api/runners/default?projectId=p1', { runnerId: 'runner-mac', personalRunnerId: 'runner-mac', platformRunner });
   app.evaluate(`
     state.currentUser={id:1,loginName:'owner'};
     state.data.users=[{id:1,loginName:'owner',codexApiKeyConfigured:true}];
-    state.data.projects=[{id:'p1',name:'Shop 项目',ownerId:1,members:[]}];
+    state.data.projects=[{id:'p1',name:'Shop 项目',ownerId:1,members:[]}]; // i18n:zh-fixture
     state.projectFilter='p1';
   `);
   await app.evaluate('refreshRunners(true)');
@@ -132,37 +132,49 @@ test('English 执行机器 page keeps runner and project names as typed', async 
   // Run i18n.js over the rendered page the way its MutationObserver would.
   const english = el => el.closest('[data-i18n-data]') ? el.textContent : window.lfTranslate(el.textContent);
   const name = document.querySelector('#runnersList .runner-card-name b');
-  assert.equal(english(name), '测试 机器');
-  assert.equal(english(document.querySelector('#runnerPoolStatus')), 'Personal default · 测试 机器');
+  assert.equal(english(name), '测试 机器'); // i18n:zh-fixture
+  assert.equal(english(document.querySelector('#runnerPoolStatus')), 'Personal default · 测试 机器'); // i18n:zh-fixture
   assert.ok(document.querySelector('[data-runner-run-limit]').closest('[data-i18n-data]'), 'the aria-label carries the runner name');
   app.evaluate(`window.__share=editRunnerSharing(state.runners[0])`);
   await settle(2);
-  assert.equal(document.querySelector('#confirmTitle').textContent, 'Share 测试 机器');
-  assert.equal(english(document.querySelector('#confirmTitle span')), '测试 机器');
-  assert.equal(english(document.querySelector('.runner-share-projects label span')), 'Shop 项目');
+  assert.equal(document.querySelector('#confirmTitle').textContent, 'Share 测试 机器'); // i18n:zh-fixture
+  assert.equal(english(document.querySelector('#confirmTitle span')), '测试 机器'); // i18n:zh-fixture
+  assert.equal(english(document.querySelector('.runner-share-projects label span')), 'Shop 项目'); // i18n:zh-fixture
   document.querySelector('#confirmCancelBtn').click();
   await app.evaluate('window.__share');
 });
 
-test('English mode translates the runner default toasts the server sends', async (t) => {
+// The server now answers in English, so its messages are shown as written.
+test('English mode shows the runner default messages the server sends as written', async (t) => {
   const app = await loadApp({ lang: 'en', dispatchReady: false });
   t.after(app.close);
-  for (const message of ['已设为默认执行机器，你的任务和沙箱将在这台机器上执行', '已切回云端执行', '已设为你在此项目的默认执行机器',
-    '已开启此项目 LOOP 自动分配', '已设为此项目使用平台执行机器', '已清除此项目的默认执行机器',
-    '自动分配 · 等待可用机器', '自动分配 · 平台云端', '自动分配失败']) {
+  for (const message of ['Set as your default runner; your tasks and sandboxes will run on this machine', 'Switched back to cloud execution',
+    'Set as your default runner for this project', "Auto-assign is on for this project's LOOPs",
+    'This project now uses the platform runner', "Cleared this project's default runner"]) {
+    assert.equal(app.window.lfTranslate(message), message);
+  }
+});
+
+// Messages stored or cached in Chinese by an older server still go through the dictionary.
+test('English mode translates the legacy Chinese runner default toasts', async (t) => {
+  const app = await loadApp({ lang: 'en', dispatchReady: false });
+  t.after(app.close);
+  for (const message of ['已设为默认执行机器，你的任务和沙箱将在这台机器上执行', '已切回云端执行', '已设为你在此项目的默认执行机器', // i18n:zh-fixture
+    '已开启此项目 LOOP 自动分配', '已设为此项目使用平台执行机器', '已清除此项目的默认执行机器', // i18n:zh-fixture
+    '自动分配 · 等待可用机器', '自动分配 · 平台云端', '自动分配失败']) { // i18n:zh-fixture
     assert.doesNotMatch(app.window.lfTranslate(message), HAN, message);
   }
 });
 
-test('Chinese 执行机器 page keeps its Chinese copy', async (t) => {
-  const app = await runnersPage('', { runnerId: 'runner-mac', personalRunnerId: 'runner-mac' });
+test('Chinese runners page keeps its Chinese copy', async (t) => {
+  const app = await runnersPage('zh', { runnerId: 'runner-mac', personalRunnerId: 'runner-mac' });
   t.after(app.close);
   const { document } = app;
   assert.equal(document.documentElement.dataset.lang, 'zh');
   const limit = document.querySelector('.runner-platform-card .runner-run-limit label');
-  assert.deepEqual([...limit.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue), ['最多同时运行', '条']);
-  assert.equal(document.querySelector('.runner-platform-card .runner-load').textContent, '运行中 0 · 已占 1 / 10');
-  assert.equal(document.querySelector('#runnerPoolStatus').textContent, '个人默认 · mac-mini');
-  assert.match(document.querySelector('#runnersList').textContent, /还没有机器|mac-mini/);
-  assert.equal(app.evaluate(`runnerConcurrencyLabel({runLimit:3})`), '最多同时运行 3 条');
+  assert.deepEqual([...limit.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue), ['最多同时运行', '条']); // i18n:zh-fixture
+  assert.equal(document.querySelector('.runner-platform-card .runner-load').textContent, '运行中 0 · 已占 1 / 10'); // i18n:zh-fixture
+  assert.equal(document.querySelector('#runnerPoolStatus').textContent, '个人默认 · mac-mini'); // i18n:zh-fixture
+  assert.match(document.querySelector('#runnersList').textContent, /还没有机器|mac-mini/); // i18n:zh-fixture
+  assert.equal(app.evaluate(`runnerConcurrencyLabel({runLimit:3})`), '最多同时运行 3 条'); // i18n:zh-fixture
 });

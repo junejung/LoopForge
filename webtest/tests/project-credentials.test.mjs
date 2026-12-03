@@ -14,32 +14,32 @@ test('project credentials use placeholder hints on create, save write-only value
   const panel = document.querySelector('#projectCredentialsContent');
   const create = document.querySelector('#newProjectCredential');
   assert.equal(create.hidden, false);
-  assert.match(view.textContent, /沙箱/);
-  assert.match(view.textContent, /环境变量/);
-  assert.match(panel.textContent, /当前项目还没有凭据/);
+  assert.match(view.textContent, /Sandbox/);
+  assert.match(view.textContent, /environment variables/);
+  assert.match(panel.textContent, /No credentials in this project yet/);
   create.click();
 
   let form = panel.querySelector('form');
   assert.deepEqual([...form.querySelectorAll('[name=env]')].map(input => input.value), ['', '']);
   assert.deepEqual(
     [...form.querySelectorAll('[name=env]')].map(input => input.placeholder),
-    ['例如 SERVICE_USERNAME', '例如 SERVICE_PASSWORD'],
+    ['e.g. SERVICE_USERNAME', 'e.g. SERVICE_PASSWORD'],
   );
-  assert.match(panel.textContent, /沙箱环境变量说明/);
+  assert.match(panel.textContent, /Sandbox environment variable notes/);
 
   chooseOption(form.elements.kind, 'aksk');
   form.querySelector('[data-add-variable]').click();
   assert.deepEqual([...form.querySelectorAll('[name=env]')].map(input => input.value), ['', '', '']);
   assert.deepEqual(
     [...form.querySelectorAll('[name=env]')].map(input => input.placeholder),
-    ['例如 ACCESS_KEY_ID', '例如 SECRET_ACCESS_KEY', '例如 SESSION_TOKEN'],
+    ['e.g. ACCESS_KEY_ID', 'e.g. SECRET_ACCESS_KEY', 'e.g. SESSION_TOKEN'],
   );
   form.querySelector('[data-remove-variable]').click();
   assert.equal(form.querySelectorAll('[name=env]').length, 2);
 
   chooseOption(form.elements.kind, 'token');
   assert.equal(form.elements.env.value, '');
-  assert.equal(form.elements.env.placeholder, '例如 SERVICE_API_TOKEN');
+  assert.equal(form.elements.env.placeholder, 'e.g. SERVICE_API_TOKEN');
   form.elements.name.value = 'Artifact registry';
   form.elements.env.value = 'SERVICE_API_TOKEN';
   form.elements.env.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -92,7 +92,7 @@ test('project credentials use placeholder hints on create, save write-only value
   document.querySelector('#confirmOkBtn').click();
   await settle();
   assert.equal(router.calls.some(call => call.method === 'DELETE' && call.path === itemPath), true);
-  assert.match(panel.textContent, /当前项目还没有凭据/);
+  assert.match(panel.textContent, /No credentials in this project yet/);
 });
 
 test('LOOP credential selection shows project credentials and allows clearing a stale binding', async (t) => {
@@ -116,4 +116,20 @@ test('LOOP credential selection shows project credentials and allows clearing a 
   group.querySelector('[value=active]').click();
   assert.equal(app.evaluate('state.workflow.projectCredentialIds.join()'), 'active');
   assert.equal(app.evaluate('state.workflowDirty'), true);
+});
+
+test('Chinese mode keeps the project credential copy in Chinese', async (t) => {
+  const app = await loadApp({ lang: 'zh', hash: 'projectCredentials', routes: [
+    { path: endpoint, body: { credentials: [], canManage: true } },
+  ] });
+  t.after(app.close);
+  const panel = app.document.querySelector('#projectCredentialsContent');
+  assert.match(panel.textContent, /当前项目还没有凭据/); // i18n:zh-fixture
+  app.document.querySelector('#newProjectCredential').click();
+  const form = panel.querySelector('form');
+  assert.deepEqual( // i18n:zh-fixture
+    [...form.querySelectorAll('[name=env]')].map(input => input.placeholder),
+    ['例如 SERVICE_USERNAME', '例如 SERVICE_PASSWORD'],
+  );
+  assert.match(panel.textContent, /沙箱环境变量说明/); // i18n:zh-fixture
 });

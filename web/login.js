@@ -5,37 +5,36 @@ document.getElementById('loginTheme').onclick = () => {
 };
 
 const $ = id => document.getElementById(id);
-const t = window.lfT || ((zh) => zh);
 let mode = 'login', signup = false;
 
 // The password endpoints answer a wrong password and the rate limit in English
 // only; show them in the page language like every other message here.
-const DISABLED_MESSAGE = () => t('账号已停用，请联系平台管理员', 'This account has been disabled. Contact a platform administrator.');
+const DISABLED_MESSAGE = () => lfT('账号已停用，请联系平台管理员', 'This account has been disabled. Contact a platform administrator.');
 function authErrorMessage(status, payload, creating) {
   if (payload?.code === 'account_disabled') return DISABLED_MESSAGE();
-  if (status === 429) return t('尝试次数过多，请一分钟后再试', 'Too many attempts. Try again in a minute.');
-  if (!creating && status === 401) return t('用户名或密码错误', 'Invalid username or password');
-  return payload?.error || t('操作失败', 'Request failed');
+  if (status === 429) return lfT('尝试次数过多，请一分钟后再试', 'Too many attempts. Try again in a minute.');
+  if (!creating && status === 401) return lfT('用户名或密码错误', 'Invalid username or password');
+  return payload?.error || lfT('操作失败', 'Request failed');
 }
 
 function render() {
   const creating = mode !== 'login';
-  $('loginSubtitle').textContent = mode === 'setup' ? t('创建管理员账号', 'Create the administrator account') : creating ? t('创建你的账号', 'Create your account') : t('登录你的交付工作台', 'Sign in to your delivery workspace');
+  $('loginSubtitle').textContent = mode === 'setup' ? lfT('创建管理员账号', 'Create the administrator account') : creating ? lfT('创建你的账号', 'Create your account') : lfT('登录你的交付工作台', 'Sign in to your delivery workspace');
   $('setupNotice').hidden = mode !== 'setup';
   $('confirmField').hidden = !creating;
   $('passwordRule').hidden = !creating;
   $('loginForm').elements.confirm.required = creating;
   $('loginForm').elements.password.autocomplete = creating ? 'new-password' : 'current-password';
-  $('loginSubmit').textContent = mode === 'setup' ? t('创建并进入', 'Create and continue') : creating ? t('注册并进入', 'Sign up') : t('登录', 'Sign in');
+  $('loginSubmit').textContent = mode === 'setup' ? lfT('创建并进入', 'Create and continue') : creating ? lfT('注册并进入', 'Sign up') : lfT('登录', 'Sign in');
   $('loginSwitch').hidden = mode === 'setup' || !signup;
-  $('switchText').textContent = creating ? t('已有账号？', 'Already have an account?') : t('还没有账号？', 'No account yet?');
-  $('switchMode').textContent = creating ? t('登录', 'Sign in') : t('注册', 'Sign up');
+  $('switchText').textContent = creating ? lfT('已有账号？', 'Already have an account?') : lfT('还没有账号？', 'No account yet?');
+  $('switchMode').textContent = creating ? lfT('登录', 'Sign in') : lfT('注册', 'Sign up');
   $('loginContact').hidden = mode === 'setup' || signup;
   $('loginError').textContent = '';
 }
 
-// Keep the sign-up state in the URL so a reload (switching 中 / EN reloads the
-// page) or a shared link opens the same form.
+// Keep the sign-up state in the URL so a reload (switching the language reloads
+// the page) or a shared link opens the same form.
 function setMode(next) {
   mode = next;
   const hash = mode === 'register' ? '#register' : '';
@@ -71,7 +70,7 @@ fetch('/api/auth/setup')
     if (draft?.login && mode !== 'setup') $('loginForm').elements.password.focus();
   });
 
-// The workbench sends a 停用 account here with ?reason=disabled once its
+// The workbench sends a disabled account here with ?reason=disabled once its
 // session is refused; say why instead of showing an empty form.
 function showDisabledNotice() {
   if (mode === 'login' && new URLSearchParams(location.search).get('reason') === 'disabled') $('loginError').textContent = DISABLED_MESSAGE();
@@ -82,7 +81,7 @@ $('loginForm').onsubmit = async event => {
   const form = event.currentTarget, button = $('loginSubmit'), error = $('loginError');
   const creating = mode !== 'login';
   if (creating && form.elements.password.value !== form.elements.confirm.value) {
-    error.textContent = t('两次输入的密码不一致', 'Passwords do not match');
+    error.textContent = lfT('两次输入的密码不一致', 'Passwords do not match');
     return;
   }
   button.disabled = true;

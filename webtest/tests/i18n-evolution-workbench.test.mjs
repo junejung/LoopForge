@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { loadApp, settle, WEB_ROOT } from '../lib/load-app.mjs';
 
-const HAN = /[㐀-鿿]/;
+const HAN = /[\u3400-\u9fff]/;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip', 'data-tooltip'];
 
 // Chinese left in product copy. User data (data-i18n-data / data-i18n-skip) may stay Chinese.
@@ -73,8 +73,8 @@ function sopDetail(overrides = {}) {
   };
 }
 
-// The app page runs in Chinese; lfT answers in English like a page loaded with data-lang="en",
-// and the rendered markup is moved into the English document so the runtime translator applies.
+// The app page runs in English; the rendered markup is moved into a second English document
+// so the runtime translator (i18n.js) also runs over it and must leave no Chinese behind.
 async function workbench(t, detail = sopDetail()) {
   const overview = {
     projectId: 'project-1', findings: [], health: [], policies: [],
@@ -87,6 +87,7 @@ async function workbench(t, detail = sopDetail()) {
     ],
   };
   const app = await loadApp({
+    lang: 'en',
     routes: [
       { method: 'GET', path: '/api/evolution/overview?projectId=project-1', body: overview },
       { method: 'GET', path: '/api/evolution/findings?projectId=project-1', body: [] },
@@ -96,7 +97,7 @@ async function workbench(t, detail = sopDetail()) {
     ],
   });
   t.after(app.close);
-  app.evaluate('window.lfT=(zh,en)=>en;toast=()=>{}');
+  app.evaluate('toast=()=>{}');
   // The trend chart draws on a canvas that jsdom has no context for.
   app.evaluate('window.HTMLCanvasElement.prototype.getContext=()=>new Proxy({}, {get:(o,k)=>k==="measureText"?()=>({width:5}):()=>{}})');
   const en = await englishPage();
@@ -136,7 +137,7 @@ test('English evolution home and its dialogs leave no Chinese product copy', asy
   const prefTrigger = home.querySelector('[data-evo-sop-pref-open="wf-bug"]');
   assert.equal(prefTrigger.getAttribute('title'), 'Adjust optimization priorities, batch size and analysis model (current: P1 Reduce tokens > P2 Reduce tool calls)');
   assert.equal(prefTrigger.querySelector('.evo-sop-pref-pills').textContent, 'Fewer tokens › Fewer tool calls');
-  assert.equal(home.querySelector('.evo-sop-row-pref small').textContent, 'Every 10 runs');
+  assert.equal(home.querySelector('.evo-sop-row-pref small').textContent, 'every 10 runs');
 
   $('#evoSopPrefDialog') && $('[data-evo-sop-pref-open="wf-bug"]').click();
   await settle(3);
@@ -151,7 +152,7 @@ test('English evolution home and its dialogs leave no Chinese product copy', asy
   assert.equal(firstOption.querySelector('.evo-sop-pref-copy small').textContent, 'Trim redundant context, repeated research and unproductive output');
   assert.equal(firstOption.querySelector('.evo-sop-rank').textContent, 'P1 main goal');
   assert.equal(firstOption.querySelector('[data-evo-sop-pref-move="down"]').getAttribute('aria-label'), 'Lower the priority of Reduce tokens');
-  assert.equal(pref.querySelector('.evo-sop-pref-divider').textContent, 'Not used (check to add as the next priority)');
+  assert.equal(pref.querySelector('.evo-sop-pref-divider').textContent, 'Not enabled (check to add as the next priority)');
   assert.equal(pref.querySelector('[data-evo-sop-pref-preset="speed"]').getAttribute('title'), 'Faster › Fewer tool calls');
   $('[data-evo-sop-pref-close]').click();
 
@@ -189,12 +190,12 @@ test('English LOOP detail, canary table and change tab leave no Chinese product 
   assert.equal(detail.querySelector('[data-evo-asset]').textContent, 'Versions & rollback · v3');
   const tabs = [...detail.querySelectorAll('[role=tab]')].map((el) => el.firstChild.textContent.trim());
   assert.deepEqual(tabs, ['Version history trend', 'Changes & problems']);
-  assert.equal(detail.querySelector('.evo-sop-kpi-label').textContent, 'LOOP Score');
+  assert.equal(detail.querySelector('.evo-sop-kpi-label').textContent, 'LOOP score');
   assert.equal(detail.querySelector('.evo-sop-kpi-p1').textContent, 'P1 main goal');
   assert.match(detail.querySelector('.evo-sop-callout').textContent, /Canary in progress \(50% traffic · candidate v4\)/);
   assert.match(detail.querySelector('.evo-sop-callout').textContent, /Control 5 runs · candidate 5 runs \(target ≥5 per group\) · ok\. Publish to apply it and start the next round of statistics\./);
   assert.equal(detail.querySelector('[data-evo-sop-publish]').textContent.trim(), 'Publish v4');
-  assert.match(detail.querySelector('.evo-sop-method summary').textContent, /How are the metrics and the three scoring layers calculated\?/);
+  assert.match(detail.querySelector('.evo-sop-method summary').textContent, /How are the metrics and the three-layer scoring calculated\?/);
 
   $('[data-evo-sop-scope="gray"]').click();
   const gray = await copy();
@@ -251,17 +252,17 @@ test('English LOOP detail, canary table and change tab leave no Chinese product 
   // The empty-chart note is written at render time, so read it from the English copy.
   $('[data-evo-sop-scope="gray"]').click();
   const emptyCopy = await copy();
-  assert.equal(emptyCopy.querySelector('#evoSopChartEmpty').textContent, 'No canary comparison data to chart yet');
+  assert.equal(emptyCopy.querySelector('#evoSopChartEmpty').textContent, 'No canary comparison data to plot yet');
   $('[data-evo-sop-scope="versions"]').click();
   const trendCopy = await copy();
-  assert.equal(trendCopy.querySelector('#evoSopChartEmpty').textContent, 'Not enough past runs to draw a trend yet');
+  assert.equal(trendCopy.querySelector('#evoSopChartEmpty').textContent, 'Not enough run history to plot a trend yet');
 });
 
-test('the repository default label translates whole instead of leaving 仓库 behind', async () => {
+test('the legacy repository default label translates whole instead of leaving 仓库 behind', async () => { // i18n:zh-fixture
   const window = await englishPage();
-  assert.equal(window.lfTranslate('设为项目默认仓库'), 'Set as project default repository');
-  assert.equal(window.lfTranslate('已绑定仓库，未设默认'), 'Repositories bound, no default set');
+  assert.equal(window.lfTranslate('设为项目默认仓库'), 'Set as project default repository'); // i18n:zh-fixture
+  assert.equal(window.lfTranslate('已绑定仓库，未设默认'), 'Repositories bound, no default set'); // i18n:zh-fixture
   // The shorter key that used to rewrite only its own prefix still works on its own.
-  assert.equal(window.lfTranslate('设为项目默认'), 'Set as project default');
+  assert.equal(window.lfTranslate('设为项目默认'), 'Set as project default'); // i18n:zh-fixture
   window.close();
 });

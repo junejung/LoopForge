@@ -1,5 +1,5 @@
 function renderAgentsLegacy(){
-  const list=$('#agentList');list.innerHTML=state.data.agents.map(a=>`<div class="agent-card ${state.selectedAgent===a.id?'active':''}" data-id="${a.id}"><div class="agent-card-top"><h3>${escapeHTML(a.name)}</h3><span class="pill">v${a.version}</span></div><p>${escapeHTML(a.description||'暂无说明')}</p><div class="chips"><span class="chip">${a.rules?.length||0} rules</span><span class="chip">${a.skills?.length||0} skills</span><span class="chip">${a.mcpServers?.length||0} MCP</span></div></div>`).join('');
+  const list=$('#agentList');list.innerHTML=state.data.agents.map(a=>`<div class="agent-card ${state.selectedAgent===a.id?'active':''}" data-id="${a.id}"><div class="agent-card-top"><h3>${escapeHTML(a.name)}</h3><span class="pill">v${a.version}</span></div><p>${escapeHTML(a.description||lfT('暂无说明','No description'))}</p><div class="chips"><span class="chip">${a.rules?.length||0} rules</span><span class="chip">${a.skills?.length||0} skills</span><span class="chip">${a.mcpServers?.length||0} MCP</span></div></div>`).join('');
   list.querySelectorAll('.agent-card').forEach(el=>el.onclick=()=>selectAgent(state.data.agents.find(a=>a.id===el.dataset.id)));
   if(!state.selectedAgent&&state.data.agents[0])selectAgent(state.data.agents[0],false);
 }
@@ -7,14 +7,14 @@ function renderAgents(){
   const list=$('#agentList');if(!list)return;renderCatalogScopes();
   const query=($('#agentSearch')?.value||'').trim().toLowerCase(),agents=scopedAgents().filter(a=>!query||`${a.name} ${a.id} ${a.description} ${(a.rules||[]).join(' ')} ${(a.skills||[]).join(' ')}`.toLowerCase().includes(query));
   const used=new Map();(state.data.workflows||[]).forEach(w=>(w.nodes||[]).forEach(n=>{if(n.agentId)used.set(n.agentId,(used.get(n.agentId)||0)+1)}));
-  $('#agentCatalogStats').innerHTML=`<span><b>${agents.length}</b> 个${state.agentScope==='shared'?'共享':'项目'}角色</span><span><b>${agents.reduce((n,a)=>n+(a.skills?.length||0),0)}</b> 项技能绑定</span><span><b>${agents.reduce((n,a)=>n+(a.mcpServers?.length||0),0)}</b> 个 MCP 连接</span>`;
+  $('#agentCatalogStats').innerHTML=`<span><b>${agents.length}</b> ${state.agentScope==='shared'?lfT('个共享角色',agents.length===1?'shared role':'shared roles'):lfT('个项目角色',agents.length===1?'project role':'project roles')}</span>${(n=>`<span><b>${n}</b> ${lfT('项技能绑定',n===1?'skill binding':'skill bindings')}</span>`)(agents.reduce((n,a)=>n+(a.skills?.length||0),0))}${(n=>`<span><b>${n}</b> ${lfT('个 MCP 连接',n===1?'MCP connection':'MCP connections')}</span>`)(agents.reduce((n,a)=>n+(a.mcpServers?.length||0),0))}`;
   const sharing=state.agentScope==='shared';
   const empty=sharing?lfT('还没有共享给当前项目的角色。','No roles have been shared with this project.'):lfT('当前项目还没有角色。','This project has no roles yet.');
   const firstRole=sharing?lfT('共享后的角色会显示在这里，可以复制到当前项目。','Shared roles appear here and can be copied into this project.'):lfT('先为角色写一项职责，例如审查代码，再选择执行器和模型。保存后，在 LOOP 设计器的 Agent 节点选用它，或在项目对话中用 @ 引用。','Give the role a responsibility such as reviewing code, then select its executor and model. Once saved, assign it to an Agent node in the LOOP designer or mention it with @ in a project chat.');
   closeAgentRowMenu();
   state.agentUsage=used;
-  const rows=agents.map(a=>{const exec=(state.data.executors||[]).find(x=>x.id===a.executorId);const model=a.model||exec?.model||exec?.name||'';const uses=used.get(a.id)||0;return`<div class="agent-row" role="button" tabindex="0" data-agent-id="${escapeHTML(a.id)}" title="${escapeHTML(`${a.id} · v${a.version||1}`)}"><div class="agent-row-who"><div><b>${escapeHTML(a.name)}</b>${agentRowTag(a)}<small>${escapeHTML(a.description||'未填写职责')}</small></div></div><div class="agent-row-model${model?'':' none'}">${escapeHTML(model||'未选模型')}</div><div class="agent-row-config agent-col-config">${agentConfigSummary(a)}</div><div class="agent-row-uses agent-col-uses${uses?'':' zero'}">${uses?`${uses} 个节点`:'未使用'}</div><div class="agent-row-more"><button type="button" class="agent-more-btn" data-agent-more="${escapeHTML(a.id)}" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div></div>`}).join('');
-  const head='<div class="agent-row agent-row-head" aria-hidden="true"><div>角色</div><div>模型</div><div class="agent-col-config">配置</div><div class="agent-col-uses">引用</div><div></div></div>';
+  const rows=agents.map(a=>{const exec=(state.data.executors||[]).find(x=>x.id===a.executorId);const model=a.model||exec?.model||exec?.name||'';const uses=used.get(a.id)||0;return`<div class="agent-row" role="button" tabindex="0" data-agent-id="${escapeHTML(a.id)}" title="${escapeHTML(`${a.id} · v${a.version||1}`)}"><div class="agent-row-who"><div><b>${escapeHTML(a.name)}</b>${agentRowTag(a)}<small>${escapeHTML(a.description||lfT('未填写职责','No description'))}</small></div></div><div class="agent-row-model${model?'':' none'}">${escapeHTML(model||lfT('未选模型','No model selected'))}</div><div class="agent-row-config agent-col-config">${agentConfigSummary(a)}</div><div class="agent-row-uses agent-col-uses${uses?'':' zero'}">${uses?lfT(`${uses} 个节点`,`${uses} step${uses===1?'':'s'}`):lfT('未使用','Not used')}</div><div class="agent-row-more"><button type="button" class="agent-more-btn" data-agent-more="${escapeHTML(a.id)}" aria-label="${lfT('更多操作','More actions')}" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div></div>`}).join('');
+  const head=`<div class="agent-row agent-row-head" aria-hidden="true"><div>${lfT('角色','Role')}</div><div>${lfT('模型','Model')}</div><div class="agent-col-config">${lfT('配置','Config')}</div><div class="agent-col-uses">${lfT('引用','Used by')}</div><div></div></div>`;
   const noMatch=query&&scopedAgents().length;
   const emptyAction=noMatch
     ? ['clear',lfT('清除搜索','Clear search')]
@@ -37,18 +37,18 @@ function renderAgents(){
   syncTabIndicator($('#agentsView [data-scope-for="agent"]'));
 }
 function agentRowTag(a){
-  if(catalogOwned(a.projectId))return a.shared?'<span class="agent-row-tag shared">已共享</span>':'';
-  return `<span class="agent-row-tag">${!a.projectId?'平台':`来自 ${escapeHTML((state.data.projects||[]).find(p=>p.id===a.projectId)?.name||a.projectId)}`}</span>`;
+  if(catalogOwned(a.projectId))return a.shared?`<span class="agent-row-tag shared">${lfT('已共享','Shared')}</span>`:'';
+  return `<span class="agent-row-tag">${!a.projectId?lfT('平台','Platform'):(name=>lfT(`来自 ${name}`,`From ${name}`))(escapeHTML((state.data.projects||[]).find(p=>p.id===a.projectId)?.name||a.projectId))}</span>`;
 }
 function agentConfigSummary(a){
   const parts=[];
-  if(a?.loop?.enabled)parts.push(`<span class="loop">${a.loop.maxIterations||1} 轮 Loop</span>`);
-  [[a?.artifactOutputs?.length,'产物'],[a?.verification?.length,'门禁'],[a?.rules?.length,'规则'],[a?.skills?.length,'技能'],[a?.mcpServers?.length,'MCP'],[a?.hooks?.length,'Hook']].forEach(([n,label])=>{if(n)parts.push(`${n} ${label}`)});
-  return parts.length?parts.join(' · '):'<span class="empty">未配置</span>';
+  if(a?.loop?.enabled)parts.push(`<span class="loop">${(n=>lfT(`${n} 轮 Loop`,`${n} loop round${n===1?'':'s'}`))(a.loop.maxIterations||1)}</span>`);
+  [[a?.artifactOutputs?.length,lfT('产物','artifacts')],[a?.verification?.length,lfT('门禁','gates')],[a?.rules?.length,lfT('规则','rules')],[a?.skills?.length,lfT('技能','skills')],[a?.mcpServers?.length,'MCP'],[a?.hooks?.length,'Hook']].forEach(([n,label])=>{if(n)parts.push(`${n} ${label}`)});
+  return parts.length?parts.join(' · '):`<span class="empty">${lfT('未配置','Not configured')}</span>`;
 }
 function agentDeleteBlockReason(a){
-  if(a.shared)return '共享状态的角色不能删除，请先取消共享';
-  if(state.agentUsage?.get(a.id))return '角色仍被流程引用，请先解除引用';
+  if(a.shared)return lfT('共享状态的角色不能删除，请先取消共享','A shared role cannot be deleted. Unshare it first');
+  if(state.agentUsage?.get(a.id))return lfT('角色仍被流程引用，请先解除引用','This role is still used by LOOPs. Remove the references first');
   return '';
 }
 function openAgentRowMenu(btn,a){
@@ -59,9 +59,9 @@ function openAgentRowMenu(btn,a){
   const id=escapeHTML(a.id);
   if(catalogOwned(a.projectId)){
     const why=agentDeleteBlockReason(a);
-    menu.innerHTML=`<button type="button" role="menuitem" data-agent-act="edit">编辑</button><button type="button" role="menuitem" data-agent-act="clone">复制</button><button type="button" role="menuitem" data-agent-act="share">${a.shared?'取消共享':'共享给其他项目'}</button><hr><button type="button" role="menuitem" class="danger" data-agent-act="delete" ${why?`disabled title="${why}"`:''}>删除</button>${why?`<small>${why}</small>`:''}`;
+    menu.innerHTML=`<button type="button" role="menuitem" data-agent-act="edit">${lfT('编辑','Edit')}</button><button type="button" role="menuitem" data-agent-act="clone">${lfT('复制','Duplicate')}</button><button type="button" role="menuitem" data-agent-act="share">${a.shared?lfT('取消共享','Unshare'):lfT('共享给其他项目','Share with other projects')}</button><hr><button type="button" role="menuitem" class="danger" data-agent-act="delete" ${why?`disabled title="${why}"`:''}>${lfT('删除','Delete')}</button>${why?`<small>${why}</small>`:''}`;
   }else{
-    menu.innerHTML=`<button type="button" role="menuitem" data-agent-act="edit">查看</button><button type="button" role="menuitem" data-agent-act="clone">复制到本项目</button>`;
+    menu.innerHTML=`<button type="button" role="menuitem" data-agent-act="edit">${lfT('查看','View')}</button><button type="button" role="menuitem" data-agent-act="clone">${lfT('复制到本项目','Copy to this project')}</button>`;
   }
   menu.dataset.agentId=a.id;state.agentMenuFor=a.id;
   menu.hidden=false;btn.setAttribute('aria-expanded','true');btn.closest('.agent-row')?.classList.add('menu-open');
@@ -129,18 +129,18 @@ function bindAgentModalInputs(){
 }
 function syncAgentTabIndicators(){$$('#agentsView .agent-tabs, #agentModal .agent-tabs').forEach(syncTabIndicator)}
 if(typeof document!=='undefined'&&document.fonts?.ready)document.fonts.ready.then(()=>syncAgentTabIndicators()).catch(()=>{});
-function pickerHTML(items,selected,prefix){return `<input class="input picker-filter" data-picker-filter="${prefix}" placeholder="筛选名称或说明…">${(items||[]).map(x=>`<label class="asset-check"><input type="checkbox" name="${prefix}" value="${x.id}" ${(selected||[]).includes(x.id)?'checked':''}><span>${escapeHTML(x.name)}<small>${escapeHTML(x.description||x.id)}</small></span></label>`).join('')||'<span class="type-label">暂无可用资产，请先到对应的资产管理页面添加</span>'}`}
+function pickerHTML(items,selected,prefix){return `<input class="input picker-filter" data-picker-filter="${prefix}" placeholder="${lfT('筛选名称或说明…','Filter by name or description…')}">${(items||[]).map(x=>`<label class="asset-check"><input type="checkbox" name="${prefix}" value="${x.id}" ${(selected||[]).includes(x.id)?'checked':''}><span>${escapeHTML(x.name)}<small>${escapeHTML(x.description||x.id)}</small></span></label>`).join('')||`<span class="type-label">${lfT('暂无可用资产，请先到对应的资产管理页面添加','No assets available. Add them on the corresponding asset page first')}</span>`}`}
 function bindPickerFilters(root){(root||document).querySelectorAll('[data-picker-filter]').forEach(input=>input.oninput=()=>{const q=input.value.trim().toLowerCase();input.parentElement.querySelectorAll('.asset-check').forEach(row=>row.hidden=!!q&&!row.textContent.toLowerCase().includes(q))})}
 function executorOptions(selected){
   const executors=state.data.executors||[];
   const items=executors.filter(executor=>executorConfigured(executor.id));
-  const inheritedLabel=selected||items.length?'跟随责任人默认执行器':
-    executorModelCatalogRequest?'检查配置中…':'无可用执行器';
+  const inheritedLabel=selected||items.length?lfT('跟随责任人默认执行器','Owner\'s default executor'):
+    executorModelCatalogRequest?lfT('检查配置中…','Checking configuration…'):lfT('无可用执行器','No executors available');
   const inherited=`<option value="" ${selected?'':'selected'}>${inheritedLabel}</option>`;
   const saved=executors.find(executor=>executor.id===selected);
-  const savedName=saved?saved.name||selected:`历史执行器 ${selected}`;
+  const savedName=saved?saved.name||selected:lfT(`历史执行器 ${selected}`,`Legacy executor ${selected}`);
   const unavailable=selected&&!items.some(executor=>executor.id===selected)
-    ?`<option value="${escapeHTML(selected)}" selected disabled>${escapeHTML(savedName)}（${executorModelCatalogRequest?'检查配置中':'未配置'}）</option>`:'';
+    ?`<option value="${escapeHTML(selected)}" selected disabled>${escapeHTML(savedName)}${executorModelCatalogRequest?lfT('（检查配置中）',' (checking configuration)'):lfT('（未配置）',' (not configured)')}</option>`:'';
   return inherited+unavailable+items.map(executor=>`<option value="${escapeHTML(executor.id)}" ${executor.id===selected?'selected':''}>${escapeHTML(executor.name||executor.id)}</option>`).join('');
 }
 function paintExecutorSelect(select,selected,readOnly=false){
@@ -151,7 +151,7 @@ function paintExecutorSelect(select,selected,readOnly=false){
   const status=document.getElementById(select.getAttribute('aria-describedby'));
   if(status){
     status.hidden=loading||hasConfigured;
-    status.textContent=selected?'无可用执行器':'运行时跟随责任人默认执行器';
+    status.textContent=selected?lfT('无可用执行器','No executors available'):lfT('运行时跟随责任人默认执行器','Uses the owner\'s default executor at run time');
   }
 }
 function storedAgentExecutorId(agent){
@@ -191,15 +191,15 @@ function agentModelAPI(){return window.AgentFlowAssistantModels}
 function currentAgentExecutorId(){return $('#agentForm')?.elements?.executorId?.value||''}
 function agentModelItems(executorId,current){
   const cat=executorModelCatalogs()[executorId]||{},items=(cat.models||[]).filter(item=>item.id!=='default');
-  if(current&&current!=='default'&&current!==AGENT_CUSTOM_MODEL&&!items.some(m=>m.id===current))items.push({id:current,name:`${current}（历史模型）`,family:'other'});
-  if(cat.customModel)items.push({id:AGENT_CUSTOM_MODEL,name:'手动输入模型 ID…',icon:false});
+  if(current&&current!=='default'&&current!==AGENT_CUSTOM_MODEL&&!items.some(m=>m.id===current))items.push({id:current,name:lfT(`${current}（历史模型）`,`${current} (legacy model)`),family:'other'});
+  if(cat.customModel)items.push({id:AGENT_CUSTOM_MODEL,name:lfT('手动输入模型 ID…','Enter model ID manually…'),icon:false});
   return items;
 }
 function agentEffortItems(executorId){
   const cat=executorModelCatalogs()[executorId]||{};
   const choice=$('#agentModelPicker [name="modelChoice"]')?.value,model=choice===AGENT_CUSTOM_MODEL?$('#agentModelCustomField input[name="model"]')?.value:choice;
   const selected=(cat.models||[]).find(item=>item.id===model),efforts=Array.isArray(selected?.efforts)?selected.efforts:(cat.efforts||[]);
-  return [{id:'',name:'默认',icon:false}].concat(efforts.map(e=>({id:e.value,name:e.label,icon:false})));
+  return [{id:'',name:lfT('默认','Default'),icon:false}].concat(efforts.map(e=>({id:e.value,name:e.label,icon:false})));
 }
 function paintAgentPicker(pickerId,item){
   const picker=$(pickerId);if(!picker)return;
@@ -322,7 +322,7 @@ function selectAgent(a,rerender=true){
   renderAgentPresets();renderAgentTaskBook(a);renderAgentGovernance(a);renderAgentAssetsPanel(a);renderAgentSummary();
   $('#agentVersion').textContent=`v${a.version||1}`;
   const idShow=$('#agentIdShow');if(idShow)idShow.value=a.id||'';
-  $('#agentWizardTitle').textContent=agentWizardForeign(a)?`查看 ${a.name}`:(a.id?`编辑 ${a.name}`:'新建角色');
+  $('#agentWizardTitle').textContent=agentWizardForeign(a)?lfT(`查看 ${a.name}`,`View ${a.name}`):(a.id?lfT(`编辑 ${a.name}`,`Edit ${a.name}`):lfT('新建角色','New role'));
   syncAgentOwnershipUI(a);
   if(rerender)renderAgents();
 }
@@ -364,8 +364,8 @@ function syncAgentOwnershipUI(a){
     refresh();
   }
 }
-// 「选起点」模板：项目里直接创建，不需要平台先建共享角色再复制。
-const agentPresets=[{id:'developer',name:'开发实现',title:'研发工程师',desc:'根据任务书完成代码变更、验证和产物交付',prompt:'你是生产研发工程师。先读取规则、任务输入、上游冻结产物和相关源码；实施最小且完整的变更；运行构建、静态检查和测试；按节点产物契约提交真实证据。不得用自述代替磁盘产物和命令退码。'},{id:'reviewer',name:'独立评审',title:'独立代码审查员',desc:'独立检查正确性、安全性、兼容性和回归风险',prompt:'你是独立审查员，不是实现者。基于代码差异、上游产物和真实验证证据进行审查，明确阻断项、风险和结论；发现问题必须给出具体文件、原因与可执行修复建议。'},{id:'tester',name:'独立测试',title:'独立测试工程师',desc:'覆盖正常、边界、错误和回归路径',prompt:'你是独立测试工程师。根据需求与验收标准设计正常、边界、错误和回归用例，运行真实测试并记录命令、结果、覆盖率与数据清理证据。'},{id:'coordinator',name:'交付协调',title:'交付协调员',desc:'核对 PR、Checkers、Pipeline、验收与关闭证据',prompt:'你是交付协调员。只根据可核验的外部状态和冻结产物推进交付，确保 PR、Checkers、Pipeline、验收和关闭证据完整；任何关键事实缺失时停止并报告。'}];
+// "Pick a starting point" templates: created directly in the project, with no need for the platform to build a shared role first and then copy it.
+const agentPresets=[{id:'developer',name:lfT('开发实现',`Implementation`),title:lfT('研发工程师',`Software engineer`),desc:lfT('根据任务书完成代码变更、验证和产物交付',`Implements code changes, verification, and deliverables from the task brief`),prompt:lfT('你是生产研发工程师。先读取规则、任务输入、上游冻结产物和相关源码；实施最小且完整的变更；运行构建、静态检查和测试；按节点产物契约提交真实证据。不得用自述代替磁盘产物和命令退码。',`You are a production software engineer. First read the rules, task inputs, frozen upstream artifacts, and relevant source; make minimal yet complete changes; run build, lint, and tests; submit real evidence per the step's artifact contract. Never substitute self-reports for on-disk artifacts and command exit codes.`)},{id:'reviewer',name:lfT('独立评审',`Independent review`),title:lfT('独立代码审查员',`Independent code reviewer`),desc:lfT('独立检查正确性、安全性、兼容性和回归风险',`Independently checks correctness, security, compatibility, and regression risk`),prompt:lfT('你是独立审查员，不是实现者。基于代码差异、上游产物和真实验证证据进行审查，明确阻断项、风险和结论；发现问题必须给出具体文件、原因与可执行修复建议。',`You are an independent reviewer, not the implementer. Review based on the code diff, upstream artifacts, and real verification evidence; state blockers, risks, and a verdict clearly. Every issue must include the specific file, reason, and an actionable fix.`)},{id:'tester',name:lfT('独立测试',`Independent testing`),title:lfT('独立测试工程师',`Independent test engineer`),desc:lfT('覆盖正常、边界、错误和回归路径',`Covers happy, edge, error, and regression paths`),prompt:lfT('你是独立测试工程师。根据需求与验收标准设计正常、边界、错误和回归用例，运行真实测试并记录命令、结果、覆盖率与数据清理证据。',`You are an independent test engineer. Design happy-path, edge, error, and regression cases from the requirement and acceptance criteria; run real tests and record commands, results, coverage, and data cleanup evidence.`)},{id:'coordinator',name:lfT('交付协调',`Delivery coordination`),title:lfT('交付协调员',`Delivery coordinator`),desc:lfT('核对 PR、Checkers、Pipeline、验收与关闭证据',`Verifies the PR, checkers, pipeline, acceptance and closure evidence`),prompt:lfT('你是交付协调员。只根据可核验的外部状态和冻结产物推进交付，确保 PR、Checkers、Pipeline、验收和关闭证据完整；任何关键事实缺失时停止并报告。',`You are a delivery coordinator. Advance delivery only from verifiable external state and frozen artifacts, and make sure the PR, checkers, pipeline, acceptance and closure evidence are complete; if any key fact is missing, stop and report.`)}];
 const AGENT_TABS=['identity','task','gov','assets'];
 function setAgentModalMode(mode){
   state.agentModalMode=mode==='create'?'create':'edit';
@@ -437,7 +437,7 @@ function applyAgentPreset(id){
   $$('[data-agent-preset]').forEach(b=>{const on=b.dataset.agentPreset===id;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false')});
   if(f.elements.name.value.trim())$('#agentNameError')&&($('#agentNameError').hidden=true);
   syncAgentSlug();renderAgentSummary();
-  if(p)toast(`已套用「${p.name}」模板，可直接保存或继续调整`);
+  if(p)toast(lfT(`已套用「${p.name}」模板，可直接保存或继续调整`,`Applied the “${p.name}” template. Save it as is or keep adjusting`));
 }
 function showAgentPane(name){
   $('#agentForm')?.querySelectorAll('.wizard-pane').forEach(p=>p.classList.toggle('active',p.dataset.agentPane===name));
@@ -456,8 +456,8 @@ function setAgentTab(tab){
 function validateAgentCreateIdentity(){
   const f=$('#agentForm'),name=f.elements.name.value.trim(),id=f.elements.id.value.trim();
   if(!name){const err=$('#agentNameError');if(err)err.hidden=false;f.elements.name.focus();return false}
-  if(!id){showAgentIdField('标识不能为空');f.elements.id.focus();return false}
-  if(agentIdTaken(id)){showAgentIdField('标识已存在，请换一个');f.elements.id.focus();return false}
+  if(!id){showAgentIdField(lfT('标识不能为空','ID is required'));f.elements.id.focus();return false}
+  if(agentIdTaken(id)){showAgentIdField(lfT('标识已存在，请换一个','This ID already exists. Choose another'));f.elements.id.focus();return false}
   const idProblem=resourceIdProblem(id);if(idProblem){showAgentIdField(idProblem);f.elements.id.focus();return false}
   return true;
 }
@@ -483,21 +483,21 @@ function renderAgentCreateReview(){
   const host=$('#agentCreateReview'),f=$('#agentForm');if(!host||!f)return;
   const preset=agentPresets.find(x=>x.id===state.agentCreatePreset);
   const executor=f.elements.executorId;
-  const cli=executor?.value?(executor.selectedOptions[0]?.textContent||executor.value):'跟随责任人默认执行器';
+  const cli=executor?.value?(executor.selectedOptions[0]?.textContent||executor.value):lfT('跟随责任人默认执行器','Owner\'s default executor');
   const effort=(f.elements.effort?.value||'').trim();
-  const rows=[['名称',f.elements.name.value.trim()],['标识',f.elements.id.value.trim()],['起点',preset?.name||'空白'],['CLI · 模型',`${cli} · ${agentEffectiveModel(f)||'未选模型'}${effort?` · ${effort}`:''}`],['职责',f.elements.description.value.trim()||'未填写职责']];
+  const rows=[[lfT('名称','Name'),f.elements.name.value.trim()],[lfT('标识','ID'),f.elements.id.value.trim()],[lfT('起点','Starting point'),preset?.name||lfT('空白','Blank')],[lfT('CLI · 模型','CLI · Model'),`${cli} · ${agentEffectiveModel(f)||lfT('未选模型','No model selected')}${effort?` · ${effort}`:''}`],[lfT('职责','Responsibility'),f.elements.description.value.trim()||lfT('未填写职责','No description')]];
   host.innerHTML=rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${escapeHTML(v)}</dd></div>`).join('');
 }
 function syncAgentModalChrome(){
   const create=state.agentModalMode==='create',step=state.agentCreateStep||1;
   const save=$('#agentSave'),next=$('#agentNext'),prev=$('#agentPrev');
   const foreign=agentWizardForeign(agentWizardSubject());
-  if(save){save.hidden=create||foreign;save.textContent='保存'}
+  if(save){save.hidden=create||foreign;save.textContent=lfT('保存','Save')}
   const cloneBtn=$('#agentClone');
   if(cloneBtn)cloneBtn.hidden=catalogGeneric(state.workflow)||!foreign;
-  if(next){next.hidden=!create;next.textContent=step===3?'创建':'下一步'}
+  if(next){next.hidden=!create;next.textContent=step===3?lfT('创建','Create'):lfT('下一步','Next')}
   if(prev){prev.hidden=!create||step===1;prev.disabled=false}
-  const hint=$('#agentStepHint');if(hint)hint.textContent=create?`第 ${step} 步，共 3 步`:'';
+  const hint=$('#agentStepHint');if(hint)hint.textContent=create?lfT(`第 ${step} 步，共 3 步`,`Step ${step} of 3`):'';
   renderAgentSummary();
 }
 function agentWizardNext(){
@@ -525,14 +525,14 @@ async function persistAgent(f){
   const executorId=currentAgentExecutorId();
   const changedExecutor=executorId!==storedAgentExecutorId(agentWizardSubject());
   if(executorId&&(creating||changedExecutor)&&!executorConfigured(executorId)){
-    toast(executorModelCatalogRequest?'正在检查执行器配置，请稍后再试':'请选用已配置的执行器','err');
+    toast(executorModelCatalogRequest?lfT('正在检查执行器配置，请稍后再试','Checking the executor configuration. Try again shortly'):lfT('请选用已配置的执行器','Choose a configured executor'),'err');
     if(creating)setAgentCreateStep(2);
     else setAgentTab('identity');
     return null;
   }
   const model=agentEffectiveModel(f);
   if(executorId&&(creating||changedExecutor||f.elements.modelChoice?.value===AGENT_CUSTOM_MODEL)&&(!model||model==='default')){
-    toast('请选择模型或填写模型 ID','err');
+    toast(lfT('请选择模型或填写模型 ID','Choose a model or enter a model ID'),'err');
     if(creating)setAgentCreateStep(2);
     else setAgentTab('identity');
     return null;
@@ -543,25 +543,25 @@ async function persistAgent(f){
 }
 // MR gates are checked by the platform and carry no commands; every other
 // gate is saved as a command gate and dropped while it has no command.
-function agentGatesForSave(gates){return (gates||[]).map((gate,i)=>{const base={id:gate.id||`gate-${i+1}`,name:gate.name||`门禁 ${i+1}`,stage:'after_execution',required:true,onFailure:['loop','reject','fail','human'].includes(gate.onFailure)?gate.onFailure:'loop'};return gate.mode==='mr'?{...base,mode:'mr'}:{...base,mode:'command',commands:(gate.commands||[]).map(c=>String(c||'').trim()).filter(Boolean),executionScope:gate.executionScope==='repositories'?'repositories':'run'}}).filter(g=>g.mode==='mr'||g.commands.length)}
-async function persistAgentRequest(f,creating){const existing=state.data.agents.find(a=>a.id===f.elements.id.value);if(!catalogGeneric(state.workflow)&&existing&&catalogForeign(existing.projectId))return toast('这是其他项目的共享角色，请先复制到本项目再改');if(!catalogGeneric(state.workflow)&&agentPlatformLocked(existing))return toast('这是平台角色，只有平台管理员可以修改，请先复制到本项目再改');const checked=name=>[...f.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);const draft=readAgentDraft(f);const artifacts=draft.artifactOutputs.map((x,i)=>({name:x.name||`artifact-${i+1}`,path:x.path||'result.md',mediaType:x.path?.endsWith('.json')?'application/json':(x.mediaType||'text/markdown'),required:!!x.required})),verification=agentGatesForSave(draft.verification),hooks=(draft.hooks||[]).map((h,i)=>({id:String(h.id||`hook-${i+1}`).trim(),name:String(h.name||`Hook ${i+1}`).trim(),event:h.event||'PreToolUse',matcher:String(h.matcher||'').trim(),language:h.language==='python'?'python':'shell',script:String(h.script||'').trim(),timeoutSec:Number(h.timeoutSec)||10,executionScope:h.executionScope==='repositories'?'repositories':'run'})).filter(h=>h.script),interventions=[];if(f.elements.interventionAfter?.checked)interventions.push({id:'human-review',name:'人工结果复核',stage:'after_execution',required:true});if(f.elements.interventionPublish?.checked)interventions.push({id:'publish-approval',name:'产物发布确认',stage:'before_publish',required:true});const a={id:f.elements.id.value.trim(),name:f.elements.name.value.trim(),version:(existing?.version||0)+1,projectId:existing?(existing.projectId||state.projectFilter||''):(state.projectFilter||''),shared:!!f.elements.shared?.checked,description:f.elements.description.value,prompt:draft.prompt,executorId:f.elements.executorId?.value||'',model:agentEffectiveModel(f),effort:f.elements.effort?.value||'',rules:checked('rules'),skills:checked('skills'),mcpServers:checked('mcpServers'),platformMcp:!!f.elements.platformMcp?.checked,knowledgeBase:!!f.elements.knowledgeBase?.checked,hooks,loop:{enabled:!!f.elements.loopEnabled?.checked,maxIterations:Number(f.elements.loopMaxIterations?.value)||1,exitCondition:'all_gates_pass',onExhausted:f.elements.loopOnExhausted?.value||'fail',feedbackPrompt:f.elements.loopFeedbackPrompt?.value||''},interventions,artifactOutputs:artifacts,verification};if(!a.id||!a.name)return toast('标识和名称不能为空');if(catalogGeneric(state.workflow)){if(!isPlatformAdmin())return toast('只有平台管理员可以编辑通用模板角色');const bundled=workflowAgent(a.id);if(!bundled)return toast('该角色不属于当前通用模板');a.projectId='';a.shared=false;a.rules=bundled.rules||[];a.skills=bundled.skills||[];a.mcpServers=f.querySelectorAll('input[name="mcpServers"]').length?checked('mcpServers'):(bundled.mcpServers||[]);a.hooks=Array.isArray(bundled.hooks)?bundled.hooks:a.hooks;a.version=bundled.version||0;try{const saved=await api(`/api/workflows/${encodeURIComponent(state.workflow.id)}/agents`,{method:'PUT',body:JSON.stringify(a)});const list=state.genericTemplateAgents||[];const gi=list.findIndex(x=>x.id===saved.id);if(gi>=0)list[gi]=saved;else list.push(saved);state.genericTemplateAgents=list;state.selectedAgent=saved.id;state.agentDraft=null;$('#agentModal').classList.remove('open');renderCanvas();renderProperties();toast('通用模板角色已保存，所有项目下次运行生效');}catch(err){toast(err.message)}return;}if(!await confirmRoleSharing(a,existing))return;try{await api('/api/agents',{method:'PUT',body:JSON.stringify(a)});const i=state.data.agents.findIndex(x=>x.id===a.id);if(i>=0)state.data.agents[i]=a;else state.data.agents.push(a);if(a.shared){(state.data.rules||[]).forEach(item=>{if(a.rules.includes(item.id)&&item.projectId===a.projectId)item.shared=true});(state.data.skills||[]).forEach(item=>{if(a.skills.includes(item.id)&&item.projectId===a.projectId)item.shared=true})}state.selectedAgent=a.id;state.agentDraft=null;if(creating){state.agentScope='project';renderAgents();renderWorkflowMeta();renderCanvas();toast('Agent 新版本已保存');showCreatedAgent(a);return a}closeAgentWizard();renderAgents();renderCanvas();toast('Agent 新版本已保存');return a}catch(err){toast(err.message)}return null}
+function agentGatesForSave(gates){return (gates||[]).map((gate,i)=>{const base={id:gate.id||`gate-${i+1}`,name:gate.name||lfT(`门禁 ${i+1}`,`Gate ${i+1}`),stage:'after_execution',required:true,onFailure:['loop','reject','fail','human'].includes(gate.onFailure)?gate.onFailure:'loop'};return gate.mode==='mr'?{...base,mode:'mr'}:{...base,mode:'command',commands:(gate.commands||[]).map(c=>String(c||'').trim()).filter(Boolean),executionScope:gate.executionScope==='repositories'?'repositories':'run'}}).filter(g=>g.mode==='mr'||g.commands.length)}
+async function persistAgentRequest(f,creating){const existing=state.data.agents.find(a=>a.id===f.elements.id.value);if(!catalogGeneric(state.workflow)&&existing&&catalogForeign(existing.projectId))return toast(lfT('这是其他项目的共享角色，请先复制到本项目再改','This is a shared role from another project. Copy it to this project before editing'));if(!catalogGeneric(state.workflow)&&agentPlatformLocked(existing))return toast(lfT('这是平台角色，只有平台管理员可以修改，请先复制到本项目再改','This is a platform role that only platform admins can edit. Copy it to this project before editing'));const checked=name=>[...f.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);const draft=readAgentDraft(f);const artifacts=draft.artifactOutputs.map((x,i)=>({name:x.name||`artifact-${i+1}`,path:x.path||'result.md',mediaType:x.path?.endsWith('.json')?'application/json':(x.mediaType||'text/markdown'),required:!!x.required})),verification=agentGatesForSave(draft.verification),hooks=(draft.hooks||[]).map((h,i)=>({id:String(h.id||`hook-${i+1}`).trim(),name:String(h.name||`Hook ${i+1}`).trim(),event:h.event||'PreToolUse',matcher:String(h.matcher||'').trim(),language:h.language==='python'?'python':'shell',script:String(h.script||'').trim(),timeoutSec:Number(h.timeoutSec)||10,executionScope:h.executionScope==='repositories'?'repositories':'run'})).filter(h=>h.script),interventions=[];if(f.elements.interventionAfter?.checked)interventions.push({id:'human-review',name:lfT('人工结果复核','Human result review'),stage:'after_execution',required:true});if(f.elements.interventionPublish?.checked)interventions.push({id:'publish-approval',name:lfT('产物发布确认','Artifact release approval'),stage:'before_publish',required:true});const a={id:f.elements.id.value.trim(),name:f.elements.name.value.trim(),version:(existing?.version||0)+1,projectId:existing?(existing.projectId||state.projectFilter||''):(state.projectFilter||''),shared:!!f.elements.shared?.checked,description:f.elements.description.value,prompt:draft.prompt,executorId:f.elements.executorId?.value||'',model:agentEffectiveModel(f),effort:f.elements.effort?.value||'',rules:checked('rules'),skills:checked('skills'),mcpServers:checked('mcpServers'),platformMcp:!!f.elements.platformMcp?.checked,knowledgeBase:!!f.elements.knowledgeBase?.checked,hooks,loop:{enabled:!!f.elements.loopEnabled?.checked,maxIterations:Number(f.elements.loopMaxIterations?.value)||1,exitCondition:'all_gates_pass',onExhausted:f.elements.loopOnExhausted?.value||'fail',feedbackPrompt:f.elements.loopFeedbackPrompt?.value||''},interventions,artifactOutputs:artifacts,verification};if(!a.id||!a.name)return toast(lfT('标识和名称不能为空','ID and name are required'));if(catalogGeneric(state.workflow)){if(!isPlatformAdmin())return toast(lfT('只有平台管理员可以编辑通用模板角色','Only platform admins can edit general template roles'));const bundled=workflowAgent(a.id);if(!bundled)return toast(lfT('该角色不属于当前通用模板','This role does not belong to the current general template'));a.projectId='';a.shared=false;a.rules=bundled.rules||[];a.skills=bundled.skills||[];a.mcpServers=f.querySelectorAll('input[name="mcpServers"]').length?checked('mcpServers'):(bundled.mcpServers||[]);a.hooks=Array.isArray(bundled.hooks)?bundled.hooks:a.hooks;a.version=bundled.version||0;try{const saved=await api(`/api/workflows/${encodeURIComponent(state.workflow.id)}/agents`,{method:'PUT',body:JSON.stringify(a)});const list=state.genericTemplateAgents||[];const gi=list.findIndex(x=>x.id===saved.id);if(gi>=0)list[gi]=saved;else list.push(saved);state.genericTemplateAgents=list;state.selectedAgent=saved.id;state.agentDraft=null;$('#agentModal').classList.remove('open');renderCanvas();renderProperties();toast(lfT('通用模板角色已保存，所有项目下次运行生效','General template role saved. It takes effect on each project\'s next run'));}catch(err){toast(err.message)}return;}if(!await confirmRoleSharing(a,existing))return;try{await api('/api/agents',{method:'PUT',body:JSON.stringify(a)});const i=state.data.agents.findIndex(x=>x.id===a.id);if(i>=0)state.data.agents[i]=a;else state.data.agents.push(a);if(a.shared){(state.data.rules||[]).forEach(item=>{if(a.rules.includes(item.id)&&item.projectId===a.projectId)item.shared=true});(state.data.skills||[]).forEach(item=>{if(a.skills.includes(item.id)&&item.projectId===a.projectId)item.shared=true})}state.selectedAgent=a.id;state.agentDraft=null;if(creating){state.agentScope='project';renderAgents();renderWorkflowMeta();renderCanvas();toast(lfT('Agent 新版本已保存','New agent version saved'));showCreatedAgent(a);return a}closeAgentWizard();renderAgents();renderCanvas();toast(lfT('Agent 新版本已保存','New agent version saved'));return a}catch(err){toast(err.message)}return null}
 async function deleteAgent(id){
   const a=(state.data.agents||[]).find(x=>x.id===id);
-  if(!a)return toast('角色不存在或已删除');
-  if(!await afConfirm({title:'删除角色确认',message:`确认删除角色「${a.name}」？此操作不可恢复。`,confirmText:'确认删除',isDanger:true}))return;
+  if(!a)return toast(lfT('角色不存在或已删除','Role not found or already deleted'));
+  if(!await afConfirm({title:lfT('删除角色确认','Confirm role deletion'),message:lfT(`确认删除角色「${a.name}」？此操作不可恢复。`,`Delete the role “${a.name}”? This cannot be undone.`),confirmText:lfT('确认删除','Delete'),isDanger:true}))return;
   try{
     await api(`/api/agents/${encodeURIComponent(id)}`,{method:'DELETE'});
     state.data.agents=state.data.agents.filter(x=>x.id!==id);
     if(state.selectedAgent===id)state.selectedAgent=null;
     if(state.agentDraft&&state.agentDraft.id===id)state.agentDraft=null;
     renderAgents();renderCanvas();
-    toast('角色已删除')
-  }catch(e){toast(e.message||'删除失败')}
+    toast(lfT('角色已删除','Role deleted'))
+  }catch(e){toast(e.message||lfT('删除失败','Delete failed'))}
 }
 async function cloneAgent(id){
   const src=id?(state.data.agents||[]).find(a=>a.id===id):state.data.agents.find(a=>a.id===state.selectedAgent);
-  if(!src?.id)return toast('先选择一个角色');
-  const name=await afPrompt({title:'复制角色',message:'请输入复制后的角色名称：',defaultValue:`${src.name} - 副本`});
+  if(!src?.id)return toast(lfT('先选择一个角色','Select a role first'));
+  const name=await afPrompt({title:lfT('复制角色','Duplicate role'),message:lfT('请输入复制后的角色名称：','Name for the copy:'),defaultValue:lfT(`${src.name} - 副本`,`${src.name} - copy`)});
   if(!name)return;
   try{
     const copied=await api(`/api/agents/${encodeURIComponent(src.id)}/clone`,{method:'POST',body:JSON.stringify({id:uid('agent'),name,projectId:state.projectFilter||''})});
@@ -571,6 +571,6 @@ async function cloneAgent(id){
     state.agentScope='project';
     renderAgents();
     openAgentWizard(copied);
-    toast('已复制到本项目，可继续改');
+    toast(lfT('已复制到本项目，可继续改','Copied to this project. Keep editing'));
   }catch(e){toast(e.message)}
 }

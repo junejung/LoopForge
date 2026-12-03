@@ -16,7 +16,7 @@ test('observability chart options expose meaningful series, labels, tooltips, an
     const trend=OBS_TREND_MODES.map(mode=>obsTrendOption(points,mode,'2026-10',prev,opts));
     const breakdown=obsBreakdownOption([{name:'GPT',tokens:75,costUsd:3,costCny:21},{name:'GLM',tokens:25,costUsd:1,costCny:7}],'cost',opts);
     const heat=obsHeatOption([{weekday:1,hour:9,runs:2,tokens:90},{weekday:1,hour:9,runs:1,tokens:10},{weekday:9,hour:30,runs:8}], 'runs', opts);
-    const funnel=obsFunnelOption([{name:'需求',value:10},{name:'运行',value:8},{name:'交付',value:3}],{...opts,active:2});
+    const funnel=obsFunnelOption([{name:'Requirements',value:10},{name:'Runs',value:8},{name:'Delivered',value:3}],{...opts,active:2});
     const owners=obsOwnersOption([{name:'Alice',delivered:3,active:2,undelivered:1,durationLabel:'2h',tokens:400}],opts);
     return {
       trendSeries:trend.map(x=>x.series.length),
@@ -36,7 +36,8 @@ test('observability chart options expose meaningful series, labels, tooltips, an
     };
   })()`);
   assert.equal(JSON.stringify(result.trendSeries), JSON.stringify([2, 4, 2, 2, 2, 2]));
-  assert.match(result.trendTip, /240 tok|成功率/);
+  assert.match(result.trendTip, /240 tok/);
+  assert.match(result.trendTip, /Success rate/);
   assert.equal(JSON.stringify(result.costSeries), JSON.stringify([[3.5,5.6],[7,17.5]]));
   assert.match(result.costTip, /¥17\.50/);
   assert.equal(result.costAxis, '¥17.50');
@@ -44,13 +45,28 @@ test('observability chart options expose meaningful series, labels, tooltips, an
   assert.match(result.breakdownTip, /¥21\.00/);
   assert.match(result.breakdownTip, /75\.0%/);
   assert.equal(result.heatCells, 168);
-  assert.match(result.heatTip, /周二 09:00|100 tok/);
+  assert.match(result.heatTip, /Tue 09:00/);
+  assert.match(result.heatTip, /100 tok/);
   assert.equal(JSON.stringify(result.peak), JSON.stringify({ weekday: 3, hour: 8, value: 90 }));
   assert.equal(JSON.stringify(result.funnelValues), JSON.stringify([10,8,3]));
   assert.equal(result.funnelLabel, '3');
   assert.match(result.ownerTip, /Alice|400 tok/);
   assert.equal(result.escaped, '&lt;x&gt;');
   assert.equal(result.theme, 'light');
+});
+
+test('observability chart tooltips use Chinese labels in Chinese mode', async (t) => {
+  const app = await loadApp({ lang: 'zh' });
+  t.after(app.close);
+  const result = app.evaluate(`(() => {
+    const opts={theme:OBS_THEME_PRESETS.light,reduced:true,fmtTokens:v=>v+' tok',fmtCost:v=>'¥'+Number(v).toFixed(2),label:p=>p.date};
+    const points=[{date:'2026-10',tokens:240,inputTokens:120,outputTokens:60,cacheReadTokens:60,cacheWriteTokens:10,costUsd:2.5,costCny:17.5,runs:4,issues:3,succeeded:3,failed:1}];
+    const trend=obsTrendOption(points,OBS_TREND_MODES[0],'2026-10',[],opts);
+    const heat=obsHeatOption([{weekday:1,hour:9,runs:2,tokens:90}],'runs',opts);
+    return {trendTip:trend.tooltip.formatter([{dataIndex:0}]),heatTip:heat.tooltip.formatter({value:[9,1,3],data:{runs:3,tokens:100}})};
+  })()`);
+  assert.match(result.trendTip, /成功率/); // i18n:zh-fixture
+  assert.match(result.heatTip, /周二 09:00/); // i18n:zh-fixture
 });
 
 test('chart lifecycle mounts a concrete chart, routes events, replays, rebuilds, and disposes it', async (t) => {

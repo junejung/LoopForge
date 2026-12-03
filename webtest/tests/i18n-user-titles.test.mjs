@@ -7,9 +7,10 @@ import { JSDOM } from 'jsdom';
 import { loadApp, WEB_ROOT } from '../lib/load-app.mjs';
 
 // In English mode i18n.js rewrites Chinese copy fragment by fragment. Text a
-// person typed — a requirement title or description — may only be replaced as
-// a whole dictionary entry, otherwise "修复 X 的两个缺陷" turns into
-// "Fix X 的两个缺陷" wherever the title is shown.
+// person typed (a requirement title or description) may only be replaced as a
+// whole dictionary entry; otherwise a Chinese title would come out as half
+// English, half Chinese wherever it is shown. The Chinese titles below are
+// deliberate user input (i18n:zh-fixture).
 async function englishPage() {
   const dom = new JSDOM('<html data-lang="en"><body></body></html>', { runScripts: 'outside-only', url: 'http://127.0.0.1/' });
   for (const file of ['i18n-en.js', 'i18n.js']) {
@@ -26,7 +27,9 @@ async function rendered(window, html) {
   return host;
 }
 
+// i18n:zh-fixture
 const TITLE = '修复 Inventory.remove 的两个缺陷';
+// i18n:zh-fixture
 const DESCRIPTION = `${TITLE}\n\n- 对不存在的 SKU 调用 remove 时直接抛 KeyError\n- qty <= 0 也要拒绝\n\n验收：补充 pytest 单测，全部通过。`;
 
 async function fixture(t) {
@@ -63,6 +66,7 @@ test('English mode keeps the requirement description as typed in the run header'
   const { app, window } = await fixture(t);
   const header = await rendered(window, app.evaluate(`runHeaderDescription(${JSON.stringify(DESCRIPTION)},${JSON.stringify(TITLE)},false)`));
   assert.equal(header.querySelector('.run-header-copy').textContent, DESCRIPTION.slice(TITLE.length).trim());
+  // i18n:zh-fixture
   const short = await rendered(window, app.evaluate(`runHeaderDescription('验收：补充单测',${JSON.stringify(TITLE)},false)`));
   assert.equal(short.querySelector('.run-header-copy').textContent, '验收：补充单测');
 });
@@ -71,8 +75,9 @@ test('English mode still translates a requirement title that is a whole dictiona
   const { app, window } = await fixture(t);
   const align = { ...run, workflowId: 'scheduled-baseline-align', workflowSnapshot: { id: 'scheduled-baseline-align', name: 'align', nodes: [] }, repository: { name: 'atlas' } };
   const approval = await rendered(window, app.evaluate(`approvalCardHTML(${JSON.stringify(align)})`));
-  assert.doesNotMatch(approval.querySelector('.ap-head b').textContent, /[㐀-鿿]/);
+  assert.doesNotMatch(approval.querySelector('.ap-head b').textContent, /[\u3400-\u9fff]/);
+  // i18n:zh-fixture
   app.evaluate(`state.data.issues[0].title='自由协作'`);
   const row = await rendered(window, app.evaluate(`runRowHTML(${JSON.stringify(run)},state.data.workflows)`));
-  assert.doesNotMatch(row.querySelector('.run-row-title').textContent, /[㐀-鿿]/);
+  assert.doesNotMatch(row.querySelector('.run-row-title').textContent, /[\u3400-\u9fff]/);
 });

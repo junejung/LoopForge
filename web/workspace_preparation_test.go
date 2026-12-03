@@ -26,7 +26,7 @@ eval(source.slice(source.indexOf('  async function refreshEnvironment('),source.
  const preparation=prepareEnvironment();
  assert.equal(preparingEnvironment,true);
  const slowPoll=refreshEnvironment();
- completeAction({status:'ready',steps:[{name:'索引',status:'ready'}]});await preparation;
+ completeAction({status:'ready',steps:[{name:'Index',status:'ready'}]});await preparation;
  completePoll({status:'preparing'});await slowPoll;
  assert.equal(environmentState.status,'ready','slow poll must not replace the completed result');
  assert.equal(preparingEnvironment,false);
@@ -120,7 +120,8 @@ async function openIDE({ status, readOnly = false, preparation, language, editor
   }
   assert.equal(typeof startWorkbench, 'function', 'the workbench should load in parallel with preparation');
   return {
-    terminal: document.querySelector(language === 'en' ? 'button[aria-label="New terminal"]' : 'button[aria-label="新建终端"]'),
+    // i18n:zh-fixture: Chinese mode labels the button in Chinese
+    terminal: document.querySelector(language === 'zh' ? 'button[aria-label="新建终端"]' : 'button[aria-label="New terminal"]'),
     status: document.querySelector('.vscode-toolbar-status'),
     preparationMethods, restoreMethods, commands, startWorkbench, settle: dom.settle, document
   };
@@ -143,11 +144,11 @@ async function openIDE({ status, readOnly = false, preparation, language, editor
   cold.startWorkbench();
   await cold.settle();
   assert.equal(cold.terminal.disabled, true);
-  assert.match(cold.status.textContent, /正在准备终端环境/);
+  assert.match(cold.status.textContent, /Preparing the terminal/);
   finishPreparation({ status: 'ready' });
   await cold.settle();
   assert.equal(cold.terminal.disabled, false);
-  assert.doesNotMatch(cold.status.textContent, /正在准备终端环境/);
+  assert.doesNotMatch(cold.status.textContent, /Preparing the terminal/);
 
   const viewer = await openIDE({ status: 'unprepared', readOnly: true });
   viewer.startWorkbench();
@@ -175,6 +176,11 @@ async function openIDE({ status, readOnly = false, preparation, language, editor
   english.document.querySelector('.vscode-files li button').onclick();
   await english.settle();
   assert.equal(english.document.querySelector('.vscode-files pre').textContent,'# Safe text');
+
+  // i18n:zh-fixture: Chinese mode keeps the Chinese toolbar copy
+  const chinese = await openIDE({ readOnly: true, language: 'zh' });
+  assert.equal(chinese.document.documentElement.lang, 'zh-CN');
+  assert.match(chinese.document.querySelector('.vscode-toolbar').textContent, /任务 IDE.*终端.*新窗口打开/);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
 	if output, err := exec.Command(node, "-e", script).CombinedOutput(); err != nil {

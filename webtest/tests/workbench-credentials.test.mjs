@@ -29,7 +29,7 @@ test('personal settings lists a managed Git credential even without personal Git
   const app = await loadApp();
   t.after(app.close);
   app.router.get('/api/users/1/git-http-credentials', [
-    {id:'managed',name:'内部托管凭据',host:'git.example.test',platform:'gitlab',managed:true},
+    {id:'managed',name:'Managed internal credential',host:'git.example.test',platform:'gitlab',managed:true},
   ]);
   app.evaluate(`
     state.currentUser={...state.data.users[0],id:1,isGuest:false,gitHttpCredentialsConfigured:false,gitHubCredentialConfigured:false};
@@ -38,8 +38,8 @@ test('personal settings lists a managed Git credential even without personal Git
   `);
   await settle(4);
   const group = app.document.querySelector('[data-credential-group="platform"]');
-  assert.match(group.querySelector('[data-credential-git-rows]').textContent, /内部托管凭据/);
-  assert.equal(group.querySelector('[data-credential-git-id="managed"]').textContent.trim(), '查看');
+  assert.match(group.querySelector('[data-credential-git-rows]').textContent, /Managed internal credential/);
+  assert.equal(group.querySelector('[data-credential-git-id="managed"]').textContent.trim(), 'View');
   assert.equal(group.querySelector('.credential-group-note').hidden, false);
 });
 
@@ -68,7 +68,7 @@ test('credential wizard selects a provider, validates input, saves, and finishes
   await settle(3);
   wizard().querySelector('[data-wizard-next]').click();
   await settle(6);
-  assert.match(wizard().textContent, /已保存/);
+  assert.match(wizard().textContent, /CodeBuddy API Key saved/);
   wizard().querySelector('[data-wizard-done]').click();
   assert.ok(app.router.calls.some((call) => call.path === '/api/users/1/credentials'));
 });
@@ -120,7 +120,7 @@ test('CodeBuddy wizard supports a custom Base URL alongside its network environm
   select.value = 'internal';
   select.dispatchEvent(new app.window.Event('input', { bubbles: true }));
   assert.equal(guideLink().getAttribute('href'), 'https://copilot.tencent.com/profile/');
-  assert.match(guideLink().textContent, /国内站/);
+  assert.match(guideLink().textContent, /China site/);
   assert.equal(hintLink().getAttribute('href'), 'https://copilot.tencent.com/profile/');
 
   const secret = pane().querySelector('input[name="secret"]');
@@ -128,7 +128,7 @@ test('CodeBuddy wizard supports a custom Base URL alongside its network environm
   secret.dispatchEvent(new app.window.Event('input', { bubbles: true }));
   const hint = pane().querySelector('[data-credential-hint="secret"]');
   assert.equal(hint.className, 'is-warn');
-  assert.match(hint.textContent, /第三方/);
+  assert.match(hint.textContent, /third-party/);
   const next = app.document.querySelector('#credentialWizard [data-wizard-next]');
   assert.equal(next.disabled, false, 'the warning never blocks saving');
   const endpoint = pane().querySelector('input[name="baseUrl"]');
@@ -147,13 +147,32 @@ test('CodeBuddy wizard supports a custom Base URL alongside its network environm
   assert.deepEqual(saved.body, { codeBuddyApiKey: 'sk-third-party', codeBuddyInternetEnvironment: 'internal', codeBuddyBaseUrl: baseUrl });
 });
 
+test('Chinese mode keeps the CodeBuddy network environment copy', async (t) => {
+  const app = await loadApp({ lang: 'zh' });
+  t.after(app.close);
+  app.evaluate(`state.data.users[0].id=1;state.currentUser={...state.data.users[0],id:1,isGuest:false};state.data.users[0]=state.currentUser`);
+  await app.evaluate(`renderPersonalSettings()`);
+  app.evaluate(`openCredentialWizard('codeBuddyApiKey')`);
+  const pane = () => app.document.querySelector('#credentialWizard .credential-pane:not(.is-leaving)');
+  const select = pane().querySelector('select[name="extra"]');
+  select.value = 'internal';
+  select.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  // i18n:zh-fixture
+  assert.match(pane().querySelector('[data-environment-link]').textContent, /国内站/);
+  const secret = pane().querySelector('input[name="secret"]');
+  secret.value = 'sk-third-party';
+  secret.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  // i18n:zh-fixture
+  assert.match(pane().querySelector('[data-credential-hint="secret"]').textContent, /第三方/);
+});
+
 test('new CodeBuddy credential can test the selected site and retry in place', async (t) => {
   const app = await loadApp();
   t.after(app.close);
   app.evaluate(`state.data.users[0].id=1;state.currentUser={...state.data.users[0],id:1,isGuest:false};state.data.users[0]=state.currentUser`);
   const endpoint = '/api/users/1/cli-models/probe';
   app.router.post(endpoint, ({ body }) => body.environment === 'internal'
-    ? { code: 'credential_rejected', error: '国内站拒绝 Key（HTTP 401）' } : { connected: true });
+    ? { code: 'credential_rejected', error: 'China site rejected the key (HTTP 401)' } : { connected: true });
   app.router.put('/api/users/1/credentials', { id: 1, codeBuddyApiKeyConfigured: true, codeBuddyInternetEnvironment: 'ioa' });
   await app.evaluate('renderPersonalSettings();openCredentialWizard("codeBuddyApiKey")');
   const pane = () => app.document.querySelector('#credentialWizard .credential-pane:not(.is-leaving)');
@@ -168,14 +187,14 @@ test('new CodeBuddy credential can test the selected site and retry in place', a
   edit('select[name="extra"]', 'internal');
   testConnection().click();
   await settle(6);
-  assert.match(pane().querySelector('[data-wizard-test-result]').textContent, /国内站.*401/);
-  assert.match(testConnection().textContent, /重试/);
+  assert.match(pane().querySelector('[data-wizard-test-result]').textContent, /China site.*401/);
+  assert.match(testConnection().textContent, /Retry/);
   pane().querySelector('[data-wizard-source]').click();
   assert.equal(app.document.activeElement.name, 'extra');
   edit('select[name="extra"]', 'ioa');
   testConnection().click();
   await settle(6);
-  assert.match(pane().querySelector('[data-wizard-test-result]').textContent, /连接成功/);
+  assert.match(pane().querySelector('[data-wizard-test-result]').textContent, /Connected/);
   app.document.querySelector('#credentialWizard [data-wizard-next]').click();
   await settle(6);
   assert.deepEqual(app.router.calls.filter((entry) => entry.path === endpoint).map((entry) => [entry.body.environment, entry.body.connectOnly]), [['internal', true], ['ioa', true]]);
@@ -192,7 +211,7 @@ test('CodeBuddy inline editor changes only the network environment and keeps the
   app.router.put('/api/users/1/credentials', { id: 1, username: 'tester', codeBuddyApiKeyConfigured: true });
   await app.evaluate(`renderPersonalSettings()`);
   const row = app.document.querySelector('[data-credential-row="codeBuddyApiKey"]');
-  assert.match(row.querySelector('.credential-row-who small').textContent, /网络环境iOA/);
+  assert.match(row.querySelector('.credential-row-who small').textContent, /Network environmentiOA/);
   row.querySelector('.credential-row-main').click();
   const select = row.querySelector('select[name="extra"]');
   const save = row.querySelector('[data-credential-act="save"]');
@@ -219,18 +238,18 @@ test('CodeBuddy inline editor rewrites an old china value to internal without re
   app.router.put('/api/users/1/credentials', { id: 1, username: 'tester', codeBuddyApiKeyConfigured: true, codeBuddyInternetEnvironment: 'internal' });
   await app.evaluate(`renderPersonalSettings()`);
   const row = () => app.document.querySelector('[data-credential-row="codeBuddyApiKey"]');
-  assert.match(row().querySelector('.credential-row-who small').textContent, /「china」无法识别/);
+  assert.match(row().querySelector('.credential-row-who small').textContent, /"china" is not recognized/);
   row().querySelector('.credential-row-main').click();
   const select = row().querySelector('select[name="extra"]');
   const save = row().querySelector('[data-credential-act="save"]');
   assert.equal(select.value, 'internal', 'the old value preselects what it meant');
   assert.equal(save.disabled, false, 'the stored text still needs rewriting, so saving is allowed as shown');
-  assert.match(row().querySelector('[data-credential-env-hint]').textContent, /「china」无法识别/);
+  assert.match(row().querySelector('[data-credential-env-hint]').textContent, /"china" is not recognized/);
   save.click();
   await settle(6);
   const saved = app.router.calls.find((call) => call.path === '/api/users/1/credentials');
   assert.deepEqual(saved.body, { codeBuddyApiKey: '', codeBuddyInternetEnvironment: 'internal' });
-  assert.match(row().querySelector('.credential-row-who small').textContent, /网络环境国内站/);
+  assert.match(row().querySelector('.credential-row-who small').textContent, /Network environmentChina site/);
 });
 
 test('credential panel filters, expands, validates, reveals secrets, and confirms deletion', async (t) => {
@@ -260,7 +279,7 @@ test('credential panel filters, expands, validates, reveals secrets, and confirm
   row.querySelector('[data-credential-act="undelete"]')?.click();
   await app.evaluate(`refreshGitTokenStatus({announce:true})`);
   app.evaluate(`revealCredentialRow('gitToken');repaintCredentialRow('gitToken');flashCredentialRow('gitToken')`);
-  assert.match(panel.textContent, /工蜂|校验/);
+  assert.match(panel.textContent, /Gongfeng|Verify/);
 });
 
 test('Git token verification rejects invalid tokens before save and accepts valid ones', async (t) => {

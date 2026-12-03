@@ -1,6 +1,6 @@
-/* 资产管理页（规则 / 技能 / 沙箱）· Harness UI 设计语言
- * （MIT，见 harness-ui-LICENSE.txt）。令牌、按钮与 ⋯ 菜单来自 app/harness-ui.css，
- * 外层 1200px 居中容器由其设置区规则统一提供。Every rule stays inside #assetsView.
+/* Asset management page (rules / skills / sandboxes) · Harness UI design language
+ * (MIT, see harness-ui-LICENSE.txt). Tokens, buttons and the ⋯ menu come from app/harness-ui.css;
+ * the outer centered 1200px container is provided by its settings-section rules. Every rule stays inside #assetsView.
  */
 #assetsView.page-view.active { background: var(--hui-surface); }
 #assetsView [hidden] { display: none !important; }
@@ -644,8 +644,8 @@
   #assetsView .skillhub-drawer.is-open { transition: none; }
 }
 
-/* 能力资产（MCP / 规则 / 技能）的类型标签：
- * 下划线分段，沿用 Bot 记录页的 SlidingTabs 指示层；mcpView 与 assetsView 共用。 */
+/* Type tabs for capability assets (MCP / rules / skills):
+ * underlined segments that reuse the SlidingTabs indicator from the bot records page; shared by mcpView and assetsView. */
 :is(#mcpView, #assetsView) .asset-type-tabs{display:flex;align-items:flex-end;gap:22px;margin:-6px 0 16px;border-bottom:1px solid var(--hui-border-soft,var(--hui-border))}
 /* SlidingTabs adds .sliding-tabs[data-sliding-tabs] and the enhanced rule below forces display:flex;
  * the hidden group must out-rank it, otherwise the tab row also shows on pages outside its group. */
