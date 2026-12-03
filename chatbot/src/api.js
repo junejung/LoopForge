@@ -1,6 +1,7 @@
 import { mergeActivity } from "./activity.js";
 import { formatLineRange, parseCodeBlockMeta } from "./code-block.js";
 import { actionName, draftName } from "./platform.js";
+import { lfT } from "./i18n.js";
 export async function api(path, options = {}) {
   const headers = { accept: "application/json", ...options.headers };
   if (options.body && !(options.body instanceof FormData))
@@ -14,7 +15,7 @@ export async function api(path, options = {}) {
     response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok)
     throw Object.assign(
-      new Error(data?.error || `请求失败（${response.status}）`),
+      new Error(data?.error || lfT(`请求失败（${response.status}）`, `Request failed (${response.status})`)),
       { status: response.status },
     );
   return data;
@@ -36,11 +37,17 @@ export function elapsedSeconds(startedAt, finishedAt) {
   return Math.floor((end - start) / 1000);
 }
 export function formatElapsed(seconds) {
-  if (seconds < 1) return "不到1秒";
+  if (seconds < 1) return lfT("不到1秒", "Under 1s");
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = seconds % 60;
-  return `${hours ? `${hours}小时` : ""}${minutes ? `${minutes}分钟` : ""}${rest || (!hours && !minutes) ? `${rest}秒` : ""}`;
+  const showSeconds = rest || (!hours && !minutes);
+  const parts = [
+    hours ? lfT(`${hours}小时`, `${hours}h`) : "",
+    minutes ? lfT(`${minutes}分钟`, `${minutes}m`) : "",
+    showSeconds ? lfT(`${rest}秒`, `${rest}s`) : "",
+  ].filter(Boolean);
+  return parts.join(lfT("", " "));
 }
 export function formatFileSize(size) {
   const n = Number(size) || 0;
@@ -88,7 +95,7 @@ export function visibleText(message) {
       .filter(
         (line) =>
           !(
-            /(?:本地路径|文件路径|文件位置)/.test(line) &&
+            /(?:本地路径|文件路径|文件位置|local path|file path|file location)/i.test(line) && // i18n:zh-compat
             /(?:generated-images|\/data\/|\/root\/)/.test(line)
           ),
       )
@@ -116,7 +123,7 @@ export function collectArtifacts(session) {
       artifacts.push({
         ...attachment,
         kind: "attachment",
-        source: message.role === "assistant" ? "AI 生成" : "上传的文件",
+        source: message.role === "assistant" ? lfT("AI 生成", "AI generated") : lfT("上传的文件", "Uploaded file"),
         url: attachmentURL(attachment, session.id),
         messageIndex,
         knowledgeReads:
@@ -132,7 +139,7 @@ export function collectArtifacts(session) {
         kind: asset.kind,
         asset,
         resourceKey: `${asset.kind}:${asset.id}`,
-        source: asset.status === "published" ? "已发布" : "已保存",
+        source: asset.status === "published" ? lfT("已发布", "Published") : lfT("已保存", "Saved"),
         mimeType: "application/json",
       });
     }
@@ -167,10 +174,10 @@ export function collectArtifacts(session) {
         messageIndex,
         draftIndex: index,
         source: draft.saved
-          ? "已执行"
+          ? lfT("已执行", "Executed")
           : draft.decision === "rejected"
-            ? "AI 已拒绝"
-            : "待确认",
+            ? lfT("AI 已拒绝", "Rejected by AI")
+            : lfT("待确认", "Needs review"),
       });
     }
     // PR/MR links the agent opened with its own git only appear in the reply
@@ -237,15 +244,15 @@ export function collectArtifacts(session) {
         name:
           named ||
           fileName ||
-          `${{ svg: "图像", mermaid: "流程图", html: "网页", slides: "演示文稿", ppt: "演示文稿" }[language] || "代码"}-${messageIndex + 1}-${index + 1}.${extension}`,
+          `${{ svg: lfT("图像", "image"), mermaid: lfT("流程图", "diagram"), html: lfT("网页", "page"), slides: lfT("演示文稿", "slides"), ppt: lfT("演示文稿", "slides") }[language] || lfT("代码", "code")}-${messageIndex + 1}-${index + 1}.${extension}`,
         kind: type,
         content: match[2],
         language,
         mimeType: type === "svg" ? "image/svg+xml" : "text/plain",
         messageIndex,
         source: meta.filePath
-          ? `代码引用 · ${meta.filePath}${lineRange ? `:${lineRange}` : ""}`
-          : "AI 生成",
+          ? `${lfT("代码引用", "Code reference")} · ${meta.filePath}${lineRange ? `:${lineRange}` : ""}`
+          : lfT("AI 生成", "AI generated"),
       });
     }
   });
@@ -302,15 +309,15 @@ export function canManageProjectRepos(project, user) {
   if (String(user.platformRole || "").toLowerCase() === "admin") return true;
   return Boolean(project.ownerId) && Number(project.ownerId) === Number(user.id);
 }
-export const UNJOINED_PROJECTS_SECTION = "未加入的项目";
+export const UNJOINED_PROJECTS_SECTION = lfT("未加入的项目", "Projects you have not joined");
 // Pin the selected project if it is still available to the user.
 export function projectPickerOptions(projects, user, session, currentProjectId = session?.projectId) {
   const available = [];
   const unjoined = [];
   let currentProject;
   const effect = {
-    bind: "绑定当前会话到此项目",
-    new: "在此项目新开对话",
+    bind: lfT("绑定当前会话到此项目", "Bind this conversation to the project"),
+    new: lfT("在此项目新开对话", "Start a new conversation in this project"),
   };
   for (const p of projects || []) {
     if (canChatInProject(p, user)) {
@@ -334,7 +341,7 @@ export function projectPickerOptions(projects, user, session, currentProjectId =
   }
   return [
     ...(currentProject ? [currentProject] : []),
-    { id: "", label: "个人对话", description: "不绑定项目", icon: "user" },
+    { id: "", label: lfT("个人对话", "Personal conversation"), description: lfT("不绑定项目", "Not bound to a project"), icon: "user" },
     ...available,
     ...unjoined,
   ];
@@ -438,13 +445,17 @@ export function restoreStream(snapshot) {
 // saved receipt; ordinary user text must never be hidden by a prefix match.
 // Mirrors assistantProposalDeclinedText and assistantProposalExpiredText.
 // Conversations saved before the LOOP rename still hold the SOP wording.
+// i18n:zh-compat the Chinese wording is still stored in older conversations
 const PROPOSAL_DECLINED = [
   "不走 LOOP，这件事由你直接完成。",
   "不走 SOP，这件事由你直接完成。",
+  "Do not use a LOOP; handle this yourself.",
 ];
+// i18n:zh-compat the Chinese wording is still stored in older conversations
 const PROPOSAL_EXPIRED = [
   "LOOP 建议超时未确认，这件事由你直接完成。",
   "SOP 建议超时未确认，这件事由你直接完成。",
+  "The LOOP proposal timed out without confirmation; handle this yourself.",
 ];
 // The card already says it timed out, so the turn that hands the work back
 // is not shown.
@@ -466,16 +477,22 @@ export function confirmationCaption(message, previous) {
     return (parseReply(previous).drafts || []).some(
       (d) => d.proposal && ["declined", "muted"].includes(d.decision),
     )
-      ? "不走 LOOP，让 AI 助手自己做"
+      ? lfT("不走 LOOP，让 AI 助手自己做", "Skip the LOOP and let the AI assistant handle it")
       : "";
+  const content = message.content || "";
+  // The resume text is English; conversations saved before that still hold the
+  // Chinese wording.
   const match =
-    /^已确认并执行 ([a-z_]+)。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。$/.exec(
-      message.content || "",
+    /^已确认并执行 ([a-z_]+)。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。$/.exec( // i18n:zh-compat
+      content,
+    ) ||
+    /^Confirmed and executed ([a-z_]+)\. Review the draft's save receipt and continue the original request; do not repeat the write just made, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done\.$/.exec(
+      content,
     );
   if (
     !match ||
     !parseReply(previous).drafts?.some((d) => d.saved && d.tool === match[1])
   )
     return "";
-  return `已确认${actionName(match[1])}，继续处理`;
+  return lfT(`已确认${actionName(match[1])}，继续处理`, `Confirmed: ${actionName(match[1])}. Continuing`);
 }

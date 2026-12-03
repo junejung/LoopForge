@@ -29,39 +29,40 @@ const gitPush = {
 
 test("the card states the tool, the redacted command and the risk of a push", () => {
   const { container } = render(<NativeApprovalPanel approvals={approvals([gitPush])} />);
-  expect(screen.getByText("待审批")).toBeInTheDocument();
+  expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
   expect(container.querySelector(".native-approval-summary")).toHaveTextContent("git push");
   expect(container.querySelector(".native-approval-kind")).toHaveTextContent("git push");
   expect(screen.getByText("git push origin fix")).toBeInTheDocument();
   expect(screen.getByText("Bash")).toBeInTheDocument();
-  expect(screen.getByText("已等待 32 秒")).toBeInTheDocument();
+  expect(screen.getByText("Waiting 32s")).toBeInTheDocument();
   expect(
-    screen.getByText("会把本地提交推送到远端仓库，推送后无法在平台侧撤销。"),
+    screen.getByText("Pushes local commits to the remote repository; the platform cannot undo a push."),
   ).toBeInTheDocument();
-  // 时效说明不写分钟数，避免与后端的审批超时漂移。
-  expect(screen.getByText(/本次审批会失效/)).toBeInTheDocument();
-  expect(screen.queryByText(/\d+\s*分钟/)).toBeNull();
+  // The expiry note gives no number of minutes, so it cannot drift from the backend approval timeout.
+  expect(screen.getByText(/This approval expires/)).toBeInTheDocument();
+  expect(screen.queryByText(/\d+\s*minutes?/)).toBeNull();
   const card = container.querySelector(".native-approval");
   expect(card.getAttribute("data-approval-id")).toBe("a1");
   expect(card.getAttribute("data-tool")).toBe("Bash");
-  // 主操作在最右，DOM 顺序即焦点顺序。
+  // The primary action is rightmost; DOM order is the focus order.
   const buttons = [...card.querySelectorAll(".native-approval-actions button")];
-  expect(buttons.map((button) => button.textContent)).toEqual(["拒绝", "批准本次操作"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["Deny", "Approve this action"]);
 });
 
 test("a remote repository write names itself and warns that others will see it", () => {
   const { container } = render(
     <NativeApprovalPanel
       approvals={approvals([
+        // i18n:zh-fixture: the Go backend still labels external writes in Chinese
         { id: "a2", actorId: 1, tool: "Bash", summary: "GitHub CLI 写操作", input: { command: "gh pr create" } },
       ])}
     />,
   );
-  // 类型标签沿用后端摘要原文，命令块展示要批准的那条命令。
-  expect(container.querySelector(".native-approval-kind")).toHaveTextContent("GitHub CLI 写操作");
+  // The kind label shows the backend summary in the UI language; the command block shows the command to approve.
+  expect(container.querySelector(".native-approval-kind")).toHaveTextContent("GitHub CLI write");
   expect(container.querySelector(".native-approval-input")).toHaveTextContent("gh pr create");
   expect(
-    screen.getByText("会创建或修改远端仓库记录（PR、Issue、评论、Release 等），对他人可见。"),
+    screen.getByText("Creates or changes records in the remote repository (PRs, issues, comments, releases and so on), visible to others."),
   ).toBeInTheDocument();
 });
 
@@ -73,24 +74,24 @@ test("an external MCP write keeps the arguments and flags hidden fields", () => 
           id: "mcp1",
           actorId: 1,
           tool: "stories_update",
-          summary: "TAPD · stories_update（1 个字段已隐藏：token）",
+          summary: "TAPD · stories_update (1 field hidden: token)",
           input: { server: "tapd", tool: "stories_update", arguments: { id: "456", token: "[redacted]" } },
         },
       ])}
     />,
   );
-  expect(screen.getByText("外部 MCP 写入")).toBeInTheDocument();
+  expect(screen.getByText("External MCP write")).toBeInTheDocument();
   expect(screen.getByText("stories_update")).toBeInTheDocument();
   expect(container.querySelector("pre").textContent).toContain('"token": "[redacted]"');
-  expect(screen.getByText("包含已隐藏的敏感字段")).toBeInTheDocument();
+  expect(screen.getByText("Contains hidden sensitive fields")).toBeInTheDocument();
   expect(
-    screen.getByText("会通过平台网关写入第三方系统，影响该 MCP 服务中的数据。"),
+    screen.getByText("Writes to a third-party system through the platform gateway and affects data in that MCP server."),
   ).toBeInTheDocument();
 });
 
 test("a command without hidden fields does not claim any", () => {
   render(<NativeApprovalPanel approvals={approvals([gitPush])} />);
-  expect(screen.queryByText("包含已隐藏的敏感字段")).toBeNull();
+  expect(screen.queryByText("Contains hidden sensitive fields")).toBeNull();
 });
 
 test("only the card being decided is disabled, so another write can be answered", () => {
@@ -110,14 +111,14 @@ test("only the card being decided is disabled, so another write can be answered"
 });
 
 test("a failed decision is reported with the card still in place", () => {
-  render(<NativeApprovalPanel approvals={approvals([gitPush], { error: "审批失败，请重试" })} />);
-  expect(screen.getByRole("alert")).toHaveTextContent("审批失败，请重试");
+  render(<NativeApprovalPanel approvals={approvals([gitPush], { error: "Approval failed, try again" })} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Approval failed, try again");
   expect(screen.getByText("git push origin fix")).toBeInTheDocument();
 });
 
 test("an expired approval is reported even though its card is gone", () => {
-  render(<NativeApprovalPanel approvals={approvals([], { expired: "本轮已结束，审批已失效" })} />);
-  expect(screen.getByRole("status")).toHaveTextContent("本轮已结束，审批已失效");
+  render(<NativeApprovalPanel approvals={approvals([], { expired: "The turn has ended and the approval expired" })} />);
+  expect(screen.getByRole("status")).toHaveTextContent("The turn has ended and the approval expired");
 });
 
 test("nothing is rendered while no write waits", () => {
@@ -127,18 +128,25 @@ test("nothing is rendered while no write waits", () => {
 
 test("the card wording is derived from the summary the server sent", () => {
   expect(approvalKind("git push").kind).toBe("git push");
-  expect(approvalKind("GitLab API 写请求").risk).toMatch(/远端仓库记录/);
-  expect(approvalKind("HTTP 写请求").kind).toBe("HTTP 写请求");
-  expect(approvalKind("推送镜像：app:v1").risk).toMatch(/镜像库/);
-  expect(approvalKind("集群或基础设施变更").risk).toMatch(/集群/);
-  expect(approvalKind("TAPD · stories_update")).toEqual({
-    kind: "外部 MCP 写入",
-    risk: "会通过平台网关写入第三方系统，影响该 MCP 服务中的数据。",
+  // i18n:zh-fixture: the Go backend still sends these labels in Chinese
+  expect(approvalKind("GitLab API 写请求")).toEqual({
+    kind: "GitLab API write request",
+    risk: "Creates or changes records in the remote repository (PRs, issues, comments, releases and so on), visible to others.",
   });
-  // 认不出的摘要也给一张说明清楚的卡片，绝不隐藏。
+  expect(approvalKind("HTTP 写请求").kind).toBe("HTTP write request"); // i18n:zh-fixture
+  expect(approvalKind("推送镜像：app:v1").risk).toMatch(/image repository/); // i18n:zh-fixture
+  expect(approvalKind("集群或基础设施变更").risk).toMatch(/cluster/); // i18n:zh-fixture
+  // The English labels are accepted as well.
+  expect(approvalKind("GitHub CLI write").kind).toBe("GitHub CLI write");
+  expect(approvalKind("HTTP write request").kind).toBe("HTTP write request");
+  expect(approvalKind("TAPD · stories_update")).toEqual({
+    kind: "External MCP write",
+    risk: "Writes to a third-party system through the platform gateway and affects data in that MCP server.",
+  });
+  // An unrecognized summary still gets a clear card and is never hidden.
   expect(approvalKind("")).toEqual({
-    kind: "外部写入",
-    risk: "会写入本会话沙箱之外的系统。",
+    kind: "External write",
+    risk: "Writes to a system outside this conversation's sandbox.",
   });
 });
 

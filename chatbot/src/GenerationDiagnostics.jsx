@@ -4,37 +4,38 @@ import HarnessIcon from "./HarnessIcon";
 import { CredentialAction } from "./ui";
 import { CLIInstallAction } from "./cli-install.jsx";
 import "./generation-diagnostics.css";
+import { lfLocale, lfT } from "./i18n.js";
 
 const phases = {
-  setup: "启动与配置",
-  execution: "CLI 执行",
-  protocol: "结果解析",
-  provider: "模型服务",
-  connection: "连接模型服务",
-  server: "平台服务",
-  orchestration: "对话处理",
+  setup: lfT("启动与配置", "Startup and configuration"),
+  execution: lfT("CLI 执行", "CLI execution"),
+  protocol: lfT("结果解析", "Result parsing"),
+  provider: lfT("模型服务", "Model service"),
+  connection: lfT("连接模型服务", "Model service connection"),
+  server: lfT("平台服务", "Platform service"),
+  orchestration: lfT("对话处理", "Conversation handling"),
 };
 const statuses = {
-  running: "执行中",
-  completed: "已完成",
-  failed: "失败",
-  cancelled: "已停止",
-  interrupted: "已中断",
-  unfinished: "未完成",
+  running: lfT("执行中", "Running"),
+  completed: lfT("已完成", "Completed"),
+  failed: lfT("失败", "Failed"),
+  cancelled: lfT("已停止", "Stopped"),
+  interrupted: lfT("已中断", "Interrupted"),
+  unfinished: lfT("未完成", "Unfinished"),
 };
 const processStates = {
-  not_started: "未启动",
-  running: "运行中",
-  start_failed: "启动失败",
-  exited: "已退出",
-  unknown_after_interruption: "中断后未知",
+  not_started: lfT("未启动", "Not started"),
+  running: lfT("运行中", "Running"),
+  start_failed: lfT("启动失败", "Failed to start"),
+  exited: lfT("已退出", "Exited"),
+  unknown_after_interruption: lfT("中断后未知", "Unknown after interruption"),
 };
 const toolSources = {
-  gateway: "平台网关",
-  cli: "CLI 协议",
+  gateway: lfT("平台网关", "Platform gateway"),
+  cli: lfT("CLI 协议", "CLI protocol"),
 };
 const time = (value) =>
-  value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
+  value ? new Date(value).toLocaleString(lfLocale(), { hour12: false }) : "—";
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText)
@@ -47,7 +48,7 @@ async function copyText(text) {
   try {
     input.select();
     if (!document.execCommand("copy"))
-      throw new Error("请手动选择诊断内容复制");
+      throw new Error(lfT("请手动选择诊断内容复制", "Select the diagnostics manually and copy them"));
   } finally {
     input.remove();
   }
@@ -64,7 +65,7 @@ function DiagnosticEvent({ event, label }) {
         ) : null}
         {event.code ? <code>{event.code}</code> : null}
         {event.retryable != null ? (
-          <span>{event.retryable ? "可重试" : "不可重试"}</span>
+          <span>{event.retryable ? lfT("可重试", "Retryable") : lfT("不可重试", "Not retryable")}</span>
         ) : null}
       </div>
       {event.message ? <pre>{event.message}</pre> : null}
@@ -121,7 +122,7 @@ export default function GenerationDiagnostics({
       return data;
     } catch (e) {
       if (current.current === identity)
-        setError(e.message || "读取诊断信息失败，请重试");
+        setError(e.message || lfT("读取诊断信息失败，请重试", "Could not load the diagnostics. Try again"));
       return null;
     } finally {
       if (current.current === identity) setLoading(false);
@@ -136,10 +137,10 @@ export default function GenerationDiagnostics({
     if (!data) return;
     try {
       await copyText(JSON.stringify(data, null, 2));
-      if (current.current === identity) setNotice("已复制诊断信息");
+      if (current.current === identity) setNotice(lfT("已复制诊断信息", "Diagnostics copied"));
     } catch {
       if (current.current === identity)
-        setError("复制失败，请下载诊断文件或手动复制详情");
+        setError(lfT("复制失败，请下载诊断文件或手动复制详情", "Copy failed. Download the diagnostics file or copy the details manually"));
     }
   }
   const shown = failure || report?.failure;
@@ -153,7 +154,7 @@ export default function GenerationDiagnostics({
   return (
     <section
       className={`generation-diagnostics${compact ? " compact" : " failure"}`}
-      aria-label={failure ? "本轮失败诊断" : "本轮诊断信息"}
+      aria-label={failure ? lfT("本轮失败诊断", "Diagnostics for this failed turn") : lfT("本轮诊断信息", "Diagnostics for this turn")}
     >
       {!compact && shown ? (
         <>
@@ -182,22 +183,22 @@ export default function GenerationDiagnostics({
               size={14}
               aria-hidden="true"
             />
-            {compact ? "诊断信息" : "查看详情"}
+            {compact ? lfT("诊断信息", "Diagnostics") : lfT("查看详情", "View details")}
           </button>
           {!compact || open ? (
             <>
               <button type="button" onClick={copy} disabled={loading}>
                 <HarnessIcon name="copy" size={14} aria-hidden="true" />
-                复制诊断
+                {lfT("复制诊断", "Copy diagnostics")}
               </button>
               <a href={`${path}?download=1`} download>
                 <HarnessIcon name="download" size={14} aria-hidden="true" />
-                下载诊断
+                {lfT("下载诊断", "Download diagnostics")}
               </a>
             </>
           ) : null}
           {loading ? (
-            <span role="status">读取中…</span>
+            <span role="status">{lfT("读取中…", "Loading...")}</span>
           ) : notice ? (
             <span role="status">{notice}</span>
           ) : null}
@@ -210,7 +211,7 @@ export default function GenerationDiagnostics({
       ) : null}
       {!readOnly && open && report ? (
         <div className="diagnostic-details">
-          {providerEvent ? <DiagnosticEvent event={providerEvent} label="最近一次模型服务错误" /> : null}
+          {providerEvent ? <DiagnosticEvent event={providerEvent} label={lfT("最近一次模型服务错误", "Latest model service error")} /> : null}
           {report.assessment ? (
             <div className="diagnostic-assessment">
               <strong>{report.assessment.summary}</strong>
@@ -223,28 +224,28 @@ export default function GenerationDiagnostics({
               ) : null}
               {report.assessment.unknowns?.length ? (
                 <p className="diagnostic-subnote">
-                  边界说明：{report.assessment.unknowns.join(" ")}
+                  {lfT("边界说明：", "Limits: ")}{report.assessment.unknowns.join(" ")}
                 </p>
               ) : null}
               {report.assessment.nextSteps?.length ? (
                 <p className="diagnostic-subnote">
-                  排查建议：{report.assessment.nextSteps.join(" ")}
+                  {lfT("排查建议：", "Suggested checks: ")}{report.assessment.nextSteps.join(" ")}
                 </p>
               ) : null}
             </div>
           ) : null}
           <dl className="diagnostic-meta">
-            <dt>诊断编号</dt>
+            <dt>{lfT("诊断编号", "Diagnostic ID")}</dt>
             <dd>
               <code>{report.generationId}</code>
             </dd>
-            <dt>状态</dt>
+            <dt>{lfT("状态", "Status")}</dt>
             <dd>{statuses[report.status] || report.status}</dd>
-            <dt>开始时间</dt>
+            <dt>{lfT("开始时间", "Started")}</dt>
             <dd>{time(report.startedAt)}</dd>
             {report.termination ? (
               <>
-                <dt>结束原因</dt>
+                <dt>{lfT("结束原因", "Ended because")}</dt>
                 <dd>
                   <code>{report.termination.code}</code> ·{" "}
                   {report.termination.message}
@@ -253,13 +254,13 @@ export default function GenerationDiagnostics({
             ) : null}
             {shown?.phase ? (
               <>
-                <dt>失败阶段</dt>
+                <dt>{lfT("失败阶段", "Failed at")}</dt>
                 <dd>{phases[shown.phase] || shown.phase}</dd>
               </>
             ) : null}
             {report.environment ? (
               <>
-                <dt>运行实例</dt>
+                <dt>{lfT("运行实例", "Instance")}</dt>
                 <dd>
                   <code>{report.environment.instanceId}</code> ·{" "}
                   {report.environment.platformVersion}
@@ -278,18 +279,18 @@ export default function GenerationDiagnostics({
               <div className="diagnostic-attempt" key={attempt.id}>
                 <div className="diagnostic-attempt-heading">
                   <strong>
-                    调用 {attempt.id?.split("/").at(-1) || index + 1} ·{" "}
+                    {lfT("调用", "Call")} {attempt.id?.split("/").at(-1) || index + 1} ·{" "}
                     {attempt.engine}
                     {attempt.cliVersion ? ` v${attempt.cliVersion.replace(/^v/i, "")}` : ""}
                   </strong>
                   <span>{attempt.model}</span>
                   <span>{statuses[attempt.status] || attempt.status}</span>
                   {attempt.exitCode != null ? (
-                    <code>退出码 {attempt.exitCode}</code>
+                    <code>{lfT("退出码", "Exit code")} {attempt.exitCode}</code>
                   ) : null}
                 </div>
                 <p className="diagnostic-attempt-meta">
-                  {attempt.resume ? "恢复会话" : "新会话"} ·{" "}
+                  {attempt.resume ? lfT("恢复会话", "Resumed session") : lfT("新会话", "New session")} ·{" "}
                   {phases[attempt.phase] || attempt.phase} ·{" "}
                   {time(attempt.startedAt)}
                   {attempt.endpoint ? ` · ${attempt.endpoint}` : ""}
@@ -298,18 +299,18 @@ export default function GenerationDiagnostics({
                 {proc ? (
                   <p className="diagnostic-attempt-meta">
                     {attempt.status === "completed" && proc.state === "not_started"
-                      ? "未记录进程启动信息"
-                      : `进程：${processStates[proc.state] || proc.state}`}
+                      ? lfT("未记录进程启动信息", "No process start information recorded")
+                      : lfT(`进程：${processStates[proc.state] || proc.state}`, `Process: ${processStates[proc.state] || proc.state}`)}
                     {proc.pid ? ` · PID ${proc.pid}` : ""}
-                    {proc.signal ? ` · 信号 ${proc.signal}` : ""}
-                    {proc.state !== "not_started" ? ` · 输出 ${proc.stdoutLines || 0}/${proc.stderrLines || 0} 行` : ""}
-                    {lastOut ? ` · 最近输出 ${time(lastOut)}` : ""}
+                    {proc.signal ? lfT(` · 信号 ${proc.signal}`, ` · Signal ${proc.signal}`) : ""}
+                    {proc.state !== "not_started" ? lfT(` · 输出 ${proc.stdoutLines || 0}/${proc.stderrLines || 0} 行`, ` · Output ${proc.stdoutLines || 0}/${proc.stderrLines || 0} lines`) : ""}
+                    {lastOut ? lfT(` · 最近输出 ${time(lastOut)}`, ` · Last output ${time(lastOut)}`) : ""}
                   </p>
                 ) : null}
                 {attempt.firstError && report.dropped?.protocolEvents > 0 ? (
                   <div className="diagnostic-event">
                     <div>
-                      <strong>首次异常</strong>
+                      <strong>{lfT("首次异常", "First error")}</strong>
                       <code>{attempt.firstError.kind}</code>
                       {attempt.firstError.statusCode ? (
                         <span>HTTP {attempt.firstError.statusCode}</span>
@@ -330,7 +331,7 @@ export default function GenerationDiagnostics({
                 report.dropped?.stderrLines > 0 ? (
                   <details className="diagnostic-stderr">
                     <summary>
-                      CLI 起始输出 · 前 {attempt.firstStderr.length} 行
+                      {lfT(`CLI 起始输出 · 前 ${attempt.firstStderr.length} 行`, `CLI startup output · first ${attempt.firstStderr.length} lines`)}
                     </summary>
                     <pre>{attempt.firstStderr.join("\n")}</pre>
                   </details>
@@ -338,7 +339,7 @@ export default function GenerationDiagnostics({
                 {attempt.stderr?.length ? (
                   <details className="diagnostic-stderr">
                     <summary>
-                      CLI 错误输出 · 最近 {attempt.stderr.length} 行
+                      {lfT(`CLI 错误输出 · 最近 ${attempt.stderr.length} 行`, `CLI error output · last ${attempt.stderr.length} lines`)}
                     </summary>
                     <pre>{attempt.stderr.join("\n")}</pre>
                   </details>
@@ -351,7 +352,7 @@ export default function GenerationDiagnostics({
               className="diagnostic-stderr"
               open={report.tools.some((t) => t.status !== "completed")}
             >
-              <summary>工具与网关调用 · {report.tools.length} 次</summary>
+              <summary>{lfT(`工具与网关调用 · ${report.tools.length} 次`, `Tool and gateway calls · ${report.tools.length}`)}</summary>
               <div className="diagnostic-tools">
                 {report.tools.map((tool, i) => (
                   <div className="diagnostic-event" key={`${tool.id}-${i}`}>
@@ -360,7 +361,7 @@ export default function GenerationDiagnostics({
                       <span>{toolSources[tool.source] || tool.source}</span>
                       <span>{statuses[tool.status] || tool.status}</span>
                       {tool.exitCode != null ? (
-                        <code>退出码 {tool.exitCode}</code>
+                        <code>{lfT("退出码", "Exit code")} {tool.exitCode}</code>
                       ) : null}
                     </div>
                     {tool.error ? <pre>{tool.error}</pre> : null}
@@ -376,7 +377,7 @@ export default function GenerationDiagnostics({
           ) : null}
           {report.timeline?.length ? (
             <details className="diagnostic-stderr">
-              <summary>执行时间线 · {report.timeline.length} 条记录</summary>
+              <summary>{lfT(`执行时间线 · ${report.timeline.length} 条记录`, `Execution timeline · ${report.timeline.length} ${report.timeline.length === 1 ? "entry" : "entries"}`)}</summary>
               <pre>
                 {report.timeline
                   .map(
@@ -392,12 +393,11 @@ export default function GenerationDiagnostics({
             <pre className="diagnostic-excerpt">{report.error}</pre>
           ) : null}
           {!report.attempts?.length && !report.error ? (
-            <p className="diagnostic-note">尚未记录 CLI 调用详情。</p>
+            <p className="diagnostic-note">{lfT("尚未记录 CLI 调用详情。", "No CLI call details recorded yet.")}</p>
           ) : null}
           <p className="diagnostic-note">
-            已脱敏，包含有限的执行现场与错误片段。Request / Trace ID 仅在 CLI
-            或上游实际返回时显示。
-            {report.truncated ? "部分记录已按大小限制截断。" : ""}
+            {lfT("已脱敏，包含有限的执行现场与错误片段。Request / Trace ID 仅在 CLI 或上游实际返回时显示。", "Redacted; includes a limited amount of execution context and error excerpts. Request and trace IDs appear only when the CLI or upstream actually returned them.")}
+            {report.truncated ? lfT("部分记录已按大小限制截断。", " Some records were truncated to fit the size limit.") : ""}
           </p>
           {report.status === "running" ? (
             <button
@@ -406,7 +406,7 @@ export default function GenerationDiagnostics({
               onClick={load}
               disabled={loading}
             >
-              刷新诊断
+              {lfT("刷新诊断", "Refresh diagnostics")}
             </button>
           ) : null}
         </div>

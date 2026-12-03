@@ -64,8 +64,10 @@ test("an unmeasured viewport never auto-reveals the drawer", () => {
 });
 
 test("a file the user attached is not a generated artifact worth opening the drawer", () => {
-  assert.equal(isGeneratedArtifact({ kind: "attachment", source: "AI 生成" }), true);
+  assert.equal(isGeneratedArtifact({ kind: "attachment", source: "AI generated" }), true);
+  assert.equal(isGeneratedArtifact({ kind: "attachment", source: "Uploaded file" }), false);
+  // i18n:zh-fixture a snapshot saved in Chinese still counts as an upload
   assert.equal(isGeneratedArtifact({ kind: "attachment", source: "上传的文件" }), false);
-  assert.equal(isGeneratedArtifact({ kind: "sop", source: "已保存" }), true);
+  assert.equal(isGeneratedArtifact({ kind: "sop", source: "Saved" }), true);
   assert.equal(isGeneratedArtifact(null), false);
 });

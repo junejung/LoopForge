@@ -9,6 +9,7 @@ import {
   placeMenu,
 } from "./menu-placement.js";
 import "./controls-motion.css";
+import { lfT } from "./i18n.js";
 // CredentialAction adds a one-click link to personal settings when an error
 // was caused by a missing or rejected personal credential.
 export function CredentialAction({ text }) {
@@ -18,9 +19,9 @@ export function CredentialAction({ text }) {
     <span className="credential-action">
       <button type="button" onClick={() => openCredentialSettings(hint.field)}>
         <HarnessIcon name="key" size={13} />
-        去配置 {hint.label}
+        {lfT(`去配置 ${hint.label}`, `Set up ${hint.label}`)}
       </button>
-      {hint.owner ? <small>需由责任人本人在个人配置中配置</small> : null}
+      {hint.owner ? <small>{lfT("需由责任人本人在个人配置中配置", "The responsible person must set this up in their own personal settings")}</small> : null}
     </span>
   );
 }
@@ -152,7 +153,7 @@ export function Dialog({ title, children, onClose, footer }) {
       >
         <header>
           <h2>{title}</h2>
-          <IconButton label="关闭" onClick={onClose}>
+          <IconButton label={lfT("关闭", "Close")} onClick={onClose}>
             <HarnessIcon name="close" size={18} />
           </IconButton>
         </header>
@@ -229,7 +230,7 @@ function SelectPopover({
   searchable = false,
   multiple = false,
   actions = [],
-  emptyText = "没有匹配的选项",
+  emptyText = lfT("没有匹配的选项", "No matching options"),
 }) {
   const id = React.useId();
   const root = useRef(null);
@@ -571,7 +572,7 @@ function SelectPopover({
         <label className="menu-search" ref={search}>
           <HarnessIcon name="search" size={15} interactive={false} />
           <input
-            placeholder={`搜索${label}`}
+            placeholder={lfT(`搜索${label}`, `Search ${label}`)}
             value={query}
             role="combobox"
             aria-expanded={open}

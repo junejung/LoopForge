@@ -1,10 +1,11 @@
+import { lfT } from "./i18n.js";
 export const referenceTypes = [
-  { type: "agent", label: "角色", hint: "派给角色去做" },
-  { type: "skill", label: "技能", hint: "用这个技能来做" },
-  { type: "issue", label: "需求", hint: "查找需求与验收条件" },
-  { type: "sop", label: "LOOP", hint: "引用工作流程" },
-  { type: "run", label: "运行", hint: "查看任务执行情况" },
-  { type: "repository", label: "仓库", hint: "添加代码仓库上下文" },
+  { type: "agent", label: lfT("角色", "Role"), hint: lfT("派给角色去做", "Hand the task to a role") },
+  { type: "skill", label: lfT("技能", "Skill"), hint: lfT("用这个技能来做", "Do it with this skill") },
+  { type: "issue", label: lfT("需求", "Requirement"), hint: lfT("查找需求与验收条件", "Find requirements and acceptance criteria") },
+  { type: "sop", label: "LOOP", hint: lfT("引用工作流程", "Reference a workflow") },
+  { type: "run", label: lfT("运行", "Run"), hint: lfT("查看任务执行情况", "See how a task is running") },
+  { type: "repository", label: lfT("仓库", "Repository"), hint: lfT("添加代码仓库上下文", "Add repository context") },
 ];
 export function mentionAt(text, caret, references = []) {
   const before = text.slice(0, caret);

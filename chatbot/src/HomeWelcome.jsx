@@ -1,8 +1,9 @@
 import React, { useId } from "react";
 import HomeLogo from "./HomeLogo";
 import "./home-welcome.css";
+import { lfT } from "./i18n.js";
 
-const subtitle = "从需求到分步交付。";
+const subtitle = lfT("从需求到分步交付。", "From requirement to step-by-step delivery.");
 
 function TitleSweep() {
   const identity = useId().replaceAll(":", "");

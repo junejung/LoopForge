@@ -17,7 +17,7 @@ import { cliFailureSettles, isCLIInstallNotice } from "./cli-install.jsx";
 import { useExecutionMachines } from "./useExecutionMachines.js";
 import { executionLocked } from "./execution-target.js";
 import { knownEffort, modelEffort } from "./effort.js";
-import { EXECUTORS, concreteModel, conversationEngine, engineModels, engineOfModel, personalEngineConfigured, validCustomModelID } from "./engines.js";
+import { EXECUTORS, RUNNER_LOGIN_SOURCE, concreteModel, conversationEngine, engineModels, engineOfModel, personalEngineConfigured, validCustomModelID } from "./engines.js";
 import { readComposerPreference, useComposerOptions, writeComposerPreference } from "./composer-preferences.js";
 import {
   enqueue,
@@ -30,6 +30,7 @@ import {
   restoreQueued,
   writeQueues,
 } from "./message-queue.js";
+import { lfT } from "./i18n.js";
 function knownExecutor(id) {
   if (id === "claude") return "claude-code";
   return EXECUTORS.some((item) => item.id === id) ? id : "codebuddy";
@@ -57,7 +58,10 @@ function effortPreference(executor, model) {
 }
 
 const runnerLoginExecutors = ["codex", "claude-code", "agy"];
-const historyPendingMessage = "正在补齐更早的对话，请稍候再操作。";
+// RUNNER_LOGIN_SOURCE (engines.js) labels a model that authenticates through
+// the runner's own login; the composer compares against it, so both sides share it.
+export { RUNNER_LOGIN_SOURCE };
+const historyPendingMessage = lfT("正在补齐更早的对话，请稍候再操作。", "Earlier messages are still loading. Try again in a moment.");
 
 function usesRunnerLogin(machine, executor) {
   return runnerLoginExecutors.includes(executor) &&
@@ -90,9 +94,9 @@ function preferredModel(list, executor, allowCustom, ...preferences) {
 }
 
 // Mirrors errAssistantSponsoredModel in internal/httpapi/assistant_sponsor.go;
-// credentialHint turns it into a "去配置" button.
+// credentialHint turns it into a "Set up" button.
 export function sponsoredModelMessage(models = []) {
-  return `平台共享 CodeBuddy 支持以下模型（${models.join("、")}）。使用其他模型时，请选择已配置个人凭据的执行器`;
+  return lfT(`平台共享 CodeBuddy 支持以下模型（${models.join("、")}）。使用其他模型时，请选择已配置个人凭据的执行器`, `Platform-shared CodeBuddy supports these models (${models.join(", ")}). To use any other model, choose an executor with personal credentials configured`);
 }
 
 // The models a user without their own key may chat with, the default first.
@@ -148,7 +152,7 @@ export function useChat() {
     [revealId, setRevealId] = useState(activeId),
     [projectId, setProjectId] = useState(initialProject),
     [selection, setSelection] = useState(() => ({ executor: storedExecutor(), model: null, effort: null })),
-    [codeBuddyDefault, setCodeBuddyDefault] = useState({ id: "default", name: "默认" }),
+    [codeBuddyDefault, setCodeBuddyDefault] = useState({ id: "default", name: lfT("默认", "Default") }),
     [sponsoredModels, setSponsoredModels] = useState([]),
     [providerCatalogs, setProviderCatalogs] = useState({}),
     [generation, setGeneration] = useState(null),
@@ -339,7 +343,7 @@ export function useChat() {
     setAccountDefaults(accountDefaultsRef.current);
     setModels(catalog.models || []);
     setCatalogEngines(catalog.engines || []);
-    setCodeBuddyDefault({ id: catalog.default || "default", name: "默认", efforts: catalog.defaultEfforts });
+    setCodeBuddyDefault({ id: catalog.default || "default", name: lfT("默认", "Default"), efforts: catalog.defaultEfforts });
     setSponsoredModels(sponsoredModelList(catalog));
   }, []);
   useEffect(() => {
@@ -404,7 +408,7 @@ export function useChat() {
       } catch (e) {
         if (!current) return;
         const retry = !e.status || e.status >= 500;
-        connectionError = retry ? "连接暂时中断，正在重连…" : e.message;
+        connectionError = retry ? lfT("连接暂时中断，正在重连…", "Connection interrupted. Reconnecting...") : e.message;
         setError(connectionError);
         if (retry) timer = setTimeout(load, 2000);
       }
@@ -459,7 +463,7 @@ export function useChat() {
           sessionRef.current = null;
           setSession(null);
         }
-        connectionError = retry ? "连接暂时中断，正在重连…" : e.message;
+        connectionError = retry ? lfT("连接暂时中断，正在重连…", "Connection interrupted. Reconnecting...") : e.message;
         setError(connectionError);
         if (retry) timer = setTimeout(load, 2000);
       }
@@ -658,7 +662,7 @@ export function useChat() {
         // No reply was ever started here: nothing can be running.
         if (e.status === 404 && !generationFound) setGenerationKnown(activeId);
         else {
-          connectionError = e.status ? e.message : "连接暂时中断，正在重连…";
+          connectionError = e.status ? e.message : lfT("连接暂时中断，正在重连…", "Connection interrupted. Reconnecting...");
           setError(connectionError);
         }
         schedulePoll(2000);
@@ -678,7 +682,7 @@ export function useChat() {
       setError("");
       if (strategy === "bind") {
         if (generation?.status === "running" || submittingRef.current) {
-          setError("请先停止当前生成，再绑定项目。");
+          setError(lfT("请先停止当前生成，再绑定项目。", "Stop the current response before binding a project."));
           return;
         }
         try {
@@ -806,12 +810,12 @@ export function useChat() {
     !(session?.executionTarget?.pool === "cloud" && session.executionTarget.runnerId) &&
     !session?.runId && session?.runtimeMode !== "workspace";
   const availableExecutors = EXECUTORS.flatMap(item => {
-    if (usesRunnerLogin(runner, item.id)) return [{ ...item, detail: "使用执行机器上的本机登录态。" }];
+    if (usesRunnerLogin(runner, item.id)) return [{ ...item, detail: lfT("使用执行机器上的本机登录态。", "Uses the local login on the runner.") }];
     const option = catalogEngines.find(engine => engine.id === item.id);
     const configured = option?.configured ?? personalEngineConfigured(user, item.id);
     if (!configured && !(item.id === "codebuddy" && sponsoredModel)) return [];
     return [checkServerCLI && option?.serverMissing
-      ? { ...item, detail: "平台服务器未安装 CLI" }
+      ? { ...item, detail: lfT("平台服务器未安装 CLI", "The CLI is not installed on the platform server") }
       : item];
   });
   // Drafts can use any available executor. A recorded conversation keeps its
@@ -901,10 +905,10 @@ export function useChat() {
     sponsored, activeModelEntry, activeModel, activeEffort,
   } = composerModel;
   let modelCredentialSource = "";
-  if (sponsored) modelCredentialSource = "平台共享模型";
-  else if (usesRunnerLogin(runner, executor)) modelCredentialSource = "执行机器本机登录";
+  if (sponsored) modelCredentialSource = lfT("平台共享模型", "Platform-shared model");
+  else if (usesRunnerLogin(runner, executor)) modelCredentialSource = RUNNER_LOGIN_SOURCE;
   else if (executor && personalEngineConfigured(user, executor)) {
-    modelCredentialSource = codeBuddy ? "个人 API Key" : "个人凭据";
+    modelCredentialSource = codeBuddy ? lfT("个人 API Key", "Personal API key") : lfT("个人凭据", "Personal credentials");
   }
   const loadProviderCatalog = useCallback((key, executor, runnerId) => {
     const existing = catalogRequests.current.get(key);
@@ -915,7 +919,7 @@ export function useChat() {
     const loading = request
       .then((catalog) => {
         if (catalogRequests.current.get(key) !== loading)
-          throw new ComposerModelError("模型目录已更新，请重新发送。");
+          throw new ComposerModelError(lfT("模型目录已更新，请重新发送。", "The model catalog was updated. Send again."));
         if (catalog.error) throw new Error(catalog.error);
         const result = runnerId ? { models: runnerModelEntries(catalog.models, executor) } : catalog;
         setProviderCatalogs((old) => ({ ...old, [key]: result }));
@@ -939,8 +943,8 @@ export function useChat() {
   }, [agyAccountKey, catalogToLoad, executor, personalMachineId, providerCatalogs, loadProviderCatalog]);
 
   function composerModelError(resolved) {
-    if (resolved.unavailableAgyVariant) return "当前模型已不在该执行机器的账号目录，请重新选择模型。";
-    if (!resolved.activeModel) return "当前 CLI 暂无可用模型，请在个人配置中获取或添加模型。";
+    if (resolved.unavailableAgyVariant) return lfT("当前模型已不在该执行机器的账号目录，请重新选择模型。", "This model is no longer in the runner account's catalog. Choose another model.");
+    if (!resolved.activeModel) return lfT("当前 CLI 暂无可用模型，请在个人配置中获取或添加模型。", "This CLI has no models available. Fetch or add models in Personal settings.");
     return "";
   }
   async function modelForRequest(selection, conversation, resolved) {
@@ -963,7 +967,7 @@ export function useChat() {
       if (unprefixedModel(selection.executor, catalogModel?.id ?? visibleModel) !==
           unprefixedModel(selection.executor, resolved.activeModel) ||
           (visibleEffort && visibleEffort !== resolved.activeEffort)) {
-        throw new ComposerModelError("当前执行环境不支持所选的模型或思考强度，请重新选择。");
+        throw new ComposerModelError(lfT("当前执行环境不支持所选的模型或思考强度，请重新选择。", "The current execution environment does not support the selected model or reasoning effort. Choose again."));
       }
     }
     const error = composerModelError(resolved);
@@ -1125,7 +1129,7 @@ export function useChat() {
     s.endedAt ||= Date.now();
     if (Date.now() - s.endedAt > 30000) {
       done();
-      setError("插入的消息已记录，但新一轮回复没有开始，请重新发送。");
+      setError(lfT("插入的消息已记录，但新一轮回复没有开始，请重新发送。", "Your message was saved, but a new response did not start. Send it again."));
     }
   });
   useEffect(() => {
@@ -1192,7 +1196,7 @@ export function useChat() {
       await write(
         `${sessionPath(id)}/generation/steer?generationId=${encodeURIComponent(from)}`,
         {
-          content: item.text || "请阅读本轮附件并回答。",
+          content: item.text || lfT("请阅读本轮附件并回答。", "Please read the attachments for this turn and answer."),
           attachments: item.attachments || [],
           references: item.references || [],
           requireExactModel: true,
@@ -1209,7 +1213,7 @@ export function useChat() {
         setSteering(null);
       }
       const turnEnded = e.status === 409 &&
-        /^(当前没有进行中的回复|这一轮已经结束，请重新发送|生成已结束或不存在)$/.test(e.message);
+        /^(当前没有进行中的回复|这一轮已经结束，请重新发送|生成已结束或不存在|generation ended or does not exist)$/.test(e.message); // i18n:zh-compat matches the Chinese wording the server still sends
       const held = e instanceof ComposerModelError || (!turnEnded && e.status >= 400 && e.status < 500);
       setQueues((old) => restoreQueued(old, id, item, held));
       if (!turnEnded && currentId.current === id) setError(e.message);
@@ -1230,11 +1234,11 @@ export function useChat() {
   }) {
     if (!text.trim() && !attachments.length) return false;
     if (sessionLoading() || replyStatePending()) {
-      setError("会话仍在加载，请稍候再发送。");
+      setError(lfT("会话仍在加载，请稍候再发送。", "The conversation is still loading. Try sending again in a moment."));
       return false;
     }
     if (historyPending()) {
-      setError("正在补齐更早的对话，请稍候再发送。");
+      setError(lfT("正在补齐更早的对话，请稍候再发送。", "Earlier messages are still loading. Try sending again in a moment."));
       return false;
     }
     if (!executor || missingServerCLI) return false;
@@ -1254,7 +1258,7 @@ export function useChat() {
       }
       // Internal follow-ups (confirmed drafts) never queue or interrupt.
       if (messagesOverride || fromQueue || !currentId.current) {
-        setError("当前回复仍在生成，请稍后再试。");
+        setError(lfT("当前回复仍在生成，请稍后再试。", "A response is still being generated. Try again in a moment."));
         return false;
       }
       const id = currentId.current;
@@ -1271,10 +1275,10 @@ export function useChat() {
       setError("");
       return true;
     }
-    if (sandboxBusyRef.current) { setError("运行环境仍在保存，请稍后发送。"); return false; }
-    if (executionMachines.machineSavingRef.current) { setError("执行机器仍在保存，请稍后发送。"); return false; }
+    if (sandboxBusyRef.current) { setError(lfT("运行环境仍在保存，请稍后发送。", "The sandbox is still saving. Try sending again in a moment.")); return false; }
+    if (executionMachines.machineSavingRef.current) { setError(lfT("执行机器仍在保存，请稍后发送。", "The runner is still saving. Try sending again in a moment.")); return false; }
     if (!executionLocked(sessionRef.current) && !executionMachines.machinesReady) {
-      setError(executionMachines.machineError || "执行机器仍在加载，请稍后发送。");
+      setError(executionMachines.machineError || lfT("执行机器仍在加载，请稍后发送。", "The runner is still loading. Try sending again in a moment."));
       return false;
     }
     // Claim the send and its target before a credential check can yield.
@@ -1301,12 +1305,12 @@ export function useChat() {
         if (rows && read === userRead.current) setUsers(rows);
         const fresh = rows?.find((u) => u.id === user.id) ?? account;
         if (!fresh?.codeBuddyApiKeyConfigured) {
-          if (viewingTarget()) setError("请先在个人配置中配置自己的 CodeBuddy API Key");
+          if (viewingTarget()) setError(lfT("请先在个人配置中配置自己的 CodeBuddy API Key", "Set up your own CodeBuddy API Key in Personal settings first"));
           return false;
         }
         requestModelCatalogRefresh((revision) => revision + 1);
         if (!composerModel.activeModel) {
-          if (viewingTarget()) setError("CodeBuddy 凭证已更新，正在刷新模型列表，请稍后重试。");
+          if (viewingTarget()) setError(lfT("CodeBuddy 凭证已更新，正在刷新模型列表，请稍后重试。", "Your CodeBuddy access was updated and the model list is refreshing. Try again in a moment."));
           return false;
         }
       }
@@ -1324,7 +1328,7 @@ export function useChat() {
             executionTarget: {pool: executionMachines.defaultRunnerId ? "runner" : "cloud", runnerId: executionMachines.defaultRunnerId || ""},
             ...chosen,
             executor,
-            title: text.trim().slice(0, 36) || "图片与文件",
+            title: text.trim().slice(0, 36) || lfT("图片与文件", "Images and files"),
             approvalUserId: approval.approvalUserId,
             messages: [],
           },
@@ -1339,7 +1343,7 @@ export function useChat() {
           changeURL(s.id);
         }
       }
-      const content = text.trim() || "请阅读本轮附件并回答。";
+      const content = text.trim() || lfT("请阅读本轮附件并回答。", "Please read the attachments for this turn and answer.");
       const pending = {
         role: "user",
         authorId: user?.id,
@@ -1525,7 +1529,7 @@ export function useChat() {
     if (historyPending()) throw Error(historyPendingMessage);
     const id = activeId;
     const key = `${id}:${messageIndex}:${draftIndex}`;
-    if (applyingRef.current.has(key)) throw Error("这项操作正在执行，请稍候。");
+    if (applyingRef.current.has(key)) throw Error(lfT("这项操作正在执行，请稍候。", "This action is already running. Please wait."));
     applyingRef.current.add(key);
     let executed = false;
     try {
@@ -1534,7 +1538,7 @@ export function useChat() {
       let draft = reply.drafts[draftIndex];
       if (draft.saved || draft.inherited || draft.decision === "rejected") return null;
       if (generation?.status === "running")
-        throw Error("请等待回复结束后再确认操作。");
+        throw Error(lfT("请等待回复结束后再确认操作。", "Wait for the response to finish before confirming this action."));
       if (draft.proposal && !draft.decision) {
         // Accept before running it: once the timeout has handed the work to
         // the assistant, the accept fails and the operation must not run.
@@ -1557,7 +1561,7 @@ export function useChat() {
       }
       if (draft.proposal && draft.decision !== "accepted") {
         if (currentId.current === id) setSession(stored);
-        throw Error("这条建议已经处理过，不能执行。");
+        throw Error(lfT("这条建议已经处理过，不能执行。", "This suggestion has already been handled and cannot be run."));
       }
       try {
         Object.assign(draft, reviewedOperation(draft, review));
@@ -1589,7 +1593,7 @@ export function useChat() {
           operationError(
             result.error?.message ||
               result.result?.content?.[0]?.text ||
-              "操作失败",
+              lfT("操作失败", "Action failed"),
           ),
         );
       executed = true;
@@ -1616,7 +1620,10 @@ export function useChat() {
         // Confirmation resumes the original goal, while subsequent writes still
         // require their own confirmation. A failed receipt must never be replayed.
         await send({
-          text: `已确认并执行 ${draft.tool}。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。`,
+          // Sent to the model, not UI copy: it stays English in every UI language.
+          // The server (internal/repo/assistant_context.go) and confirmationCaption
+          // in api.js recognise this wording and the legacy Chinese one.
+          text: `Confirmed and executed ${draft.tool}. Review the draft's save receipt and continue the original request; do not repeat the write just made, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done.`,
           messagesOverride: saved.messages,
           approvalMode: "confirm",
         });
@@ -1625,7 +1632,7 @@ export function useChat() {
     } catch (e) {
       setError(
         (executed
-          ? "操作已执行，但回执保存失败，请先核对结果，不要重复执行。"
+          ? lfT("操作已执行，但回执保存失败，请先核对结果，不要重复执行。", "The action ran, but saving its receipt failed. Check the result before running it again.")
           : "") + e.message,
       );
       throw Object.assign(e, { executed });
@@ -1639,9 +1646,9 @@ export function useChat() {
     if (historyPending()) throw Error(historyPendingMessage);
     const id = activeId;
     if (generation?.status === "running")
-      throw Error("请等待回复结束后再处理建议。");
+      throw Error(lfT("请等待回复结束后再处理建议。", "Wait for the response to finish before handling this suggestion."));
     const key = `${id}:${messageIndex}:${draftIndex}`;
-    if (applyingRef.current.has(key)) throw Error("这条建议正在处理，请稍候。");
+    if (applyingRef.current.has(key)) throw Error(lfT("这条建议正在处理，请稍候。", "This suggestion is being handled. Please wait."));
     applyingRef.current.add(key);
     try {
       const result = await write(`${sessionPath(id)}/proposals`, {
@@ -1666,12 +1673,12 @@ export function useChat() {
   }
   async function linkIssue(issueId) {
     if (submittingRef.current || generation?.status === "running") {
-      setError("请等待回复结束或停止生成，再关联需求。");
+      setError(lfT("请等待回复结束或停止生成，再关联需求。", "Wait for the response to finish or stop it before linking a requirement."));
       return false;
     }
     const s = sessionRef.current;
     if (currentId.current && s?.id !== currentId.current) {
-      setError("会话仍在加载，请稍后关联需求。");
+      setError(lfT("会话仍在加载，请稍后关联需求。", "The conversation is still loading. Try linking the requirement in a moment."));
       return false;
     }
     setError("");
@@ -1701,15 +1708,15 @@ export function useChat() {
     }
   }
   async function bindExecutionMachine(runnerId) {
-    if (submittingRef.current || executionLocked(sessionRef.current)) throw new Error("会话执行机器已固定，请新建对话。");
-    if (currentId.current && !sessionRef.current) throw new Error("会话仍在加载，请稍后选择。");
+    if (submittingRef.current || executionLocked(sessionRef.current)) throw new Error(lfT("会话执行机器已固定，请新建对话。", "This conversation's runner is fixed. Start a new conversation."));
+    if (currentId.current && !sessionRef.current) throw new Error(lfT("会话仍在加载，请稍后选择。", "The conversation is still loading. Try choosing again in a moment."));
     return {runnerId};
   }
   async function selectSandbox(id) {
     const current = sessionRef.current;
     if (submittingRef.current || sandboxBusyRef.current || generation?.status === "running") return false;
     if (current?.runId) {
-      setError("任务会话使用任务的运行环境，不能切换。"); return false;
+      setError(lfT("任务会话使用任务的运行环境，不能切换。", "A task conversation uses the task's environment and cannot be switched.")); return false;
     }
     if (!currentId.current) { setSandboxProfileId(id); return true; }
     if (!current || current.id !== currentId.current) return false;
@@ -1735,7 +1742,7 @@ export function useChat() {
         execution: run.executionContext || {},
       });
     }).catch(() => {
-      if (current) setLoadedWorkspace({ id: workspaceRunId, error: "无法加载工作区执行机器" });
+      if (current) setLoadedWorkspace({ id: workspaceRunId, error: lfT("无法加载工作区执行机器", "Could not load the workspace runner") });
     });
     return () => { current = false; };
   }, [workspaceRunId]);
@@ -1812,7 +1819,7 @@ export function useChat() {
     knowledgeRefs:activeId ? session?.knowledgeRefs || [] : draftKnowledgeRefs,
     async saveKnowledgeRefs(refs){
       const id=activeId;
-      if((id||"")!==(currentId.current||"") || projectId!==projectRef.current)throw new Error("会话已切换，请重新选择知识库");
+      if((id||"")!==(currentId.current||"") || projectId!==projectRef.current)throw new Error(lfT("会话已切换，请重新选择知识库", "The conversation changed. Choose the knowledge base again"));
       if (!id){setDraftKnowledgeRefs(refs);return}
       const saved=await write(sessionPath(id)+"/knowledge",{knowledgeRefs:refs},"PUT");
       if(currentId.current===id){sessionRef.current=saved;setSession(saved)}

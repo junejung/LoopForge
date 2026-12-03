@@ -6,8 +6,8 @@ import { describe, expect, test, vi } from "vitest";
 const apiMock = vi.hoisted(() =>
   vi.fn(async () => ({
     items: [
-      { id: "ISSUE-1", name: "需求一", type: "issue", projectName: "项目一" },
-      { id: "repo-1", name: "仓库一", type: "repository", projectName: "项目一" },
+      { id: "ISSUE-1", name: "Requirement one", type: "issue", projectName: "Project one" },
+      { id: "repo-1", name: "Repository one", type: "repository", projectName: "Project one" },
     ],
     nextOffset: 0,
   })),
@@ -43,9 +43,9 @@ describe("pickers and activity", () => {
         canManageIssue
       />,
     );
-    await user.click(screen.getByText("需求"));
-    expect(await screen.findByText("需求一")).toBeInTheDocument();
-    await user.click(screen.getByText("需求一"));
+    await user.click(screen.getByText("Requirement"));
+    expect(await screen.findByText("Requirement one")).toBeInTheDocument();
+    await user.click(screen.getByText("Requirement one"));
     expect(selected).toHaveBeenCalledWith(expect.objectContaining({ id: "ISSUE-1" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   });
@@ -58,8 +58,8 @@ describe("pickers and activity", () => {
       <>
         <ModelPicker
           models={[
-            { id: "m1", name: "模型一", provider: "openai", family: "GPT" },
-            { id: "m2", name: "模型二", provider: "anthropic", disabled: true },
+            { id: "m1", name: "Model one", provider: "openai", family: "GPT" },
+            { id: "m2", name: "Model two", provider: "anthropic", disabled: true },
           ]}
           value="m1"
           open
@@ -74,9 +74,9 @@ describe("pickers and activity", () => {
         />
       </>,
     );
-    await user.type(screen.getByLabelText("搜索模型"), "模型一");
-    await user.click(screen.getByRole("menuitemradio", { name: /模型一/ }));
-    await user.click(screen.getByRole("menuitemradio", { name: "完全权限" }));
+    await user.type(screen.getByLabelText("Search models"), "Model one");
+    await user.click(screen.getByRole("menuitemradio", { name: /Model one/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Full access" }));
     expect(selectModel).toHaveBeenCalledWith("m1");
     expect(selectPermission).toHaveBeenCalledWith("auto");
   });
@@ -92,16 +92,16 @@ describe("pickers and activity", () => {
     const start = "2026-01-01T00:00:00Z";
     const finish = "2026-01-01T00:00:03Z";
     const steps = [
-      { id: "1", kind: "thinking", text: "正在分析", startedAt: start, finishedAt: finish },
+      { id: "1", kind: "thinking", text: "Analyzing", startedAt: start, finishedAt: finish },
       { id: "2", kind: "command", tool: "shell", detail: "npm test", output: "ok", startedAt: start, finishedAt: finish },
-      { id: "3", kind: "read", detail: "/tmp/file.js", startedAt: start, finishedAt: finish, failed: true, output: "未配置 CodeBuddy API Key" },
-      { id: "4", kind: "status", text: "连接服务", startedAt: start, finishedAt: finish },
+      { id: "3", kind: "read", detail: "/tmp/file.js", startedAt: start, finishedAt: finish, failed: true, output: "CodeBuddy API key is not configured" },
+      { id: "4", kind: "status", text: "Connecting to the service", startedAt: start, finishedAt: finish },
     ];
     render(<ActivityTrace steps={steps} startedAt={start} finishedAt={finish} />);
-    await user.click(screen.getByText(/已处理/));
+    await user.click(screen.getByText(/Worked for/));
     for (const summary of document.querySelectorAll(".execution-step-title"))
       await user.click(summary);
-    expect(screen.getByLabelText("失败")).toBeInTheDocument();
+    expect(screen.getByLabelText("Failed")).toBeInTheDocument();
   });
 
   test("renders participants, avatars and sidebar section", async () => {
@@ -110,29 +110,29 @@ describe("pickers and activity", () => {
       id: "s1",
       shared: true,
       unknownParticipants: true,
-      participants: [{ id: 1, name: "测试" }],
-      messages: [{ role: "user", authorId: 1, authorName: "测试" }],
+      participants: [{ id: 1, name: "Test" }],
+      messages: [{ role: "user", authorId: 1, authorName: "Test" }],
     };
-    const users = [{ id: 1, chineseName: "测试用户", loginName: "tester" }];
-    expect(authorFor(session.messages[0], session, users).name).toBe("测试用户");
+    const users = [{ id: 1, chineseName: "Test User", loginName: "tester" }];
+    expect(authorFor(session.messages[0], session, users).name).toBe("Test User");
     expect(peopleFor(session, users)).toHaveLength(1);
     render(
       <>
         <Participants session={session} users={users} />
         <Participants session={session} users={users} compact />
-        <Avatar person={{ name: "甲", loginName: "a" }} />
-        <SidebarSection title="项目一" icon="folder" count={2} expanded onToggle={vi.fn()}>
-          <span>会话项</span>
+        <Avatar person={{ name: "Alice", loginName: "a" }} />
+        <SidebarSection title="Project one" icon="folder" count={2} expanded onToggle={vi.fn()}>
+          <span>Conversation item</span>
         </SidebarSection>
       </>,
     );
-    await user.click(screen.getByText("项目一"));
+    await user.click(screen.getByText("Project one"));
     fireEvent.error(document.querySelector('img[src*="tester"]'));
-    expect(screen.getByText("会话项")).toBeInTheDocument();
+    expect(screen.getByText("Conversation item")).toBeInTheDocument();
   });
 
   test("stacks participant avatars and folds extra speakers into a counter", () => {
-    const participants = ["甲", "乙", "丙", "丁"].map((name, index) => ({
+    const participants = ["Alice", "Bob", "Carol", "Dave"].map((name, index) => ({
       id: index + 1,
       name,
     }));

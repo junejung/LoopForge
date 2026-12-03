@@ -1,3 +1,4 @@
+import { lfT } from "./i18n.js";
 // Element context: what the user points at in a native preview, described so
 // the Agent can find it in code (component and source file when the dev build
 // exposes them) and in its own browser (a unique selector).
@@ -99,7 +100,8 @@ export function elementLabel(el) {
   const id = el.id ? `#${el.id}` : "";
   const cls = !id && meaningfulClasses(el)[0] ? `.${meaningfulClasses(el)[0]}` : "";
   const text = clip(el.innerText ?? el.textContent, 16);
-  return `${tag}${id}${cls}${text ? ` 「${text}」` : ""}`;
+  // Matches the label the runtime inspect script builds (internal/runtime/browser_inspect.go).
+  return `${tag}${id}${cls}${text ? lfT(` 「${text}」`, ` "${text}"`) : ""}`;
 }
 
 function sourceOf(file, line, column) {
@@ -221,7 +223,7 @@ export function inspectionReference(inspection) {
   return {
     type: "element",
     id: `el-${Date.now().toString(36)}-${sequence}`,
-    name: inspection.label || inspection.element?.tag || "元素",
+    name: inspection.label || inspection.element?.tag || lfT("元素", "Element"),
     element: inspection.element,
   };
 }

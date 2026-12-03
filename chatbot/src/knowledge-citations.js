@@ -1,3 +1,4 @@
+import { lfT } from "./i18n.js";
 export const knowledgeCitePrefix = "#knowledge-cite:";
 
 export const knowledgeCitePattern = /\[\[knowledge:([A-Za-z0-9_.-]+)\]\]/g;
@@ -322,10 +323,10 @@ function docIdentityKey(doc) {
 }
 
 function callLevelCiteLabel(read, fallbackName = "") {
-  const tool = String(read?.tool || "").trim() || "知识库检索";
+  const tool = String(read?.tool || "").trim() || lfT("知识库检索", "Knowledge base search");
   const query = String(read?.query || "").trim();
   if (query) return `${tool} ("${query}")`;
-  return fallbackName || tool || read?.serverId || "知识库检索结果";
+  return fallbackName || tool || read?.serverId || lfT("知识库检索结果", "Knowledge base search result");
 }
 
 // buildKnowledgeSummary aggregates knowledgeReads strictly into:
@@ -375,7 +376,7 @@ export function buildKnowledgeSummary(
         key,
         order: orderCounter++,
         id: candidate.id || "",
-        label: candidate.label || candidate.id || "知识库文档",
+        label: candidate.label || candidate.id || lfT("知识库文档", "Knowledge base document"),
         title: candidate.title || "",
         fileName: candidate.fileName || "",
         documentId: candidate.documentId || "",
@@ -465,7 +466,7 @@ export function buildKnowledgeSummary(
         if (!ev) return;
         const used = evUsedFlags[idx] || singleUnambiguous;
         const label =
-          knowledgeDocLabel(ev) || ev.id || read.tool || "知识库文档";
+          knowledgeDocLabel(ev) || ev.id || read.tool || lfT("知识库文档", "Knowledge base document");
         const doc = upsertDoc({
           id: ev.id || read.id || "",
           label,
@@ -800,10 +801,10 @@ export function formatTextForCopy(
     const source = doc.sourceName || doc.sourceId;
     const parts = [];
     if (source && source !== doc.label) parts.push(source);
-    if (locators.length) parts.push(locators.join("、"));
+    if (locators.length) parts.push(locators.join(lfT("、", ", ")));
     return parts.length
-      ? `[${doc.citeIndex}] ${doc.label}（${parts.join(" · ")}）`
+      ? lfT(`[${doc.citeIndex}] ${doc.label}（${parts.join(" · ")}）`, `[${doc.citeIndex}] ${doc.label} (${parts.join(" · ")})`)
       : `[${doc.citeIndex}] ${doc.label}`;
   });
-  return `${formatted}\n\n参考来源：\n${refs.join("\n")}`;
+  return `${formatted}\n\n${lfT("参考来源：", "References:")}\n${refs.join("\n")}`;
 }

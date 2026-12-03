@@ -11,6 +11,7 @@ import { api } from "./api";
 import { referenceTypes } from "./mentions.js";
 import { usePanelPresence } from "./usePanelPresence";
 import "./mention-context.css";
+import { lfT } from "./i18n.js";
 
 const icons = {
   agent: "user",
@@ -312,7 +313,7 @@ export default forwardRef(function MentionPicker(
       className="mention-picker"
       ref={root}
       role="dialog"
-      aria-label="引用平台对象"
+      aria-label={lfT("引用平台对象", "Reference platform objects")}
       aria-hidden={!open || undefined}
       inert={!open}
       data-phase={presence.phase}
@@ -321,17 +322,17 @@ export default forwardRef(function MentionPicker(
       <header>
         <HarnessIcon name="search" size={16} />
         <input
-          aria-label="搜索引用对象"
+          aria-label={lfT("搜索引用对象", "Search objects to reference")}
           placeholder={
             type
-              ? `搜索${referenceTypes.find((x) => x.type === type)?.label}…`
-              : "搜索所有对象…"
+              ? lfT(`搜索${referenceTypes.find((x) => x.type === type)?.label}…`, `Search ${referenceTypes.find((x) => x.type === type)?.label?.toLowerCase()}...`)
+              : lfT("搜索所有对象…", "Search all objects...")
           }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <button type="button" onClick={() => { onClose(); if (onRestoreFocus) onRestoreFocus(); else editor.current?.focus({ preventScroll: true }); }} className="mention-close">
-          关闭
+          {lfT("关闭", "Close")}
         </button>
       </header>
       {onManageIssue && (type === "issue" || issueId) ? (
@@ -343,14 +344,14 @@ export default forwardRef(function MentionPicker(
           aria-haspopup="dialog"
         >
           <HarnessIcon name="doc" size={16} />
-          <span>会话主需求</span>
+          <span>{lfT("会话主需求", "Main requirement")}</span>
           <small>
-            {issueId ? `已关联 · ${currentIssue?.name || issueId}` : "未关联"}
+            {issueId ? lfT(`已关联 · ${currentIssue?.name || issueId}`, `Linked · ${currentIssue?.name || issueId}`) : lfT("未关联", "Not linked")}
           </small>
           <HarnessIcon name="chevron-right" size={14} />
         </button>
       ) : null}
-      <div role="listbox" aria-label="平台对象" className="mention-options">
+      <div role="listbox" aria-label={lfT("平台对象", "Platform objects")} className="mention-options">
         {options.map((option, index) => {
           const icon = icons[option.type] || "doc";
           return (
@@ -374,7 +375,7 @@ export default forwardRef(function MentionPicker(
                     : [
                         referenceTypes.find((x) => x.type === option.type)
                           ?.label,
-                        option.projectName || "共享",
+                        option.projectName || lfT("共享", "Shared"),
                         option.id,
                       ].join(" · ")}
                 </small>
@@ -387,19 +388,19 @@ export default forwardRef(function MentionPicker(
         })}
         {loading ? (
           <p className="end-label" role="status">
-            正在查找…
+            {lfT("正在查找…", "Searching...")}
           </p>
         ) : null}
         {error ? (
           <p className="error" role="alert">
             {error}
             <button className="quiet-button" onClick={() => void load()}>
-              重试
+              {lfT("重试", "Retry")}
             </button>
           </p>
         ) : null}
         {!categories && !loading && !error && !rows.length ? (
-          <p className="end-label">没有匹配的对象</p>
+          <p className="end-label">{lfT("没有匹配的对象", "No matching objects")}</p>
         ) : null}
         {next ? (
           <button
@@ -407,7 +408,7 @@ export default forwardRef(function MentionPicker(
             disabled={loading}
             onClick={() => void load(next)}
           >
-            加载更多
+            {lfT("加载更多", "Load more")}
           </button>
         ) : null}
       </div>

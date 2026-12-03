@@ -6,10 +6,10 @@ const { apiMock, writeMock } = vi.hoisted(() => {
   const apiMock = vi.fn(async (path) => {
     if (path === "/api/auth/current")
       return { user: { id: 1, loginName: "tester", codeBuddyApiKeyConfigured: true } };
-    if (path === "/api/projects") return [{ id: "p1", name: "项目一", ownerId: 1, members: [1] }];
+    if (path === "/api/projects") return [{ id: "p1", name: "Project one", ownerId: 1, members: [1] }];
     if (path === "/api/assistant/models")
       return { default: "m1", sponsoredModel: "m1", models: [
-        { id: "m1", name: "模型一" },
+        { id: "m1", name: "Model one" },
         { id: "codex:gpt-5", engine: "codex", name: "GPT-5", efforts: ["high"] },
       ] };
     if (path === "/api/assistant/preferences") return structuredClone(state.preferences);
@@ -17,14 +17,14 @@ const { apiMock, writeMock } = vi.hoisted(() => {
     if (path === "/api/assistant/sessions") return [];
     if (path.startsWith("/api/assistant/sessions/s2")) {
       if (path.includes("/generation")) throw Object.assign(new Error("not found"), { status: 404 });
-      return { id: "s2", title: "别的会话", projectId: "p1", model: "m1", messages: [] };
+      return { id: "s2", title: "Another conversation", projectId: "p1", model: "m1", messages: [] };
     }
     if (path.includes("/generation")) {
       if (state.generationGate) await state.generationGate;
       return structuredClone(state.generation);
     }
     if (path.startsWith("/api/assistant/sessions/"))
-      return { id: "s1", title: "排队", projectId: "p1", model: "m1",
+      return { id: "s1", title: "Queued", projectId: "p1", model: "m1",
         ...state.sessionSettings, messages: structuredClone(state.transcript) };
     return [];
   });
@@ -56,7 +56,8 @@ class FakeEventSource {
 }
 const unfinished = {
   role: "assistant",
-  content: JSON.stringify({ message: "正在看 zg", drafts: [] }),
+  content: JSON.stringify({ message: "Looking at zg", drafts: [] }),
+  // i18n:zh-fixture persisted stop marker written by the Go backend and matched by App.jsx
   unfinished: "生成已停止",
   activity: [{ kind: "tool", tool: "runs_get" }],
 };
@@ -81,7 +82,7 @@ async function openRunning() {
 }
 async function finish(status) {
   // The server stores the unfinished reply before the turn leaves "running".
-  state.transcript = [{ role: "user", content: "查失败节点" }, unfinished];
+  state.transcript = [{ role: "user", content: "check the failed step" }, unfinished];
   await act(async () => {
     sources[0].generation({ data: JSON.stringify({ id: "g-running", status, events: [] }) });
   });
@@ -93,7 +94,7 @@ describe("sending while a reply runs", () => {
     sources.length = 0;
     localStorage.clear();
     history.replaceState({}, "", "/");
-    state.transcript = [{ role: "user", content: "查失败节点" }];
+    state.transcript = [{ role: "user", content: "check the failed step" }];
     state.sessionSettings = {};
     state.generation = { id: "g-running", status: "running", events: [{ sequence: 1, data: { kind: "tool", tool: "runs_get" } }] };
     state.generationGate = null;
@@ -108,11 +109,11 @@ describe("sending while a reply runs", () => {
     const { result, unmount } = await openRunning();
     let ok;
     await act(async () => {
-      ok = await result.current.send({ text: "应该看 CI 而不是 lint", approvalMode: "auto" });
+      ok = await result.current.send({ text: "look at CI, not lint", approvalMode: "auto" });
     });
     expect(ok).toBe(true);
     expect(result.current.error).toBe("");
-    expect(result.current.queue.map((m) => m.text)).toEqual(["应该看 CI 而不是 lint"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["look at CI, not lint"]);
     expect(generationPosts()).toHaveLength(0);
     // Queuing must not interrupt the running reply.
     expect(writeMock.mock.calls.some(([path]) => path.includes("/generation/steer") || path.includes("/generation/cancel"))).toBe(false);
@@ -123,8 +124,8 @@ describe("sending while a reply runs", () => {
     expect(body).toMatchObject({ approvalMode: "auto", approvalUserId: 1 });
     // The queued question follows the stored unfinished reply.
     expect(body.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    expect(body.messages[1].unfinished).toBe("生成已停止");
-    expect(body.messages[2].content).toBe("应该看 CI 而不是 lint");
+    expect(body.messages[1].unfinished).toBe("生成已停止"); // i18n:zh-fixture persisted stop marker
+    expect(body.messages[2].content).toBe("look at CI, not lint");
     await waitFor(() => expect(result.current.queue).toHaveLength(0));
     unmount();
   });
@@ -132,7 +133,7 @@ describe("sending while a reply runs", () => {
   test("stopping holds the queue until the user continues", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "排队的消息" });
+      await result.current.send({ text: "a queued message" });
     });
     await act(() => result.current.stop());
     expect(result.current.queueHeld).toBe(true);
@@ -143,14 +144,14 @@ describe("sending while a reply runs", () => {
 
     act(() => result.current.resumeQueue());
     await waitFor(() => expect(generationPosts()).toHaveLength(1));
-    expect(generationPosts()[0][1].messages.at(-1).content).toBe("排队的消息");
+    expect(generationPosts()[0][1].messages.at(-1).content).toBe("a queued message");
     unmount();
   });
 
   test("an explicitly resumed queue uses request approval after binding its conversation to a project", async () => {
     state.sessionSettings = { projectId: "" };
     const { result, unmount } = await openRunning();
-    await act(async () => result.current.send({ text: "稍后继续", approvalMode: "auto" }));
+    await act(async () => result.current.send({ text: "continue later", approvalMode: "auto" }));
     await act(async () => result.current.stop());
     await finish("cancelled");
     await waitFor(() => expect(result.current.replyStatePending).toBe(false));
@@ -175,16 +176,16 @@ describe("sending while a reply runs", () => {
     const attachments = [{ id: "screenshot", name: "image.png", mimeType: "image/png" }];
     const references = [{ type: "issue", id: "issue-1" }];
     await act(async () => {
-      expect(await result.current.send({ text: "立即看这里", attachments, references, approvalMode: "assisted" })).toBe(true);
-      expect(await result.current.send({ text: "下一条补充" })).toBe(true);
+      expect(await result.current.send({ text: "look here now", attachments, references, approvalMode: "assisted" })).toBe(true);
+      expect(await result.current.send({ text: "next follow-up" })).toBe(true);
     });
     expect(steerPosts()).toHaveLength(1);
     expect(steerPosts()[0][1]).toMatchObject({
-      content: "立即看这里", model: "m1", attachments, references,
+      content: "look here now", model: "m1", attachments, references,
       approvalMode: "assisted", approvalUserId: 1,
     });
-    expect(result.current.steering?.text).toBe("立即看这里");
-    expect(result.current.queue.map((m) => m.text)).toEqual(["下一条补充"]);
+    expect(result.current.steering?.text).toBe("look here now");
+    expect(result.current.queue.map((m) => m.text)).toEqual(["next follow-up"]);
     expect(generationPosts()).toHaveLength(0);
     unmount();
   });
@@ -211,14 +212,14 @@ describe("sending while a reply runs", () => {
       await waitFor(() => expect(completeProbe).toBeTypeOf("function"));
       expect(result.current.effort).toBe("high");
       let request;
-      act(() => { request = result.current.send({ text: "保留这条补充" }); });
+      act(() => { request = result.current.send({ text: "keep this follow-up" }); });
       await act(async () => {
         completeProbe();
         expect(await request).toBe(true);
       });
-      expect(result.current.error).toContain("请重新选择");
+      expect(result.current.error).toContain("Choose again");
       expect(result.current.queueHeld).toBe(true);
-      expect(result.current.queue.map((item) => item.text)).toEqual(["保留这条补充"]);
+      expect(result.current.queue.map((item) => item.text)).toEqual(["keep this follow-up"]);
       expect(steerPosts()).toHaveLength(0);
       await finish("completed");
       expect(generationPosts()).toHaveLength(0);
@@ -250,7 +251,7 @@ describe("sending while a reply runs", () => {
         await waitFor(() => expect(result.current.session?.id).toBe("s1"));
         expect(result.current.executor).toBe("codebuddy");
         expect(result.current.replyStatePending).toBe(true);
-        await act(async () => expect(await result.current.send({ text: "等待恢复会话" })).toBe(false));
+        await act(async () => expect(await result.current.send({ text: "wait for the conversation to restore" })).toBe(false));
         expect(generationPosts()).toHaveLength(0);
         expect(steerPosts()).toHaveLength(0);
         state.sessionSettings = actualChoice;
@@ -265,7 +266,7 @@ describe("sending while a reply runs", () => {
         executor: actualChoice.executor, model: actualChoice.model, effort: actualChoice.effort,
         busy: phase !== "finishes while opening",
       }));
-      await act(async () => expect(await result.current.send({ text: "请继续" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "please continue" })).toBe(true));
       const requests = phase === "finishes while opening" ? generationPosts() : steerPosts();
       expect(requests).toHaveLength(1);
       expect(requests[0][1]).toMatchObject({ model: actualChoice.model, effort: actualChoice.effort });
@@ -280,7 +281,7 @@ describe("sending while a reply runs", () => {
     state.sessionSettings = { titleGenerated: true, shared: true, model: "m1", executor: "codebuddy" };
     apiMock.mockImplementation((path, options) => {
       if (path.includes("/sessions/s1/generation") && !started)
-        return Promise.reject(Object.assign(Error("生成不存在"), { status: 404 }));
+        return Promise.reject(Object.assign(Error("generation not found"), { status: 404 }));
       if ((path.split("?")[0] === "/api/assistant/sessions/s1") && started && !resolveTranscript)
         return new Promise((resolve) => { resolveTranscript = resolve; });
       return original(path, options);
@@ -294,13 +295,13 @@ describe("sending while a reply runs", () => {
       }));
       started = true;
       await waitFor(() => expect(resolveTranscript).toBeTypeOf("function"), { timeout: 3500 });
-      await act(async () => expect(await result.current.send({ text: "先等待会话同步" })).toBe(false));
+      await act(async () => expect(await result.current.send({ text: "wait for the conversation to sync first" })).toBe(false));
       expect(generationPosts()).toHaveLength(0);
       expect(steerPosts()).toHaveLength(0);
       state.sessionSettings = { ...state.sessionSettings, model: "codex:gpt-5", executor: "codex", effort: "high" };
       await act(async () => resolveTranscript(await original("/api/assistant/sessions/s1")));
       expect(result.current).toMatchObject({ replyStatePending: false, busy: true, executor: "codex" });
-      await act(async () => expect(await result.current.send({ text: "继续任务" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "continue the task" })).toBe(true));
       expect(steerPosts()[0][1]).toMatchObject({ model: "codex:gpt-5", effort: "high" });
     } finally {
       apiMock.mockImplementation(original);
@@ -308,24 +309,24 @@ describe("sending while a reply runs", () => {
   });
 
   test.each([
-    [400, "请先配置 API Key"],
-    [409, "这个对话由 Codex 回复，不能中途切换 CLI"],
+    [400, "Configure an API key first"],
+    [409, "This conversation is answered by Codex; the CLI cannot be switched mid-reply"],
   ])("an immediate send rejected with %i holds the queue", async (status, error) => {
     state.preferences = { steerOnSend: true };
     const { result, unmount } = await openRunning();
     writeMock.mockRejectedValueOnce(Object.assign(new Error(error), { status }));
     await act(async () => {
-      expect(await result.current.send({ text: "不能丢失" })).toBe(true);
+      expect(await result.current.send({ text: "must not be lost" })).toBe(true);
     });
     expect(steerPosts()).toHaveLength(1);
     expect(result.current.steering).toBe(null);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["不能丢失"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["must not be lost"]);
     expect(result.current.error).toBe(error);
     expect(result.current.queueHeld).toBe(true);
     await finish("completed");
     await waitFor(() => expect(result.current.session?.messages).toHaveLength(2));
     expect(generationPosts()).toHaveLength(0);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["不能丢失"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["must not be lost"]);
     unmount();
   });
 
@@ -335,17 +336,17 @@ describe("sending while a reply runs", () => {
     let rejectSteer;
     writeMock.mockImplementationOnce(() => new Promise((_, reject) => { rejectSteer = reject; }));
     let sent;
-    act(() => { sent = result.current.send({ text: "等待引导结果" }); });
+    act(() => { sent = result.current.send({ text: "wait for the steer result" }); });
 
     await finish("completed");
     await waitFor(() => expect(result.current.session?.messages).toHaveLength(2));
     expect(generationPosts()).toHaveLength(0);
     await act(async () => {
-      rejectSteer(Object.assign(new Error("请先配置 API Key"), { status: 400 }));
+      rejectSteer(Object.assign(new Error("Configure an API key first"), { status: 400 }));
       expect(await sent).toBe(true);
     });
     expect(result.current.queueHeld).toBe(true);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["等待引导结果"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["wait for the steer result"]);
     expect(generationPosts()).toHaveLength(0);
     unmount();
   });
@@ -359,10 +360,10 @@ describe("sending while a reply runs", () => {
         data: { type: "agentflow-assistant-preferences-changed" },
       }));
     });
-    await act(async () => { await result.current.send({ text: "使用新设置" }); });
+    await act(async () => { await result.current.send({ text: "use the new settings" }); });
     expect(steerPosts()).toHaveLength(1);
     expect(result.current.queue).toHaveLength(0);
-    expect(result.current.steering?.text).toBe("使用新设置");
+    expect(result.current.steering?.text).toBe("use the new settings");
     unmount();
   });
 
@@ -381,7 +382,7 @@ describe("sending while a reply runs", () => {
       }));
     });
     await act(async () => { release({ steerOnSend: false }); });
-    await act(async () => { await result.current.send({ text: "按最新设置发送" }); });
+    await act(async () => { await result.current.send({ text: "send with the latest settings" }); });
     expect(steerPosts()).toHaveLength(1);
     unmount();
   });
@@ -397,7 +398,7 @@ describe("sending while a reply runs", () => {
       state.preferences = { steerOnSend: true };
       visibility.mockReturnValue("visible");
       await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-      await act(async () => { await result.current.send({ text: "切回后使用新设置" }); });
+      await act(async () => { await result.current.send({ text: "use the new settings after switching back" }); });
       expect(steerPosts()).toHaveLength(1);
     } finally {
       visibility.mockRestore();
@@ -441,7 +442,7 @@ describe("sending while a reply runs", () => {
   test("a removed message is never sent", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "算了" });
+      await result.current.send({ text: "never mind" });
     });
     act(() => result.current.removeQueued(result.current.queue[0].id));
     expect(result.current.queue).toHaveLength(0);
@@ -454,8 +455,8 @@ describe("sending while a reply runs", () => {
   test("send now interrupts the running reply with that message only", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "先看 CI" });
-      await result.current.send({ text: "然后整理结论" });
+      await result.current.send({ text: "check CI first" });
+      await result.current.send({ text: "then summarize the findings" });
     });
     const [first, second] = result.current.queue;
     await act(async () => {
@@ -463,40 +464,40 @@ describe("sending while a reply runs", () => {
     });
     expect(steerPosts()).toHaveLength(1);
     expect(steerPosts()[0][0]).toContain("generationId=g-running");
-    expect(steerPosts()[0][1].content).toBe("先看 CI");
-    expect(result.current.steering?.text).toBe("先看 CI");
+    expect(steerPosts()[0][1].content).toBe("check CI first");
+    expect(result.current.steering?.text).toBe("check CI first");
     expect(result.current.queue.map((m) => m.id)).toEqual([second.id]);
 
     // The interrupted reply ends and the server keeps it with the steer message.
     state.transcript = [
-      { role: "user", content: "查失败节点" },
+      { role: "user", content: "check the failed step" },
       { ...unfinished, stopped: true },
-      { role: "user", content: "先看 CI", trigger: "steer" },
+      { role: "user", content: "check CI first", trigger: "steer" },
     ];
-    await emit({ id: "g-running", status: "cancelled", events: [], steer: { content: "先看 CI" } });
+    await emit({ id: "g-running", status: "cancelled", events: [], steer: { content: "check CI first" } });
     await waitFor(() => expect(result.current.session?.messages).toHaveLength(3));
     // The server starts the follow-up turn itself; the queue must not race it.
     expect(generationPosts()).toHaveLength(0);
-    expect(result.current.steering?.text).toBe("先看 CI");
+    expect(result.current.steering?.text).toBe("check CI first");
 
     state.generation = { id: "g-follow", status: "running", events: [] };
     await waitFor(() => expect(sources).toHaveLength(2), { timeout: 3500 });
     await waitFor(() => expect(result.current.steering).toBe(null));
     expect(generationPosts()).toHaveLength(0);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["然后整理结论"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["then summarize the findings"]);
 
-    state.transcript = [...state.transcript, { role: "assistant", content: "CI 的结果" }];
+    state.transcript = [...state.transcript, { role: "assistant", content: "the CI result" }];
     await emit({ id: "g-follow", status: "completed", events: [] });
     await waitFor(() => expect(generationPosts()).toHaveLength(1));
-    expect(generationPosts()[0][1].messages.at(-1).content).toBe("然后整理结论");
+    expect(generationPosts()[0][1].messages.at(-1).content).toBe("then summarize the findings");
     unmount();
   });
 
   test("send now on a held queue sends that message first", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "第一条" });
-      await result.current.send({ text: "第二条" });
+      await result.current.send({ text: "first" });
+      await result.current.send({ text: "second" });
     });
     await act(() => result.current.stop());
     await finish("cancelled");
@@ -508,8 +509,8 @@ describe("sending while a reply runs", () => {
     });
     expect(steerPosts()).toHaveLength(0);
     expect(generationPosts()).toHaveLength(1);
-    expect(generationPosts()[0][1].messages.at(-1).content).toBe("第二条");
-    expect(result.current.queue.map((m) => m.text)).toEqual(["第一条"]);
+    expect(generationPosts()[0][1].messages.at(-1).content).toBe("second");
+    expect(result.current.queue.map((m) => m.text)).toEqual(["first"]);
     expect(result.current.queueHeld).toBe(true);
     unmount();
   });
@@ -517,29 +518,29 @@ describe("sending while a reply runs", () => {
   test("a reply that ended before send now was taken sends the message next", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "补充一句" });
+      await result.current.send({ text: "one more thing" });
     });
     writeMock.mockImplementationOnce(async () => {
-      throw Object.assign(new Error("生成已结束或不存在"), { status: 409 });
+      throw Object.assign(new Error("generation ended or does not exist"), { status: 409 });
     });
     await act(async () => {
       await result.current.sendNow(result.current.queue[0].id);
     });
     expect(result.current.error).toBe("");
     expect(result.current.steering).toBe(null);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["补充一句"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["one more thing"]);
     await finish("completed");
     await waitFor(() => expect(generationPosts()).toHaveLength(1));
-    expect(generationPosts()[0][1].messages.at(-1).content).toBe("补充一句");
+    expect(generationPosts()[0][1].messages.at(-1).content).toBe("one more thing");
     unmount();
   });
 
   test("switching away and back keeps the queue while the reply still runs", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "切走前排队的消息" });
+      await result.current.send({ text: "message queued before switching away" });
     });
-    expect(result.current.queue.map((m) => m.text)).toEqual(["切走前排队的消息"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["message queued before switching away"]);
 
     act(() => result.current.open("s2"));
     await waitFor(() => expect(result.current.session?.id).toBe("s2"));
@@ -551,20 +552,20 @@ describe("sending while a reply runs", () => {
     state.generationGate = new Promise((done) => { release = done; });
     writeMock.mockImplementation(async (path) => {
       if (path === "/api/assistant/generations")
-        throw Object.assign(new Error("此会话正在后台生成"), { status: 409 });
+        throw Object.assign(new Error("this conversation is generating in the background"), { status: 409 });
       return {};
     });
     act(() => result.current.open("s1"));
     await waitFor(() => expect(result.current.session?.id).toBe("s1"));
     await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
     expect(generationPosts()).toHaveLength(0);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["切走前排队的消息"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["message queued before switching away"]);
 
     state.generationGate = null;
     await act(async () => { release(); });
     await waitFor(() => expect(result.current.busy).toBe(true));
     expect(generationPosts()).toHaveLength(0);
-    expect(result.current.queue.map((m) => m.text)).toEqual(["切走前排队的消息"]);
+    expect(result.current.queue.map((m) => m.text)).toEqual(["message queued before switching away"]);
     expect(result.current.queueHeld).toBe(false);
     unmount();
   });
@@ -572,7 +573,7 @@ describe("sending while a reply runs", () => {
   test("a rejected queued send is never mistaken for an accepted one", async () => {
     const { result, unmount } = await openRunning();
     await act(async () => {
-      await result.current.send({ text: "不能丢" });
+      await result.current.send({ text: "keep this" });
     });
     act(() => result.current.open("s2"));
     await waitFor(() => expect(result.current.session?.id).toBe("s2"));
@@ -581,17 +582,17 @@ describe("sending while a reply runs", () => {
     // The reply finishes but another one is already running there; the
     // server rejects the queued send with 409. The message must come back, not disappear.
     writeMock.mockImplementationOnce(async () => {
-      throw Object.assign(new Error("此会话正在后台生成"), { status: 409 });
+      throw Object.assign(new Error("this conversation is generating in the background"), { status: 409 });
     });
     state.generation = { id: "g-other", status: "running", events: [] };
-    state.transcript = [{ role: "user", content: "查失败节点" }, unfinished];
+    state.transcript = [{ role: "user", content: "check the failed step" }, unfinished];
     await act(async () => {
       sources.at(-1).generation({ data: JSON.stringify({ id: "g-running", status: "completed", events: [] }) });
     });
     await waitFor(() => expect(generationPosts()).toHaveLength(1));
-    await waitFor(() => expect(result.current.queue.map((m) => m.text)).toEqual(["不能丢"]));
+    await waitFor(() => expect(result.current.queue.map((m) => m.text)).toEqual(["keep this"]));
     // The rejected message is not left on screen as if it had been sent.
-    await waitFor(() => expect(result.current.session?.messages.map((m) => m.content)).toEqual(["查失败节点", unfinished.content]));
+    await waitFor(() => expect(result.current.session?.messages.map((m) => m.content)).toEqual(["check the failed step", unfinished.content]));
     unmount();
   });
 
@@ -603,25 +604,25 @@ describe("sending while a reply runs", () => {
     const holdFirstResponse = new Promise((resolve) => { admit = resolve; });
     apiMock.mockImplementation(async (path, options) => {
       if (path === "/api/assistant/sessions/s1/generation" && acceptedId)
-        throw Object.assign(Error("回复状态暂不可用"), { status: 503 });
+        throw Object.assign(Error("reply status is temporarily unavailable"), { status: 503 });
       return originalAPI(path, options);
     });
     writeMock.mockImplementation(async (path, body, method) => {
       if (path !== "/api/assistant/generations") return originalWrite(path, body, method);
       if (replyFinished) return { id: "second-reply", status: "running", events: [] };
-      if (acceptedId) throw Object.assign(Error("此会话正在生成，请等待完成或停止"), { status: 409 });
+      if (acceptedId) throw Object.assign(Error("this conversation is generating; wait for it to finish or stop it"), { status: 409 });
       await holdFirstResponse;
       acceptedId = body.clientRequestId;
       state.transcript = body.messages;
       state.sessionSettings.recentClientRequestIds = [acceptedId];
       state.generation = { id: "accepted", status: "running", events: [], clientRequestId: acceptedId };
-      throw new TypeError("连接在确认发送后断开");
+      throw new TypeError("connection dropped after the send was acknowledged");
     });
     try {
       const { result, unmount } = await openRunning();
       await act(async () => {
-        await result.current.send({ text: "排队第一条" });
-        await result.current.send({ text: "排队第二条" });
+        await result.current.send({ text: "queued first" });
+        await result.current.send({ text: "queued second" });
       });
       await finish("completed");
       await waitFor(() => expect(generationPosts()).toHaveLength(1));
@@ -629,15 +630,15 @@ describe("sending while a reply runs", () => {
       expect(result.current.replyStatePending).toBe(true);
       expect(generationPosts()).toHaveLength(1);
       expect(result.current.queueHeld).toBe(false);
-      expect(result.current.queue.map((entry) => entry.text)).toEqual(["排队第二条"]);
+      expect(result.current.queue.map((entry) => entry.text)).toEqual(["queued second"]);
       await waitFor(() => expect(sources).toHaveLength(2), { timeout: 3500 });
       expect(result.current.generation?.id).toBe("accepted");
       expect(generationPosts()).toHaveLength(1);
-      state.transcript = [...state.transcript, { role: "assistant", content: "回复第一条" }];
+      state.transcript = [...state.transcript, { role: "assistant", content: "reply to first" }];
       replyFinished = true;
       await emit({ id: "accepted", status: "completed", events: [], clientRequestId: acceptedId });
       await waitFor(() => expect(generationPosts()).toHaveLength(2));
-      expect(generationPosts()[1][1].messages.at(-1)?.content).toBe("排队第二条");
+      expect(generationPosts()[1][1].messages.at(-1)?.content).toBe("queued second");
       expect(result.current.queueHeld).toBe(false);
       unmount();
     } finally {

@@ -1,7 +1,8 @@
 import { createContext } from "react";
+import { lfT } from "./i18n.js";
 
 // Provided by the conversation when it has a workspace: opens a URL in the
-// Agent browser of that workspace (the side panel's 浏览器 tab).
+// Agent browser of that workspace (the side panel's Browser tab).
 export const AgentBrowserLinks = createContext(null);
 
 const localHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i;
@@ -113,7 +114,7 @@ const devFile = "file";
 export const devServerOrigin = (port) => (port === devFile ? "file://" : `http://localhost:${port}`);
 
 // devServerLabel names the target in the panel.
-export const devServerLabel = (port) => (port === devFile ? "工作区文件" : `localhost:${port}`);
+export const devServerLabel = (port) => (port === devFile ? lfT("工作区文件", "Workspace file") : `localhost:${port}`);
 
 export const devServerPrefix = (runId, port) =>
   `/devpreview/${encodeURIComponent(runId)}/${port}`;

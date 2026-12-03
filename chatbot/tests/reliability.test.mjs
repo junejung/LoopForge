@@ -11,6 +11,7 @@ import {
 import { conversationRunIDs } from "../src/runs.js";
 
 test("PPT export creates editable OOXML slides with all Chinese page text", async () => {
+  // i18n:zh-fixture: CJK slide text must survive the OOXML export
   const source =
     "# 商城概览\n副标题\n\n---\n\n# 项目背景\n- 精确库存\n- 订单系统\n\n---\n\n# 里程碑\n第一阶段";
   const pptx = await createPresentation(source);
@@ -21,14 +22,9 @@ test("PPT export creates editable OOXML slides with all Chinese page text", asyn
     /^ppt\/slides\/slide\d+\.xml$/.test(p),
   );
   assert.equal(slides.length, 3);
-  assert.match(
-    await zip.file("ppt/slides/slide2.xml").async("string"),
-    /精确库存/,
-  );
-  assert.match(
-    await zip.file("ppt/slides/slide3.xml").async("string"),
-    /第一阶段/,
-  );
+  // i18n:zh-fixture: CJK text from the slide source
+  assert.match(await zip.file("ppt/slides/slide2.xml").async("string"), /精确库存/);
+  assert.match(await zip.file("ppt/slides/slide3.xml").async("string"), /第一阶段/);
   assert.ok(zip.file("[Content_Types].xml"));
   assert.equal(
     collectArtifacts({
@@ -47,16 +43,20 @@ test("PPT export creates editable OOXML slides with all Chinese page text", asyn
 test("snapshot plus future tokens restores all output, including partial draft text", () => {
   const state = restoreStream({
     sequence: 900,
-    answer: "旧内容",
+    answer: "old content",
     activity: [{ kind: "tool", id: "one", tool: "Read", detail: "README.md" }],
+    // i18n:zh-fixture: partial JSON draft with CJK text
     draftJSON: '{"message":"第一',
     draftMessage: "第一",
   });
+  // i18n:zh-fixture: the next delta continues the CJK draft
   const merged = mergeEvents(state, [
     { sequence: 901, data: { kind: "draftDelta", detail: '行\\n第二行"}' } },
   ]);
+  // i18n:zh-fixture: merged CJK draft text
   assert.equal(merged.answer, "第一行\n第二行");
   assert.equal(merged.tools.length, 1);
+  // i18n:zh-fixture: a truncated \u escape inside CJK text is dropped
   assert.equal(partialReplyMessage('{"message":"你好\\u4f'), "你好");
 });
 test("only explicit conversation runs are considered; unconfirmed drafts do not start a rail", () => {
@@ -67,7 +67,7 @@ test("only explicit conversation runs are considered; unconfirmed drafts do not 
         role: "assistant",
         runIds: ["run-2"],
         content: JSON.stringify({
-          message: "本次运行 `run-3`",
+          message: "This run: `run-3`",
           drafts: [
             {
               tool: "runs_start",
@@ -93,7 +93,7 @@ test("only explicit conversation runs are considered; unconfirmed drafts do not 
   assert.deepEqual(
     conversationRunIDs({
       messages: [
-        { role: "assistant", content: '{"message":"生成了 PPT","drafts":[]}' },
+        { role: "assistant", content: '{"message":"Generated a deck","drafts":[]}' },
       ],
     }),
     [],

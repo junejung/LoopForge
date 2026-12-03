@@ -6,6 +6,7 @@ import inputStyles from "./reference-input.css?inline";
 import mentionStyles from "./mention-context.css?inline";
 import iconStyles from "./harness-icons.css?inline";
 import styles from "./prompt-editor.css?inline";
+import { lfT } from "./i18n.js";
 
 function PromptEditor({ value, onChange, onError }) {
   const [mention, setMention] = useState(null);
@@ -13,7 +14,7 @@ function PromptEditor({ value, onChange, onError }) {
     editor = useRef(null);
   return (
     <div className="chat-shell schedule-prompt-shell">
-      <label htmlFor="schedule-prompt">提示词</label>
+      <label htmlFor="schedule-prompt">{lfT("提示词", "Prompt")}</label>
       <div
         className="composer"
         onKeyDown={(event) => {
@@ -34,18 +35,18 @@ function PromptEditor({ value, onChange, onError }) {
           onError={onError}
           textareaProps={{
             id: "schedule-prompt",
-            "aria-label": "提示词",
+            "aria-label": lfT("提示词", "Prompt"),
             "aria-describedby": "schedule-prompt-hint",
             rows: 4,
             placeholder:
-              "到点后助手要做的事，原文执行。例如：给能确定仓库的 backlog 绑仓库；没把握的标 ignored。",
+              lfT("到点后助手要做的事，原文执行。例如：给能确定仓库的 backlog 绑仓库；没把握的标 ignored。", "What the assistant should do when the time comes, run as written. For example: bind a repository to each backlog item whose repository is clear; mark uncertain ones as ignored."),
             readOnly: value.readOnly,
             required: !value.readOnly,
           }}
         />
         <footer className="prompt-toolbar">
           {value.readOnly ? (
-            <span>提示词和引用资产由共享任务版本维护</span>
+            <span>{lfT("提示词和引用资产由共享任务版本维护", "The prompt and referenced assets are maintained by the shared task version")}</span>
           ) : (
             <button
               type="button"
@@ -55,14 +56,13 @@ function PromptEditor({ value, onChange, onError }) {
                 editor.current.openReferences(event.currentTarget)
               }
             >
-              ＋ 引用项目资产
+              {lfT("＋ 引用项目资产", "+ Reference project assets")}
             </button>
           )}
         </footer>
       </div>
       <p id="schedule-prompt-hint" className="schedule-field-hint">
-        到点以与主页 AI 对话相同的完全权限执行提示词，可按需读写平台、启动
-        LOOP、操作工作区及浏览器。
+        {lfT("到点以与主页 AI 对话相同的完全权限执行提示词，可按需读写平台、启动 LOOP、操作工作区及浏览器。", "At the scheduled time the prompt runs with the same full permissions as the home page AI conversation: it can read and write the platform, start LOOPs, and use workspaces and the browser as needed.")}
       </p>
     </div>
   );

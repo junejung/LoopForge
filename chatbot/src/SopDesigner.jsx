@@ -14,6 +14,7 @@ import {
   beginOnCanvas, designerParams, draftSummary, latestSession, postToCanvas, replyDraft, scenarioPage,
 } from "./sop-designer.js";
 import "./sop-designer.css";
+import { lfT } from "./i18n.js";
 
 const empty = { answer: "", thinking: "", tools: [], activity: [] };
 
@@ -64,12 +65,12 @@ function DraftNote({ draft, onPlace, onConfigureRole }) {
       ) : null}
       {onConfigureRole ? (
         <button type="button" className="sop-designer-place" onClick={() => onConfigureRole(draft)}>
-          配置并创建角色
+          {lfT("配置并创建角色", "Configure and create role")}
         </button>
       ) : null}
       {onPlace ? (
         <button type="button" className="sop-designer-place" onClick={() => onPlace(draft)}>
-          重新放到画布
+          {lfT("重新放到画布", "Place on canvas again")}
         </button>
       ) : null}
     </div>
@@ -272,7 +273,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
           setError(g.error);
           setText((value) => value || pendingText.current);
         }
-        postToCanvas(END, { error: failed ? g.error || "生成失败" : "" }, canvas);
+        postToCanvas(END, { error: failed ? g.error || lfT("生成失败", "Generation failed") : "" }, canvas);
       }
     };
     const connect = () => {
@@ -334,11 +335,11 @@ export default function SopDesigner({ search = location.search, canvas = window.
     const content = value.trim();
     if (!content || busy) return;
     if (!context.projectId) {
-      setError("先在顶栏选择项目");
+      setError(lfT("先在顶栏选择项目", "Choose a project in the top bar first"));
       return;
     }
     if (!modelAvailable || !engineChoice) {
-      setError("请选择可用的执行器与模型，或在个人配置中添加模型。");
+      setError(lfT("请选择可用的执行器与模型，或在个人配置中添加模型。", "Choose an available executor and model, or add a model in Personal settings."));
       return;
     }
     setError("");
@@ -357,7 +358,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
       canvasRequested = true;
       const begun = await beginOnCanvas(canvas);
       if (currentContext.current !== context) return;
-      if (!begun.ok) throw new Error(begun.error || "画布暂时不能编排");
+      if (!begun.ok) throw new Error(begun.error || lfT("画布暂时不能编排", "The canvas can't be edited right now"));
       // A conversation stays on one CLI; another CLI starts a new one and
       // keeps the canvas.
       const locked = stored ? conversationEngine(stored.messages, catalog.models, stored.executor) : "";
@@ -412,11 +413,11 @@ export default function SopDesigner({ search = location.search, canvas = window.
       <div className="sop-designer-scroll" ref={scroll}>
         {!messages.length && !running ? (
           <div className="sop-designer-intro">
-            <h3>您好，我是 <em>AI 编排助手</em></h3>
-            <p>描述要创建的流程，或指出现有流程中需要调整的步骤。</p>
+            <h3>{lfT("您好，我是 ", "Hi, I'm your ")}<em>{lfT("AI 编排助手", "AI flow designer")}</em></h3>
+            <p>{lfT("描述要创建的流程，或指出现有流程中需要调整的步骤。", "Describe the flow you want to create, or point out the steps to change in an existing one.")}</p>
             <div className="sop-designer-suggest-head">
-              <span>可以试试这些场景：</span>
-              <button type="button" onClick={() => setPage((n) => n + 1)}>换一批</button>
+              <span>{lfT("可以试试这些场景：", "Try one of these scenarios:")}</span>
+              <button type="button" onClick={() => setPage((n) => n + 1)}>{lfT("换一批", "Show others")}</button>
             </div>
             <div className="sop-designer-suggest">
               {scenarioPage(page).map(([label, prompt]) => (
@@ -448,7 +449,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
             {live.answer ? <RichContent message={live.answer} projectId={context.projectId} /> : null}
           </div>
         ) : null}
-        {error ? <p role="alert" className="sop-designer-error">{error}{config ? <> <a href={configPath} target="_blank" rel="noopener noreferrer">检查凭据</a></> : null}</p> : null}
+        {error ? <p role="alert" className="sop-designer-error">{error}{config ? <> <a href={configPath} target="_blank" rel="noopener noreferrer">{lfT("检查凭据", "Check credentials")}</a></> : null}</p> : null}
       </div>
       <form className="sop-designer-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <div className="composer">
@@ -456,8 +457,8 @@ export default function SopDesigner({ search = location.search, canvas = window.
             ref={input}
             rows={3}
             maxLength={2000}
-            aria-label="描述要编排的流程"
-            placeholder={messages.length ? "直接说要改哪里，例如：在实现后面加一个人工评审" : "告诉我你的目标，我来搞定…"}
+            aria-label={lfT("描述要编排的流程", "Describe the flow to design")}
+            placeholder={messages.length ? lfT("直接说要改哪里，例如：在实现后面加一个人工评审", "Say what to change, for example: add a manual review after implementation") : lfT("告诉我你的目标，我来搞定…", "Tell me your goal and I'll build it...")}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -470,7 +471,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
           <footer className="composer-toolbar">
             {catalog.engines?.length ? <PermissionPicker
               label="CLI"
-              placeholder="选择 CLI"
+              placeholder={lfT("选择 CLI", "Choose CLI")}
               disabled={busy}
               options={catalog.engines.map((item) => {
                 const brand = engineBrand(item.id);
@@ -480,8 +481,8 @@ export default function SopDesigner({ search = location.search, canvas = window.
                   disabled: !available,
                   icon: "terminal",
                   label: item.name,
-                  detail: available ? (item.executionMachine ? `${item.executionMachine} · 本机账号模型` : `使用 ${item.name} 模型`)
-                    : item.unavailableReason || "没有可用的模型，去个人配置添加。",
+                  detail: available ? (item.executionMachine ? lfT(`${item.executionMachine} · 本机账号模型`, `${item.executionMachine} · local account models`) : lfT(`使用 ${item.name} 模型`, `Use ${item.name} models`))
+                    : item.unavailableReason || lfT("没有可用的模型，去个人配置添加。", "No models available. Add one in Personal settings."),
                   glyph: hasProviderLogo(brand) ? <ModelProviderIcon brand={brand} size={16} /> : null,
                 };
               })}
@@ -493,7 +494,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
             {models.length ? <ModelPicker
               models={models}
               value={model}
-              label={models.find((m) => m.id === model)?.name || "模型"}
+              label={models.find((m) => m.id === model)?.name || lfT("模型", "Model")}
               disabled={busy}
               open={menu === "model"}
               onOpenChange={(open) => setMenu(open && !busy ? "model" : null)}
@@ -505,22 +506,22 @@ export default function SopDesigner({ search = location.search, canvas = window.
             /> : null}
             <span className="toolbar-spacer" />
             {running ? (
-              <button type="button" className="send-button stop" aria-label="停止生成" disabled={generation.cancelRequested} onClick={stop}>
+              <button type="button" className="send-button stop" aria-label={lfT("停止生成", "Stop generating")} disabled={generation.cancelRequested} onClick={stop}>
                 <HarnessIcon name="chat-stop" size={14} />
               </button>
             ) : (
-              <button type="submit" className="send-button" aria-label="发送编排要求" disabled={busy || !text.trim() || !modelAvailable}>
+              <button type="submit" className="send-button" aria-label={lfT("发送编排要求", "Send design request")} disabled={busy || !text.trim() || !modelAvailable}>
                 <HarnessIcon name="chat-send" size={20} />
               </button>
             )}
           </footer>
         </div>
         <small>
-          {catalogState.loading ? "正在读取可用模型…" : catalogState.error ? <span role="alert">{catalogState.error} <button type="button" className="sop-designer-place" onClick={() => setCatalogRefresh((n) => n + 1)}>重试</button></span>
-            : !context.projectId ? "先在顶栏选择项目" : !engineList.length ? <span>当前没有可用模型。<a href={configPath} target="_blank" rel="noopener noreferrer">去添加模型</a> · <button type="button" className="sop-designer-place" onClick={() => setCatalogRefresh((n) => n + 1)}>刷新模型</button></span>
-              : <span>{engineChoice?.executionMachine ? `${engineChoice.executionMachine} · 本机账号 · ` : ""}
-                  仅生成草稿，确认后在画布上保存
-                  {catalog.engines.length > engineList.length ? <> · <a href={configPath} target="_blank" rel="noopener noreferrer">配置执行器</a></> : null}
+          {catalogState.loading ? lfT("正在读取可用模型…", "Loading available models...") : catalogState.error ? <span role="alert">{catalogState.error} <button type="button" className="sop-designer-place" onClick={() => setCatalogRefresh((n) => n + 1)}>{lfT("重试", "Retry")}</button></span>
+            : !context.projectId ? lfT("先在顶栏选择项目", "Choose a project in the top bar first") : !engineList.length ? <span>{lfT("当前没有可用模型。", "No models are available.")}<a href={configPath} target="_blank" rel="noopener noreferrer">{lfT("去添加模型", "Add a model")}</a> · <button type="button" className="sop-designer-place" onClick={() => setCatalogRefresh((n) => n + 1)}>{lfT("刷新模型", "Refresh models")}</button></span>
+              : <span>{engineChoice?.executionMachine ? lfT(`${engineChoice.executionMachine} · 本机账号 · `, `${engineChoice.executionMachine} · local account · `) : ""}
+                  {lfT("仅生成草稿，确认后在画布上保存", "Generates a draft only; confirm to save it on the canvas")}
+                  {catalog.engines.length > engineList.length ? <> · <a href={configPath} target="_blank" rel="noopener noreferrer">{lfT("配置执行器", "Set up executors")}</a></> : null}
                 </span>}
         </small>
       </form>

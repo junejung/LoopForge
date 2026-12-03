@@ -1,7 +1,8 @@
 import { elapsedSeconds, formatElapsed } from "./api.js";
 import { replyEngineLabel } from "./engines.js";
+import { lfT } from "./i18n.js";
 
-export const NOT_REPORTED = "未上报";
+export const NOT_REPORTED = lfT("未上报", "Not reported");
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -53,13 +54,13 @@ export const formatTokens = (n) =>
   Math.max(0, Number(n) || 0).toLocaleString("en-US");
 
 const tokenParts = [
-  ["input", "输入", "inputTokens"],
-  ["output", "输出", "outputTokens"],
-  ["cacheRead", "缓存读", "cacheReadTokens"],
-  ["cacheWrite", "缓存写", "cacheWriteTokens"],
+  ["input", lfT("输入", "Input"), "inputTokens"],
+  ["output", lfT("输出", "Output"), "outputTokens"],
+  ["cacheRead", lfT("缓存读", "Cache read"), "cacheReadTokens"],
+  ["cacheWrite", lfT("缓存写", "Cache write"), "cacheWriteTokens"],
 ];
 
-/** Card fields for one saved assistant reply; missing data reads 「未上报」. */
+/** Card fields for one saved assistant reply; missing data reads "Not reported". */
 export function messageInfo(message = {}, sessionExecutor = "") {
   const seconds = elapsedSeconds(message.startedAt, message.createdAt);
   const model = String(message.model || "").trim();
@@ -67,19 +68,19 @@ export function messageInfo(message = {}, sessionExecutor = "") {
   const rows = [
     {
       key: "time",
-      label: "时间",
+      label: lfT("时间", "Time"),
       value: fullTime(message.startedAt || message.createdAt),
     },
     {
       key: "agent",
       label: "Agent",
-      value: String(message.speakerName || "").trim() || "主 Bot",
+      value: String(message.speakerName || "").trim() || lfT("主 Bot", "Main bot"),
     },
-    { key: "tool", label: "编码工具", value: tool || NOT_REPORTED },
-    { key: "model", label: "模型", value: model || NOT_REPORTED },
+    { key: "tool", label: lfT("编码工具", "Coding tool"), value: tool || NOT_REPORTED },
+    { key: "model", label: lfT("模型", "Model"), value: model || NOT_REPORTED },
     {
       key: "elapsed",
-      label: "用时",
+      label: lfT("用时", "Duration"),
       value: seconds === null ? NOT_REPORTED : formatElapsed(seconds),
     },
   ].map((row) => ({ ...row, missing: row.value === NOT_REPORTED }));

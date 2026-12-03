@@ -1,13 +1,16 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import ExecutionMachinePicker from "../src/ExecutionMachinePicker";
+import { setLang } from "../src/i18n.js";
+
+afterEach(() => setLang("en"));
 
 function fixture(overrides = {}) {
   const machines = [
-    { id: "mac", name: "开发 Mac", status: "online" },
-    { id: "linux", name: "测试 Linux", status: "offline" },
+    { id: "mac", name: "Dev Mac", status: "online" },
+    { id: "linux", name: "Test Linux", status: "offline" },
   ];
   return {
     user: { id: 1 },
@@ -23,7 +26,7 @@ function fixture(overrides = {}) {
 }
 
 async function openPicker() {
-  const trigger = screen.getByRole("button", { name: /^执行机器：/ });
+  const trigger = screen.getByRole("button", { name: /^Runner: / });
   trigger.getBoundingClientRect = () => ({
     top: 500,
     bottom: 528,
@@ -41,29 +44,29 @@ describe("execution machine picker", () => {
   test("an existing empty cloud draft still offers machine selection", async () => {
     render(<ExecutionMachinePicker chat={fixture({session:{id:"draft",messages:[],executionTarget:{pool:"cloud"}}})} />);
     const { user } = await openPicker();
-    await user.click(screen.getByRole("option", { name: /测试 Linux 离线/ }));
+    await user.click(screen.getByRole("option", { name: /Test Linux Offline; start it before running/ }));
   });
   test("shows the real personal default, searches bound machines and persists the choice", async () => {
     const chat = fixture();
     render(<ExecutionMachinePicker chat={chat} />);
     const { trigger, user } = await openPicker();
-    expect(trigger).toHaveTextContent("开发 Mac");
+    expect(trigger).toHaveTextContent("Dev Mac");
     expect(trigger.querySelector(".connection-dot")).toHaveClass("online");
     expect(chat.refreshMachines).toHaveBeenCalledOnce();
-    expect(screen.getByRole("option", { name: /开发 Mac/ })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: /Dev Mac/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     await user.type(screen.getByRole("combobox"), "Linux");
     expect(
-      screen.queryByRole("option", { name: /LoopForge 云端/ }),
+      screen.queryByRole("option", { name: /LoopForge cloud/ }),
     ).not.toBeInTheDocument();
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "没有这台机器");
-    expect(screen.getByText("没有匹配的执行机器")).toBeInTheDocument();
+    await user.type(screen.getByRole("combobox"), "no such machine");
+    expect(screen.getByText("No matching runners")).toBeInTheDocument();
     await user.clear(screen.getByRole("combobox"));
     await user.type(screen.getByRole("combobox"), "Linux");
-    await user.click(screen.getByRole("option", { name: /测试 Linux 离线/ }));
+    await user.click(screen.getByRole("option", { name: /Test Linux Offline; start it before running/ }));
     expect(chat.selectMachine).toHaveBeenCalledWith("linux");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
@@ -73,22 +76,22 @@ describe("execution machine picker", () => {
       manage = vi.fn();
     render(<ExecutionMachinePicker chat={chat} onManage={manage} />);
     const { user } = await openPicker();
-    await user.click(screen.getByRole("option", { name: /LoopForge 云端/ }));
+    await user.click(screen.getByRole("option", { name: /LoopForge cloud/ }));
     expect(chat.selectMachine).toHaveBeenCalledWith("");
     await openPicker();
-    await user.click(screen.getByRole("option", { name: "管理执行机器" }));
+    await user.click(screen.getByRole("option", { name: "Manage runners" }));
     expect(manage).toHaveBeenCalledOnce();
   });
 
   test("offers only cloud and selectable project machines", async () => {
-    const shared = { id: "shared", name: "项目机器", status: "online", ownerUserId: 2 };
+    const shared = { id: "shared", name: "Project machine", status: "online", ownerUserId: 2 };
     const chat = fixture({ defaultRunnerId: "", availableMachines: [shared] });
     chat.machines = [...chat.machines, shared];
     render(<ExecutionMachinePicker chat={chat} />);
     await openPicker();
-    expect(screen.getByRole("option", { name: /LoopForge 云端/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /项目机器 项目共享/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /开发 Mac|测试 Linux/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /LoopForge cloud/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Project machine Shared with project/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Dev Mac|Test Linux/ })).not.toBeInTheDocument();
   });
 
   test("keeps a workspace on its actual machine after the personal default changes", () => {
@@ -104,10 +107,10 @@ describe("execution machine picker", () => {
         })}
       />,
     );
-    expect(screen.getByText("开发 Mac")).toBeInTheDocument();
-    expect(screen.queryByText("测试 Linux")).not.toBeInTheDocument();
+    expect(screen.getByText("Dev Mac")).toBeInTheDocument();
+    expect(screen.queryByText("Test Linux")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^执行机器：/ }),
+      screen.queryByRole("button", { name: /^Runner: / }),
     ).not.toBeInTheDocument();
   });
 
@@ -124,8 +127,8 @@ describe("execution machine picker", () => {
         })}
       />,
     );
-    expect(screen.getByText("LoopForge 云端")).toBeInTheDocument();
-    expect(screen.queryByText("开发 Mac")).not.toBeInTheDocument();
+    expect(screen.getByText("LoopForge cloud")).toBeInTheDocument();
+    expect(screen.queryByText("Dev Mac")).not.toBeInTheDocument();
   });
 
   test("shows an SVG and ID for the actual sandbox as a non-clickable status label", async () => {
@@ -140,11 +143,11 @@ describe("execution machine picker", () => {
     expect(native.tagName).toBe("SPAN");
     expect(native).toHaveTextContent("mac-tools");
     expect(native.querySelector("svg")).toHaveAttribute("data-icon", "sandbox-shield");
-    expect(native).toHaveAttribute("title", "系统轻量隔离-mac-tools");
-    expect(screen.queryByRole("button", { name: /工作区沙箱/ })).not.toBeInTheDocument();
+    expect(native).toHaveAttribute("title", "Lightweight OS isolation-mac-tools");
+    expect(screen.queryByRole("button", { name: /Workspace sandbox/ })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(native);
-    expect(screen.queryByRole("dialog", { name: "工作区沙箱" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Workspace sandbox" })).not.toBeInTheDocument();
 
     rerender(<ExecutionMachinePicker chat={{ ...chat, workspaceSandbox: { id: "generic-docker", driver: "docker" } }} />);
     const docker = container.querySelector(".machine-sandbox");
@@ -162,20 +165,20 @@ describe("execution machine picker", () => {
     (flag) => {
       render(<ExecutionMachinePicker chat={fixture({ [flag]: true })} />);
       expect(
-        screen.getByRole("button", { name: /^执行机器：/ }),
+        screen.getByRole("button", { name: /^Runner: / }),
       ).toBeDisabled();
     },
   );
 
   test("reports a failed load and offers retry without pretending cloud is selected", async () => {
-    const chat = fixture({ machinesReady: false, machineError: "连接失败" });
+    const chat = fixture({ machinesReady: false, machineError: "Connection failed" });
     render(<ExecutionMachinePicker chat={chat} />);
     const { user, trigger } = await openPicker();
-    expect(trigger).toHaveTextContent("执行机器加载失败");
+    expect(trigger).toHaveTextContent("Failed to load runners");
     expect(
-      screen.queryByRole("option", { name: /LoopForge 云端/ }),
+      screen.queryByRole("option", { name: /LoopForge cloud/ }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: "重新加载" }));
+    await user.click(screen.getByRole("option", { name: "Reload" }));
     expect(chat.refreshMachines).toHaveBeenCalledTimes(2);
   });
 
@@ -185,5 +188,14 @@ describe("execution machine picker", () => {
     await user.keyboard("{Escape}");
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // i18n:zh-fixture Chinese mode keeps the original labels.
+  test("Chinese mode labels the trigger and the cloud option in Chinese", async () => {
+    setLang("zh");
+    render(<ExecutionMachinePicker chat={fixture()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^执行机器：/ })); // i18n:zh-fixture
+    expect(screen.getByRole("option", { name: /LoopForge 云端/ })).toBeInTheDocument(); // i18n:zh-fixture
   });
 });

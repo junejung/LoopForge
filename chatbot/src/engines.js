@@ -1,19 +1,24 @@
-// CLIs that AI 对话 can run on. The list comes from GET /api/assistant/models
+import { lfT } from "./i18n.js";
+
+// Label for a model that authenticates through the runner's own login. useChat.js
+// sets it as the credential source and App.jsx compares against it.
+export const RUNNER_LOGIN_SOURCE = lfT("执行机器本机登录", "Local login on the runner");
+// CLIs that AI conversations can run on. The list comes from GET /api/assistant/models
 // (`engines`); models without `engine` run on CodeBuddy.
 export const defaultEngine = "codebuddy";
 
 // Main Bot can run on any configured agent CLI.
 export const EXECUTORS = [
-  { id: "codebuddy", icon: "sparkles", label: "CodeBuddy", detail: "可使用平台启用的共享模型，或配置自己的 CodeBuddy API Key。" },
-  { id: "codex", icon: "terminal", label: "Codex", detail: "使用 Codex CLI 与个人 Codex API Key。" },
-  { id: "claude-code", icon: "brain", label: "Claude Code", detail: "使用 Claude Code CLI 与个人 Claude Code API Key。" },
-  { id: "opencode", icon: "terminal", label: "OpenCode", detail: "使用 OpenCode 与个人 API Key。" },
-  { id: "cursor", icon: "terminal", label: "Cursor", detail: "使用 Cursor CLI 与个人 API Key。" },
-  { id: "agy", icon: "sparkles", label: "Antigravity", detail: "使用 Antigravity 与个人 API Key。" },
-  { id: "kimi", icon: "sparkles", label: "Kimi Code", detail: "使用 Kimi Code 与个人 API Key。" },
-  { id: "pi", icon: "terminal", label: "Pi", detail: "使用 Pi 与个人 API Key。" },
-  { id: "dsh", icon: "terminal", label: "DeepSeek Harness", detail: "使用 DeepSeek Harness 与个人 API Key。" },
-  { id: "zcode", icon: "terminal", label: "ZCode", detail: "使用 ZCode 与个人 API Key。" },
+  { id: "codebuddy", icon: "sparkles", label: "CodeBuddy", detail: lfT("可使用平台启用的共享模型，或配置自己的 CodeBuddy API Key。", "Use the shared models the platform enables, or set up your own CodeBuddy API key.") },
+  { id: "codex", icon: "terminal", label: "Codex", detail: lfT("使用 Codex CLI 与个人 Codex API Key。", "Uses the Codex CLI with your personal Codex API key.") },
+  { id: "claude-code", icon: "brain", label: "Claude Code", detail: lfT("使用 Claude Code CLI 与个人 Claude Code API Key。", "Uses the Claude Code CLI with your personal Claude Code API key.") },
+  { id: "opencode", icon: "terminal", label: "OpenCode", detail: lfT("使用 OpenCode 与个人 API Key。", "Uses OpenCode with your personal API key.") },
+  { id: "cursor", icon: "terminal", label: "Cursor", detail: lfT("使用 Cursor CLI 与个人 API Key。", "Uses the Cursor CLI with your personal API key.") },
+  { id: "agy", icon: "sparkles", label: "Antigravity", detail: lfT("使用 Antigravity 与个人 API Key。", "Uses Antigravity with your personal API key.") },
+  { id: "kimi", icon: "sparkles", label: "Kimi Code", detail: lfT("使用 Kimi Code 与个人 API Key。", "Uses Kimi Code with your personal API key.") },
+  { id: "pi", icon: "terminal", label: "Pi", detail: lfT("使用 Pi 与个人 API Key。", "Uses Pi with your personal API key.") },
+  { id: "dsh", icon: "terminal", label: "DeepSeek Harness", detail: lfT("使用 DeepSeek Harness 与个人 API Key。", "Uses DeepSeek Harness with your personal API key.") },
+  { id: "zcode", icon: "terminal", label: "ZCode", detail: lfT("使用 ZCode 与个人 API Key。", "Uses ZCode with your personal API key.") },
 ];
 
 // Bundled logo per CLI; an unknown CLI falls back to its model's brand.
@@ -57,10 +62,10 @@ export const engineModels = (models, engine) =>
   (models || []).filter((m) => modelEngine(m) === engine && concreteModel(m, engine));
 
 // Mirrors assistantEngineMissingKey in internal/httpapi/assistant_engines.go;
-// credentialHint turns it into a "去配置" button.
+// credentialHint turns it into a "Set up" button.
 export function engineMissingKeyMessage(engine) {
-  if (engine.id === defaultEngine) return "请先在个人配置中配置自己的 CodeBuddy API Key";
-  return `请先在个人配置中配置 ${engine.name} API Key 后再使用 ${engine.name} 模型`;
+  if (engine.id === defaultEngine) return lfT("请先在个人配置中配置自己的 CodeBuddy API Key", "Set up your own CodeBuddy API Key in Personal settings first");
+  return lfT(`请先在个人配置中配置 ${engine.name} API Key 后再使用 ${engine.name} 模型`, `Set up your ${engine.name} API Key in Personal settings before using ${engine.name} models`);
 }
 
 const executorLabels = new Map(EXECUTORS.map(({ id, label }) => [id, label]));
@@ -98,7 +103,7 @@ export function conversationEngine(messages, models = [], legacyExecutor = "") {
 }
 
 export function engineDetail(engine, models) {
-  if (!engine.configured) return `未配置 ${engine.name} API Key，选择后去个人配置填写`;
+  if (!engine.configured) return lfT(`未配置 ${engine.name} API Key，选择后去个人配置填写`, `No ${engine.name} API Key yet. Select it, then add one in Personal settings`);
   const count = engineModels(models, engine.id).length;
-  return count ? `${count} 个可用模型` : "暂无可用模型";
+  return count ? lfT(`${count} 个可用模型`, `${count} ${count === 1 ? "model" : "models"} available`) : lfT("暂无可用模型", "No models available");
 }

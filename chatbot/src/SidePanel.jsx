@@ -20,6 +20,7 @@ import {
   operationReferenceProject,
   operationTargetReference,
 } from "./operations.js";
+import { lfT } from "./i18n.js";
 
 const File = (props) => <HarnessIcon name="artifact" {...props} />;
 const FileImage = (props) => <HarnessIcon name="image" {...props} />;
@@ -256,21 +257,21 @@ export function DraftCard({
               : ""}
             {declined
               ? draft.decision === "muted"
-                ? "未采纳，本会话不再建议"
+                ? lfT("未采纳，本会话不再建议", "Declined, won't suggest again in this conversation")
                 : draft.decision === "expired"
-                  ? "已超时"
+                  ? lfT("已超时", "Timed out")
                   : draft.decision === "rejected"
-                    ? "AI 已拒绝"
-                    : "未采纳"
+                    ? lfT("AI 已拒绝", "Rejected by AI")
+                    : lfT("未采纳", "Declined")
               : draft.saved
-              ? "已执行"
+              ? lfT("已执行", "Executed")
               : draft.resolved
-                ? "已完成"
+                ? lfT("已完成", "Done")
                 : draft.inherited
-                  ? "继承的历史记录"
+                  ? lfT("继承的历史记录", "Inherited history")
                   : draft.proposal
-                    ? "AI 助手的建议"
-                    : "待确认"}
+                    ? lfT("AI 助手的建议", "Assistant suggestion")
+                    : lfT("待确认", "Needs review")}
           </small>
         </span>
         {target ? <ExternalLink size={16} /> : <ChevronRight size={16} />}
@@ -279,20 +280,20 @@ export function DraftCard({
         {draft.proposal?.reason ? (
           <p className="proposal-reason">
             {draft.proposal.timing !== "start"
-              ? "可选的后续工作"
-              : "建议整件事走 LOOP"}
-            ：{draft.proposal.reason}
+              ? lfT("可选的后续工作", "Optional follow-up")
+              : lfT("建议整件事走 LOOP", "Suggested: run the whole task as a LOOP")}
+            {lfT("：", ": ")}{draft.proposal.reason}
           </p>
         ) : null}
         {remaining !== null ? (
           <p className="proposal-countdown" role="timer">
             {remaining > 0
-              ? `${formatCountdown(remaining)} 后未确认，AI 助手将直接执行`
-              : "已超时，AI 助手即将直接执行"}
+              ? lfT(`${formatCountdown(remaining)} 后未确认，AI 助手将直接执行`, `The assistant will proceed on its own in ${formatCountdown(remaining)} unless you confirm`)
+              : lfT("已超时，AI 助手即将直接执行", "Timed out; the assistant is about to proceed on its own")}
           </p>
         ) : null}
         {draft.review ? (
-          <p className="muted">帮我批准 · {draft.review.model || "AI 审查"}：{draft.review.rationale}</p>
+          <p className="muted">{lfT("帮我批准", "Approve for me")} · {draft.review.model || lfT("AI 审查", "AI review")}{lfT("：", ": ")}{draft.review.rationale}</p>
         ) : null}
         <p>{summary.effect}</p>
         {summary.fields.length ? (
@@ -307,7 +308,7 @@ export function DraftCard({
         ) : null}
         {isImport ? (
           <fieldset className="operation-repositories">
-            <legend>关联代码仓库（必选）</legend>
+            <legend>{lfT("关联代码仓库（必选）", "Linked repositories (required)")}</legend>
             {repositories.map((repository) => (
               <label key={repository.id}>
                 <input
@@ -333,9 +334,9 @@ export function DraftCard({
             {!repositories.length ? (
               <p className="muted">
                 {loadingRepositories
-                  ? "正在读取代码仓库…"
+                  ? lfT("正在读取代码仓库…", "Loading repositories...")
                   : repositoryError ||
-                    "尚无可选仓库，请检查目标项目的仓库配置。"}
+                    lfT("尚无可选仓库，请检查目标项目的仓库配置。", "No repositories available. Check the target project's repository settings.")}
               </p>
             ) : null}
           </fieldset>
@@ -346,7 +347,7 @@ export function DraftCard({
           </p>
         ) : null}
         <details className="operation-parameters">
-          <summary>查看完整操作参数</summary>
+          <summary>{lfT("查看完整操作参数", "View full operation parameters")}</summary>
           <pre className="artifact-source">
             {JSON.stringify(
               {
@@ -374,7 +375,7 @@ export function DraftCard({
       {error ? <p className="error">{error}</p> : null}
       {draft.decision === "expired" && !draft.inherited ? (
         <button type="button" className="quiet-button" disabled>
-          已超时，AI 助手直接执行
+          {lfT("已超时，AI 助手直接执行", "Timed out; the assistant proceeded on its own")}
         </button>
       ) : null}
       {!draft.inherited && !target && onApply && !declined ? (
@@ -405,18 +406,18 @@ export function DraftCard({
           }}
         >
           {draft.resolved ? (
-            "已完成"
+            lfT("已完成", "Done")
           ) : draft.saved ? (
             <>
               <Check size={14} />
-              已执行
+              {lfT("已执行", "Executed")}
             </>
           ) : busy ? (
-            "执行中…"
+            lfT("执行中…", "Running...")
           ) : draft.proposal ? (
-            draft.tool === "issues_save" ? "建需求并走 LOOP" : "走 LOOP"
+            draft.tool === "issues_save" ? lfT("建需求并走 LOOP", "Create requirement and run LOOP") : lfT("走 LOOP", "Run as LOOP")
           ) : (
-            `确认${summary.title}`
+            lfT(`确认${summary.title}`, `Confirm: ${summary.title}`)
           )}
         </button>
       ) : null}
@@ -428,7 +429,7 @@ export function DraftCard({
             disabled={busy}
             onClick={() => decide("declined")}
           >
-            {draft.proposal.timing === "start" ? "让 AI 助手自己做" : "不需要"}
+            {draft.proposal.timing === "start" ? lfT("让 AI 助手自己做", "Let the assistant handle it") : lfT("不需要", "Not needed")}
           </button>
           <button
             type="button"
@@ -436,7 +437,7 @@ export function DraftCard({
             disabled={busy}
             onClick={() => decide("muted")}
           >
-            本会话不再建议
+            {lfT("本会话不再建议", "Don't suggest again in this conversation")}
           </button>
         </div>
       ) : null}
@@ -458,8 +459,8 @@ export function DraftCard({
           }}
         >
           {context.issueId === savedIssue.id
-            ? "已关联到当前会话"
-            : "关联到当前会话"}
+            ? lfT("已关联到当前会话", "Linked to this conversation")
+            : lfT("关联到当前会话", "Link to this conversation")}
         </button>
       ) : null}
     </div>
@@ -526,11 +527,11 @@ export default function SidePanel({
   async function action(kind) {
     setError("");
     if (!projectId) {
-      setError("请先点右上角的项目名称选择或绑定项目。");
+      setError(lfT("请先点右上角的项目名称选择或绑定项目。", "Select or bind a project first using the project name at the top right."));
       return;
     }
     if (!workflowId || !name.trim()) {
-      setError("请填写名称并选择流程模板。");
+      setError(lfT("请填写名称并选择流程模板。", "Enter a name and choose a flow template."));
       return;
     }
     setBusy(true);
@@ -554,7 +555,7 @@ export default function SidePanel({
           throw Error(
             response.error?.message ||
               response.result?.content?.[0]?.text ||
-              "创建失败",
+              lfT("创建失败", "Create failed"),
           );
         setWorkflowId(id);
       } else {
@@ -586,9 +587,9 @@ export default function SidePanel({
     }
   }
   return (
-    <aside className="side-panel" aria-label="产物与 LOOP">
+    <aside className="side-panel" aria-label={lfT("产物与 LOOP", "Artifacts and LOOPs")}>
       <header className="panel-tabs">
-        <SlidingTabs aria-label="右侧面板">
+        <SlidingTabs aria-label={lfT("右侧面板", "Side panel")}>
           <button
             role="tab"
             aria-selected={tab === "files"}
@@ -598,7 +599,7 @@ export default function SidePanel({
             }}
           >
             <Folder size={14} />
-            产物
+            {lfT("产物", "Artifacts")}
             {artifacts.length ? (
               <span className="count">{artifacts.length}</span>
             ) : null}
@@ -615,7 +616,7 @@ export default function SidePanel({
             LOOP
           </button>
         </SlidingTabs>
-        <IconButton label="关闭侧边栏" onClick={onClose}>
+        <IconButton label={lfT("关闭侧边栏", "Close sidebar")} onClick={onClose}>
           <X size={17} />
         </IconButton>
       </header>
@@ -623,7 +624,7 @@ export default function SidePanel({
         {selected ? (
           <>
             <button className="back-link" onClick={() => setSelected(null)}>
-              ← 所有产物
+              {lfT("← 所有产物", "← All artifacts")}
             </button>
             <ArtifactPreview
               artifact={selected}
@@ -641,19 +642,18 @@ export default function SidePanel({
         ) : tab === "files" ? (
           <>
             <div className="panel-heading">
-              <h2>会话产物</h2>
+              <h2>{lfT("会话产物", "Conversation artifacts")}</h2>
               <small>
                 {chat.projects.find((p) => p.id === projectId)?.name ||
-                  "个人对话"}
+                  lfT("个人对话", "Personal conversation")}
               </small>
             </div>
             {!artifacts.length ? (
               <div className="panel-empty">
                 <File size={28} />
-                <h3>产物会显示在这里</h3>
+                <h3>{lfT("产物会显示在这里", "Artifacts show up here")}</h3>
                 <p>
-                  对话中的图片、文件、图表、代码和 LOOP
-                  草稿会自动汇集，点击即可查看。
+                  {lfT("对话中的图片、文件、图表、代码和 LOOP 草稿会自动汇集，点击即可查看。", "Images, files, charts, code and LOOP drafts from the conversation are collected here. Click one to view it.")}
                 </p>
               </div>
             ) : (
@@ -690,40 +690,40 @@ export default function SidePanel({
           <>
             <div className="panel-heading">
               <h2>LOOP</h2>
-              <IconButton label="刷新 LOOP 与运行" onClick={() => void load()}>
+              <IconButton label={lfT("刷新 LOOP 与运行", "Refresh LOOPs and runs")} onClick={() => void load()}>
                 <RefreshCw size={16} />
               </IconButton>
             </div>
             <label className="field">
-              项目
+              {lfT("项目", "Project")}
               <div className="project-static">
                 <Folder size={14} />
                 {chat.projects.find((p) => p.id === projectId)?.name ||
-                  "尚未绑定项目"}
+                  lfT("尚未绑定项目", "No project bound yet")}
               </div>
             </label>
             <label className="field">
-              名称
+              {lfT("名称", "Name")}
               <input
-                placeholder="新流程或这次要做的事"
+                placeholder={lfT("新流程或这次要做的事", "A new flow or what to do this time")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
             <label className="field">
-              说明
+              {lfT("说明", "Description")}
               <textarea
                 rows={3}
-                placeholder="派发时会成为需求说明"
+                placeholder={lfT("派发时会成为需求说明", "Becomes the requirement description when dispatched")}
                 value={detail}
                 onChange={(e) => setDetail(e.target.value)}
               />
             </label>
             <label className="field">
-              流程模板
+              {lfT("流程模板", "Flow template")}
               <HarnessSelect
                 value={workflowId}
-                ariaLabel="流程模板"
+                ariaLabel={lfT("流程模板", "Flow template")}
                 onChange={(e) => setWorkflowId(e.target.value)}
                 options={workflows.map((w) => ({ value: w.id, label: w.name }))}
               />
@@ -736,19 +736,19 @@ export default function SidePanel({
                     id: "workflow-" + workflowId,
                     name:
                       workflows.find((w) => w.id === workflowId)?.name ||
-                      "LOOP 定义",
+                      lfT("LOOP 定义", "LOOP definition"),
                     kind: "sop",
                     content: JSON.stringify(
                       workflows.find((w) => w.id === workflowId),
                       null,
                       2,
                     ),
-                    source: "项目 LOOP",
+                    source: lfT("项目 LOOP", "Project LOOP"),
                   })
                 }
               >
                 <ChevronRight size={14} />
-                查看 LOOP 定义
+                {lfT("查看 LOOP 定义", "View LOOP definition")}
               </button>
             ) : null}
             <div className="button-row">
@@ -757,7 +757,7 @@ export default function SidePanel({
                 className="quiet-button"
                 onClick={() => action("clone")}
               >
-                创建 LOOP
+                {lfT("创建 LOOP", "Create LOOP")}
               </button>
               <button
                 disabled={busy}
@@ -765,7 +765,7 @@ export default function SidePanel({
                 onClick={() => action("dispatch")}
               >
                 <Play size={13} />
-                {busy ? "处理中…" : "派发 LOOP"}
+                {busy ? lfT("处理中…", "Working...") : lfT("派发 LOOP", "Dispatch LOOP")}
               </button>
             </div>
             {error ? (
@@ -774,7 +774,7 @@ export default function SidePanel({
               </p>
             ) : null}
             <section className="panel-section">
-              <h3>聊天生成的操作草稿</h3>
+              <h3>{lfT("聊天生成的操作草稿", "Action drafts from chat")}</h3>
               {artifacts
                 .filter((a) => a.kind === "sop")
                 .map((a) => (
@@ -791,12 +791,12 @@ export default function SidePanel({
                 ))}
               {!artifacts.some((a) => a.kind === "sop") ? (
                 <p className="muted">
-                  在聊天中描述要创建或派发的 LOOP，草稿将在这里等待确认。
+                  {lfT("在聊天中描述要创建或派发的 LOOP，草稿将在这里等待确认。", "Describe the LOOP to create or dispatch in chat. The draft will wait here for your confirmation.")}
                 </p>
               ) : null}
             </section>
             <section className="panel-section">
-              <h3>项目运行</h3>
+              <h3>{lfT("项目运行", "Project runs")}</h3>
               {runs.map((run) => (
                 <button
                   className="run-row"
@@ -814,7 +814,7 @@ export default function SidePanel({
                 </button>
               ))}
               {!runs.length ? (
-                <p className="muted">这个项目暂时没有运行。</p>
+                <p className="muted">{lfT("这个项目暂时没有运行。", "This project has no runs yet.")}</p>
               ) : null}
             </section>
             {openRun ? (
@@ -828,7 +828,7 @@ export default function SidePanel({
                         ?.name || id}
                       <small>{loopRunStatusLabel(node, { step: true })}</small>
                     </summary>
-                    <pre>{node.output || "暂无输出"}</pre>
+                    <pre>{node.output || lfT("暂无输出", "No output yet")}</pre>
                   </details>
                 ))}
                 {openRun.artifacts?.map((a) => (
@@ -840,7 +840,7 @@ export default function SidePanel({
                         ...a,
                         mimeType: a.mediaType,
                         kind: a.mediaType === "image/svg+xml" ? "svg" : "code",
-                        source: "LOOP 运行产物",
+                        source: lfT("LOOP 运行产物", "LOOP run artifacts"),
                         url: `/api/runs/${encodeURIComponent(openRun.id)}/artifacts/${encodeURIComponent(a.id)}`,
                       })
                     }

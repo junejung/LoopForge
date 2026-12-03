@@ -3,6 +3,7 @@
 // graph and its build animation; this surface owns the conversation and talks
 // to the canvas only through the window messages below.
 import { parseReply } from "./api.js";
+import { lfT } from "./i18n.js";
 
 export const SURFACE = "sop-designer";
 export const MODEL_KEY = "agentflow.orchestratorModel";
@@ -22,14 +23,14 @@ export const PLACE = "agentflow-sop-designer-place"; // {draft}
 export const RESET = "agentflow-sop-designer-reset";
 
 export const SCENARIOS = [
-  ["需求交付 · 澄清到放行", "搭一条需求交付流程：需求澄清、方案设计、编码实现、代码评审、人工放行，按顺序连起来"],
-  ["缺陷修复 · 定位到确认", "搭一条缺陷修复流程：定位问题、修改代码、跑单测和 lint、人工确认"],
-  ["发布前检查 · 变更清单", "搭一条发布前检查：整理变更说明、回归检查、人工批准发布"],
-  ["PR 评审 · 自动预审", "搭一条 PR 评审流程：读取变更、AI 预审给出问题清单、人工复核"],
-  ["前后端并行开发", "搭一条流程：需求拆解后，前端实现和后端实现并行，再汇合做联调测试和人工验收"],
-  ["技术方案评审", "搭一条技术方案流程：调研现状、输出方案文档、架构评审、人工拍板"],
-  ["线上问题复盘", "搭一条复盘流程：收集日志与时间线、根因分析、改进项整理、人工确认"],
-  ["文档与测试补齐", "搭一条流程：阅读代码、补充单元测试、补充接口文档、评审"],
+  [lfT("需求交付 · 澄清到放行", "Requirement delivery · clarify to release"), lfT("搭一条需求交付流程：需求澄清、方案设计、编码实现、代码评审、人工放行，按顺序连起来", "Build a requirement delivery flow: requirement clarification, solution design, implementation, code review, then manual release, connected in that order")],
+  [lfT("缺陷修复 · 定位到确认", "Bug fix · locate to confirm"), lfT("搭一条缺陷修复流程：定位问题、修改代码、跑单测和 lint、人工确认", "Build a bug fix flow: locate the problem, change the code, run unit tests and lint, then manual confirmation")],
+  [lfT("发布前检查 · 变更清单", "Pre-release check · change list"), lfT("搭一条发布前检查：整理变更说明、回归检查、人工批准发布", "Build a pre-release check: write up the changes, run regression checks, then manual approval to release")],
+  [lfT("PR 评审 · 自动预审", "PR review · automated pre-review"), lfT("搭一条 PR 评审流程：读取变更、AI 预审给出问题清单、人工复核", "Build a PR review flow: read the changes, have AI pre-review and list the issues, then manual review")],
+  [lfT("前后端并行开发", "Parallel frontend and backend"), lfT("搭一条流程：需求拆解后，前端实现和后端实现并行，再汇合做联调测试和人工验收", "Build a flow where the requirement is broken down, frontend and backend are implemented in parallel, then merged for integration testing and manual acceptance")],
+  [lfT("技术方案评审", "Technical design review"), lfT("搭一条技术方案流程：调研现状、输出方案文档、架构评审、人工拍板", "Build a technical design flow: survey the current state, write the design document, run an architecture review, then manual sign-off")],
+  [lfT("线上问题复盘", "Production incident review"), lfT("搭一条复盘流程：收集日志与时间线、根因分析、改进项整理、人工确认", "Build a postmortem flow: collect logs and the timeline, analyze the root cause, list improvements, then manual confirmation")],
+  [lfT("文档与测试补齐", "Docs and test gaps"), lfT("搭一条流程：阅读代码、补充单元测试、补充接口文档、评审", "Build a flow: read the code, add unit tests, add API docs, then review")],
 ];
 
 export function scenarioPage(page, size = 4) {
@@ -75,10 +76,11 @@ export function replyDraft(message) {
 }
 
 export function draftSummary(draft) {
-  if (draft.tool === "agents_save") return "角色草稿 · " + draft.body.name;
+  if (draft.tool === "agents_save") return lfT("角色草稿", "Role draft") + " · " + draft.body.name;
   const nodes = Array.isArray(draft?.body?.nodes) ? draft.body.nodes.length : 0;
   const edges = Array.isArray(draft?.body?.edges) ? draft.body.edges.length : 0;
-  return `${draft?.body?.name || "LOOP 草稿"} · ${nodes} 个节点 · ${edges} 条连线`;
+  const name = draft?.body?.name || lfT("LOOP 草稿", "LOOP draft");
+  return lfT(`${name} · ${nodes} 个节点 · ${edges} 条连线`, `${name} · ${nodes} ${nodes === 1 ? "step" : "steps"} · ${edges} ${edges === 1 ? "connection" : "connections"}`);
 }
 
 export function requestId() {
@@ -100,7 +102,7 @@ export function beginOnCanvas(target, self = window, timeout = 3000) {
       if (event.source !== target || event.origin !== self.location.origin) return;
       if (event.data?.type === BEGUN && event.data.requestId === id) done(event.data);
     };
-    const timer = setTimeout(() => done({ ok: false, error: "画布没有响应，请刷新页面后重试" }), timeout);
+    const timer = setTimeout(() => done({ ok: false, error: lfT("画布没有响应，请刷新页面后重试", "The canvas is not responding. Refresh the page and try again") }), timeout);
     self.addEventListener("message", onMessage);
     target.postMessage({ type: BEGIN, requestId: id }, self.location.origin);
   });

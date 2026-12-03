@@ -1,25 +1,25 @@
 import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const { apiMock, writeMock } = vi.hoisted(() => {
   const baseSession = {
     id: "s1",
-    title: "会话一",
+    title: "Conversation one",
     projectId: "p1",
     model: "m1",
     effort: "",
     updatedAt: "2026-01-01T00:00:00Z",
-    messages: [{ role: "user", content: "原消息" }],
+    messages: [{ role: "user", content: "original message" }],
   };
   const apiMock = vi.fn(async (path, options) => {
     if (options?.method === "DELETE") return {};
     if (path === "/mcp")
       return { result: { structuredContent: { data: { id: "saved" } } } };
     if (path === "/api/auth/current") return { user: { id: 1, loginName: "tester", codeBuddyApiKeyConfigured: true } };
-    if (path === "/api/projects") return [{ id: "p1", name: "项目一", ownerId: 1, members: [1] }];
+    if (path === "/api/projects") return [{ id: "p1", name: "Project one", ownerId: 1, members: [1] }];
     if (path === "/api/assistant/models?executor=codex") return { default: "default", models: [{ id: "default", name: "CLI default", family: "gpt" }, { id: "gpt-5", name: "GPT-5", family: "gpt", efforts: ["high", "xhigh"] }] };
     if (path === "/api/assistant/models") return {
-      default: "m1", sponsoredModel: "m1", models: [{ id: "m1", name: "模型一", effort: true }],
+      default: "m1", sponsoredModel: "m1", models: [{ id: "m1", name: "Model one", effort: true }],
       engines: [{ id: "codebuddy", configured: true }, { id: "codex", configured: true }, { id: "claude-code", configured: false }],
     };
     if (path === "/api/users") return [{ id: 1, loginName: "tester", codeBuddyApiKeyConfigured: true }];
@@ -47,6 +47,7 @@ vi.mock("../src/api.js", async (original) => ({
   newId: () => "new-session",
 }));
 
+import { setLang } from "../src/i18n.js";
 import { useChat } from "../src/useChat.js";
 import { writeComposerPreference } from "../src/composer-preferences.js";
 import {
@@ -58,6 +59,8 @@ import { useArtifactPanelLayout } from "../src/useArtifactPanelLayout.js";
 import { useConversationRuns } from "../src/runs.js";
 
 describe("conversation hooks", () => {
+  afterEach(() => setLang("en"));
+
   test("refreshes environments after returning from sandbox creation", async () => {
     const { result } = renderHook(() => useChat());
     await waitFor(() => expect(result.current.ready).toBe(true));
@@ -119,14 +122,14 @@ describe("conversation hooks", () => {
       if (path.includes("/generation")) return Promise.reject(Object.assign(Error(), { status: 404 }));
       if (path.startsWith("/api/assistant/sessions/existing")) return {
         id: "existing", projectId: "", titleGenerated: true, model: "legacy-model",
-        messages: [{ role: "assistant", model: "legacy-model", content: "已保存的回复" }],
+        messages: [{ role: "assistant", model: "legacy-model", content: "saved reply" }],
       };
       return original(path, options);
     });
     try {
       history.replaceState({}, "", "/?session=existing");
       const { result } = renderHook(useChat);
-      await waitFor(() => expect(result.current.session?.messages[0].content).toBe("已保存的回复"));
+      await waitFor(() => expect(result.current.session?.messages[0].content).toBe("saved reply"));
       expect(result.current.ready).toBe(false);
       const writes = writeMock.mock.calls.length;
       act(() => window.dispatchEvent(new MessageEvent("message", {
@@ -183,14 +186,14 @@ describe("conversation hooks", () => {
     let releaseFull;
     const listGate = new Promise((resolve) => { releaseList = resolve; });
     const fullGate = new Promise((resolve) => { releaseFull = resolve; });
-    const messages = Array.from({ length: 45 }, (_, index) => ({ role: "user", content: `第${index}轮` }));
+    const messages = Array.from({ length: 45 }, (_, index) => ({ role: "user", content: `round ${index}` }));
     apiMock.mockImplementation((path, options) => {
-      if (path === "/api/assistant/sessions") return listGate.then(() => [{ id: "long", title: "长会话" }]);
+      if (path === "/api/assistant/sessions") return listGate.then(() => [{ id: "long", title: "Long conversation" }]);
       if (path === "/api/assistant/sessions/long?view=recent") return {
         id: "long", messagesPartial: true, messages: messages.slice(-40),
       };
       if ((path.split("?")[0] === "/api/assistant/sessions/long")) return fullGate.then(() => ({ id: "long", messages }));
-      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("生成不存在"), { status: 404 }));
+      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("generation not found"), { status: 404 }));
       return original(path, options);
     });
     try {
@@ -200,10 +203,10 @@ describe("conversation hooks", () => {
       expect(result.current.sessions).toEqual([]);
       await waitFor(() => expect(result.current.session?.messages).toHaveLength(40));
       await waitFor(() => expect(result.current.replyStatePending).toBe(false));
-      expect(result.current.session.messages[0].content).toBe("第5轮");
+      expect(result.current.session.messages[0].content).toBe("round 5");
       expect(result.current.session.messagesPartial).toBe(true);
-      await act(async () => expect(await result.current.send({ text: "还不能发" })).toBe(false));
-      expect(result.current.error).toContain("更早的对话");
+      await act(async () => expect(await result.current.send({ text: "cannot send yet" })).toBe(false));
+      expect(result.current.error).toContain("Earlier messages");
       releaseFull();
       await waitFor(() => expect(result.current.session?.messages).toHaveLength(45));
       expect(result.current.session.messagesPartial).toBeFalsy();
@@ -224,14 +227,14 @@ describe("conversation hooks", () => {
     const messages = Array.from({ length: 46 }, (_, index) => ({
       role: index % 2 ? "assistant" : "user", content: `MSG-${String(index).padStart(3, "0")}`,
     }));
-    const stored = { id: "long", title: "长会话", updatedAt: "2026-11-27T00:00:00Z", messages };
+    const stored = { id: "long", title: "Long conversation", updatedAt: "2026-11-27T00:00:00Z", messages };
     apiMock.mockImplementation((path, options) => {
-      if (path === "/api/assistant/sessions") return Promise.resolve([{ id: "long", title: "长会话" }]);
+      if (path === "/api/assistant/sessions") return Promise.resolve([{ id: "long", title: "Long conversation" }]);
       if (path === "/api/assistant/sessions/long?view=recent") return Promise.resolve({
         ...stored, messagesPartial: true, messages: messages.slice(-40),
       });
       if (path === "/api/assistant/sessions/long?view=transcript") return fullGate.then(() => structuredClone(stored));
-      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("生成不存在"), { status: 404 }));
+      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("generation not found"), { status: 404 }));
       return original(path, options);
     });
     writeMock.mockImplementation((path, body, method) =>
@@ -247,10 +250,10 @@ describe("conversation hooks", () => {
       writeMock.mockClear();
       await act(async () => expect(await result.current.edit(38, "EDITED")).toBeNull());
       await act(async () => expect(await result.current.edit(38, "FORKED", true)).toBeNull());
-      expect(result.current.error).toContain("更早的对话");
+      expect(result.current.error).toContain("Earlier messages");
       await act(async () => {
-        await expect(result.current.decideProposal(39, 0, "accepted")).rejects.toThrow("更早的对话");
-        await expect(result.current.applyDraft(39, 0)).rejects.toThrow("更早的对话");
+        await expect(result.current.decideProposal(39, 0, "accepted")).rejects.toThrow("Earlier messages");
+        await expect(result.current.applyDraft(39, 0)).rejects.toThrow("Earlier messages");
       });
       expect(writeMock).not.toHaveBeenCalled();
 
@@ -286,7 +289,7 @@ describe("conversation hooks", () => {
     ["chooses knowledge", (chat) => chat.saveKnowledgeRefs([{ connectorId: "kb-1", id: "doc-1" }]),
       (session) => expect(session.knowledgeRefs).toEqual([{ connectorId: "kb-1", id: "doc-1" }])],
     ["links an issue", (chat) => chat.linkIssue("CRL-1"), (session) => expect(session.issueId).toBe("CRL-1")],
-    ["renames the conversation", (chat) => chat.rename("long", "改过的标题"), (session) => expect(session.title).toBe("改过的标题")],
+    ["renames the conversation", (chat) => chat.rename("long", "Renamed title"), (session) => expect(session.title).toBe("Renamed title")],
   ])("a late full read keeps what the user saved when it %s on the recent tail", async (_, change, check) => {
     const original = apiMock.getMockImplementation();
     const originalWrite = writeMock.getMockImplementation();
@@ -295,7 +298,7 @@ describe("conversation hooks", () => {
     const messages = Array.from({ length: 46 }, (_, index) => ({
       role: index % 2 ? "assistant" : "user", content: `MSG-${String(index).padStart(3, "0")}`,
     }));
-    let stored = { id: "long", title: "长会话", projectId: "", updatedAt: "2026-11-27T00:00:00.000Z", messages };
+    let stored = { id: "long", title: "Long conversation", projectId: "", updatedAt: "2026-11-27T00:00:00.000Z", messages };
     apiMock.mockImplementation((path, options) => {
       if (path === "/api/assistant/sessions") return Promise.resolve([{ id: "long", title: stored.title }]);
       if (path === "/api/assistant/sessions/long?view=recent") return Promise.resolve({
@@ -306,7 +309,7 @@ describe("conversation hooks", () => {
         const snapshot = structuredClone(stored);
         return fullGate.then(() => snapshot);
       }
-      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("生成不存在"), { status: 404 }));
+      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("generation not found"), { status: 404 }));
       return original(path, options);
     });
     writeMock.mockImplementation((path, body, method) => {
@@ -355,25 +358,25 @@ describe("conversation hooks", () => {
   test("drops the recent tail when the server refuses the full transcript", async () => {
     const original = apiMock.getMockImplementation();
     let fullReads = 0;
-    const messages = Array.from({ length: 45 }, (_, index) => ({ role: "user", content: `第${index}轮` }));
+    const messages = Array.from({ length: 45 }, (_, index) => ({ role: "user", content: `round ${index}` }));
     apiMock.mockImplementation((path, options) => {
       if (path === "/api/assistant/sessions/gone?view=recent") return Promise.resolve({
         id: "gone", messagesPartial: true, messages: messages.slice(-40),
       });
       if (path === "/api/assistant/sessions/gone?view=transcript") {
         fullReads++;
-        return Promise.reject(Object.assign(Error("对话不存在"), { status: 404 }));
+        return Promise.reject(Object.assign(Error("conversation not found"), { status: 404 }));
       }
-      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("生成不存在"), { status: 404 }));
+      if (path.includes("/generation")) return Promise.reject(Object.assign(Error("generation not found"), { status: 404 }));
       return original(path, options);
     });
     try {
       history.replaceState({}, "", "/?session=gone");
       const { result } = renderHook(useChat);
-      await waitFor(() => expect(result.current.error).toBe("对话不存在"));
+      await waitFor(() => expect(result.current.error).toBe("conversation not found"));
       expect(result.current.session).toBeNull();
       expect(fullReads).toBe(1);
-      await act(async () => expect(await result.current.send({ text: "不能发" })).toBe(false));
+      await act(async () => expect(await result.current.send({ text: "cannot send" })).toBe(false));
     } finally {
       apiMock.mockImplementation(original);
     }
@@ -397,7 +400,7 @@ describe("conversation hooks", () => {
     expect(result.current.sponsored).toBe(false);
     act(() => result.current.setExecutor("unknown"));
     expect(result.current.executor).toBe("codex");
-    await act(() => result.current.send({ text: "你好" }));
+    await act(() => result.current.send({ text: "hello" }));
     expect(writeMock).toHaveBeenCalledWith(
       "/api/assistant/generations",
       expect.objectContaining({ executor: "codex", model: "gpt-5", effort: "" }),
@@ -431,7 +434,7 @@ describe("conversation hooks", () => {
       const { result, unmount } = renderHook(useChat);
       await waitFor(() => expect(result.current.ready).toBe(true));
       expect(result.current).toMatchObject({ executor: "", executors: [], model: "" });
-      await act(async () => expect(await result.current.send({ text: "第一条消息" })).toBe(false));
+      await act(async () => expect(await result.current.send({ text: "first message" })).toBe(false));
       expect(writeMock).not.toHaveBeenCalled();
       unmount();
 
@@ -503,7 +506,7 @@ describe("conversation hooks", () => {
         clientRequestId: accepted && !superseded ? submitted.clientRequestId : "another-members-request",
       };
       if (submitted && (path.split("?")[0] === "/api/assistant/sessions/s1")) {
-        if (transcriptUnavailable) throw Object.assign(Error("记录暂不可用"), { status: 503 });
+        if (transcriptUnavailable) throw Object.assign(Error("transcript unavailable"), { status: 503 });
         if (superseded) return { ...(await originalAPI(path, options)), recentClientRequestIds: [submitted.clientRequestId] };
       }
       return originalAPI(path, options);
@@ -511,7 +514,7 @@ describe("conversation hooks", () => {
     writeMock.mockImplementation((path, body, method) => {
       if (path !== "/api/assistant/generations") return originalWrite(path, body, method);
       submitted = body;
-      return Promise.reject(new TypeError("发送响应丢失"));
+      return Promise.reject(new TypeError("send response lost"));
     });
     try {
       const { result } = renderHook(useChat);
@@ -520,9 +523,9 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current).toMatchObject({
         session: expect.objectContaining({ id: "s1" }), replyStatePending: false,
       }));
-      await act(async () => expect(await result.current.send({ text: "这条消息必须正确确认" })).toBe(accepted));
+      await act(async () => expect(await result.current.send({ text: "this message must be acknowledged correctly" })).toBe(accepted));
       expect(submitted.clientRequestId).toBeTruthy();
-      if (!accepted) expect(result.current.error).toBe("发送响应丢失");
+      if (!accepted) expect(result.current.error).toBe("send response lost");
     } finally {
       apiMock.mockImplementation(originalAPI);
       writeMock.mockImplementation(originalWrite);
@@ -550,7 +553,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.ready).toBe(true));
       act(() => result.current.open("s1"));
       await waitFor(() => expect(reportPrevious).toBeTypeOf("function"), { timeout: 3500 });
-      await act(async () => expect(await result.current.send({ text: "新的问题" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "a new question" })).toBe(true));
       expect(result.current.generation?.id).toBe(running.id);
       await act(async () => reportPrevious());
       expect(result.current).toMatchObject({ generation: running, busy: true });
@@ -567,7 +570,7 @@ describe("conversation hooks", () => {
     const session = {
       id: "s1", titleGenerated: true, model: "codex:gpt-5.5", executor: "codex", effort: "max",
       executionTarget: { pool: "runner", runnerId: "codex-runner" },
-      messages: [{ role: "user", content: "原消息" }],
+      messages: [{ role: "user", content: "original message" }],
     };
     let loadCatalog;
     apiMock.mockImplementation(async (path, options) => {
@@ -589,15 +592,15 @@ describe("conversation hooks", () => {
       }));
       await waitFor(() => expect(loadCatalog).toBeTypeOf("function"));
       let request;
-      act(() => { request = result.current.send({ text: "保留我的思考强度" }); });
+      act(() => { request = result.current.send({ text: "keep my reasoning effort" }); });
       await act(async () => {
         loadCatalog();
         expect(await request).toBe(false);
       });
-      expect(result.current.error).toContain("请重新选择");
+      expect(result.current.error).toContain("Choose again");
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/generations", expect.anything());
       act(() => result.current.setEffort("high"));
-      await act(async () => expect(await result.current.send({ text: "保留我的思考强度" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "keep my reasoning effort" })).toBe(true));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         executor: "codex", model: "gpt-5.5", effort: "high",
       }));
@@ -652,7 +655,7 @@ describe("conversation hooks", () => {
       act(() => result.current.setEffort("low"));
       await act(() => result.current.selectMachine(localRunner.id));
       act(() => result.current.setEffort("high"));
-      await act(async () => expect(await result.current.send({ text: "使用账号登录" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "sign in with the account" })).toBe(true));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         executor, model: accountModelID, effort: "high",
         executionTarget: { pool: "runner", runnerId: localRunner.id },
@@ -701,7 +704,7 @@ describe("conversation hooks", () => {
       const reloaded = renderHook(useChat);
       await waitFor(() => expect(reloaded.result.current.session?.id).toBe("s1"));
       expect(reloaded.result.current).toMatchObject({ model: "m2", effort: "high" });
-      await act(() => reloaded.result.current.send({ text: "继续原会话" }));
+      await act(() => reloaded.result.current.send({ text: "continue the original conversation" }));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         sessionId: "s1", model: "m2", effort: "high",
       }));
@@ -713,8 +716,8 @@ describe("conversation hooks", () => {
   test("restores model choices before polling the generation of an opened transcript", async () => {
     const original = apiMock.getMockImplementation();
     const stored = {
-      id: "s1", title: "会话", titleGenerated: true, model: "m1", executor: "codebuddy",
-      messages: [{ role: "user", content: "原消息" }],
+      id: "s1", title: "Conversation", titleGenerated: true, model: "m1", executor: "codebuddy",
+      messages: [{ role: "user", content: "original message" }],
     };
     let initial, reads = 0;
     apiMock.mockImplementation((path, options) => {
@@ -736,11 +739,11 @@ describe("conversation hooks", () => {
       await act(async () => initial());
       await waitFor(() => expect(result.current.replyStatePending).toBe(false));
       expect(result.current).toMatchObject({ model: "m2", effort: "high" });
-      await act(() => result.current.send({ text: "继续" }));
+      await act(() => result.current.send({ text: "continue" }));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         sessionId: "s1", model: "m2", effort: "high",
       }));
-      expect(result.current.session.messages.at(-1)?.content).toBe("继续");
+      expect(result.current.session.messages.at(-1)?.content).toBe("continue");
     } finally {
       initial?.();
       apiMock.mockImplementation(original);
@@ -777,7 +780,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.machinesReady).toBe(true));
       await act(() => result.current.selectProject("p1"));
       let sending;
-      act(() => { sending = result.current.send({ text: "第一条消息" }); });
+      act(() => { sending = result.current.send({ text: "first message" }); });
       await waitFor(() => expect(completePending).toBeTypeOf("function"));
       if (delay === "first save after reopening the draft") {
         act(() => result.current.open("s1"));
@@ -824,7 +827,7 @@ describe("conversation hooks", () => {
       const { result } = renderHook(useChat);
       await waitFor(() => expect(result.current.machinesReady).toBe(true));
       let sending;
-      act(() => { sending = result.current.send({ text: "原草稿", approvalMode: "auto" }); });
+      act(() => { sending = result.current.send({ text: "original draft", approvalMode: "auto" }); });
       await waitFor(() => expect(completeCheck).toBeTypeOf("function"));
       act(() => result.current.open("s1"));
       await waitFor(() => expect(result.current.session?.id).toBe("s1"));
@@ -835,10 +838,10 @@ describe("conversation hooks", () => {
       const requests = writeMock.mock.calls.filter(([path]) => path === "/api/assistant/generations");
       expect(requests).toHaveLength(1);
       expect(requests[0][1]).toMatchObject({
-        sessionId: "new-session", approvalMode: "auto", messages: [expect.objectContaining({ content: "原草稿" })],
+        sessionId: "new-session", approvalMode: "auto", messages: [expect.objectContaining({ content: "original draft" })],
       });
       expect(result.current).toMatchObject({
-        activeId: "s1", session: { id: "s1", messages: [expect.objectContaining({ content: "原消息" })] },
+        activeId: "s1", session: { id: "s1", messages: [expect.objectContaining({ content: "original message" })] },
       });
     } finally {
       completeCheck?.();
@@ -853,7 +856,7 @@ describe("conversation hooks", () => {
       if (path === "/api/assistant/models?executor=codex")
         return new Promise((_, reject) => { rejectCatalog = reject; });
       if ((path.split("?")[0] === "/api/assistant/sessions/s1"))
-        return Promise.resolve({ id: "s1", executor: "codex", model: "codex:historical", messages: [{ role: "user", content: "原消息" }] });
+        return Promise.resolve({ id: "s1", executor: "codex", model: "codex:historical", messages: [{ role: "user", content: "original message" }] });
       if (path === "/api/assistant/sessions/s1/generation")
         return Promise.resolve({ id: "another-turn", status: "running" });
       return original(path, options);
@@ -864,16 +867,16 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.model).toBe("codex:historical"));
       await waitFor(() => expect(rejectCatalog).toBeTypeOf("function"));
       let sending;
-      act(() => { sending = result.current.send({ text: "继续" }); });
+      act(() => { sending = result.current.send({ text: "continue" }); });
       await act(async () => {
-        rejectCatalog(Error("目录加载失败"));
+        rejectCatalog(Error("catalog load failed"));
         expect(await sending).toBe(false);
       });
-      expect(result.current.error).toBe("目录加载失败");
+      expect(result.current.error).toBe("catalog load failed");
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/generations", expect.anything());
       expect(apiMock).not.toHaveBeenCalledWith("/api/assistant/sessions/s1/generation");
     } finally {
-      rejectCatalog?.(Error("目录加载失败"));
+      rejectCatalog?.(Error("catalog load failed"));
       apiMock.mockImplementation(original);
     }
   });
@@ -950,7 +953,7 @@ describe("conversation hooks", () => {
       act(() => view.result.current.setExecutor("pi"));
       await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/api/assistant/models?executor=pi"));
       expect(view.result.current.models).toEqual([]);
-      await act(async () => expect(await view.result.current.send({ text: "开始" })).toBe(false));
+      await act(async () => expect(await view.result.current.send({ text: "start" })).toBe(false));
       expect(writeMock).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -998,7 +1001,7 @@ describe("conversation hooks", () => {
       act(() => view.result.current.setEffort(""));
       expect(view.result.current.effort).toBe("");
       act(() => view.result.current.setEffort("low"));
-      await act(() => view.result.current.send({ text: "使用低思考强度" }));
+      await act(() => view.result.current.send({ text: "use low reasoning effort" }));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         model: "agy:claude-sonnet-5-5-medium", effort: "low", executionTarget: { pool: "runner", runnerId: "mac" },
       }));
@@ -1019,7 +1022,7 @@ describe("conversation hooks", () => {
     const session = {
       id: "legacy-agy", executor: "agy", model: "agy:gemini-3.8-flash-high", effort: "",
       executionTarget: { pool: "runner", runnerId: "mac" },
-      messages: [{ role: "user", content: "原消息" }, { role: "assistant", content: "原回复", model: "agy:gemini-3.8-flash-high" }],
+      messages: [{ role: "user", content: "original message" }, { role: "assistant", content: "original reply", model: "agy:gemini-3.8-flash-high" }],
     };
     apiMock.mockImplementation(async (path, options) => {
       if (path === "/api/runners?mine=1") return [
@@ -1039,11 +1042,11 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(view.result.current.ready).toBe(true));
       act(() => view.result.current.open(session.id));
       await waitFor(() => expect(view.result.current.models.map(model => model.id)).toEqual(["agy:gemini-3.8-flash-low"]));
-      await act(async () => expect(await view.result.current.send({ text: "继续" })).toBe(false));
-      expect(view.result.current.error).toContain("请重新选择模型");
+      await act(async () => expect(await view.result.current.send({ text: "continue" })).toBe(false));
+      expect(view.result.current.error).toContain("Choose another model");
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/generations", expect.anything());
       act(() => view.result.current.setModel("agy:gemini-3.8-flash-low"));
-      await act(async () => expect(await view.result.current.send({ text: "继续" })).toBe(true));
+      await act(async () => expect(await view.result.current.send({ text: "continue" })).toBe(true));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         sessionId: session.id, model: "agy:gemini-3.8-flash-low", effort: "",
       }));
@@ -1087,16 +1090,16 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(completeProbe).toBeTypeOf("function"));
       expect(result.current.model).toBe(gemini);
       let request;
-      act(() => { request = result.current.send({ text: "不要换模型" }); });
+      act(() => { request = result.current.send({ text: "do not change the model" }); });
       await act(async () => {
         completeProbe();
         expect(await request).toBe(false);
       });
-      expect(result.current.error).toContain("请重新选择");
+      expect(result.current.error).toContain("Choose again");
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/sessions/new-session", expect.anything(), "PUT");
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/generations", expect.anything());
       act(() => result.current.setModel(claude));
-      await act(async () => expect(await result.current.send({ text: "确认新模型" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "confirm the new model" })).toBe(true));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         model: claude, executionTarget: { pool: "runner", runnerId: "runner-b" },
       }));
@@ -1121,7 +1124,7 @@ describe("conversation hooks", () => {
     const stored = {
       id: "agy-session", executor: "agy", model,
       executionTarget: { pool: "runner", runnerId: "mac" },
-      messages: [{ role: "user", content: "原消息" }],
+      messages: [{ role: "user", content: "original message" }],
     };
     const runners = [{
       id: "mac", status: "online", ownerUserId: 1,
@@ -1152,7 +1155,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.session?.id).toBe(action === "send" ? stored.id : "s1"));
       if (!slowMachines) await waitFor(() => expect(result.current.machinesReady).toBe(true));
       let request;
-      act(() => { request = action === "send" ? result.current.send({ text: "继续" }) : result.current.regenerate(stored); });
+      act(() => { request = action === "send" ? result.current.send({ text: "continue" }) : result.current.regenerate(stored); });
       if (completeMachines) await act(async () => completeMachines());
       await waitFor(() => expect(completeCatalog).toBeTypeOf("function"));
       expect(writeMock).not.toHaveBeenCalledWith("/api/assistant/generations", expect.anything());
@@ -1211,7 +1214,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.modelDetails.efforts).toEqual(["low", "xhigh"]), { timeout: 3500 });
       act(() => result.current.setEffort("xhigh"));
       expect(result.current.effort).toBe("xhigh");
-      await act(() => result.current.send({ text: "验证强度" }));
+      await act(() => result.current.send({ text: "verify effort" }));
       expect(writeMock).toHaveBeenCalledWith(
         "/api/assistant/generations", expect.objectContaining({ executor: "cursor", model: "cursor:widget", effort: "xhigh" }),
       );
@@ -1221,8 +1224,8 @@ describe("conversation hooks", () => {
   });
 
   test.each([
-    [false, "请先在个人配置中配置自己的 CodeBuddy API Key"],
-    [true, "当前 CLI 暂无可用模型，请在个人配置中获取或添加模型。"],
+    [false, "Set up your own CodeBuddy API Key in Personal settings first"],
+    [true, "This CLI has no models available. Fetch or add models in Personal settings."],
   ])("blocks sends without a usable CodeBuddy model (key configured: %s)", async (configured, message) => {
     localStorage.removeItem("loopforge.assistant.executor");
     const original = apiMock.getMockImplementation();
@@ -1240,7 +1243,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.ready && result.current.machinesReady).toBe(true));
       expect(result.current.models).toEqual([]);
       expect(result.current.model).toBe("");
-      await act(async () => expect(await result.current.send({ text: "草稿" })).toBe(false));
+      await act(async () => expect(await result.current.send({ text: "draft" })).toBe(false));
       expect(result.current.error).toBe(message);
       expect(writeMock).not.toHaveBeenCalled();
     } finally {
@@ -1265,11 +1268,11 @@ describe("conversation hooks", () => {
       const { result } = renderHook(useChat);
       await waitFor(() => expect(result.current.ready && result.current.machinesReady).toBe(true));
       configured = true;
-      await act(async () => expect(await result.current.send({ text: "草稿" })).toBe(false));
-      expect(result.current.error).toContain("正在刷新模型列表");
+      await act(async () => expect(await result.current.send({ text: "draft" })).toBe(false));
+      expect(result.current.error).toContain("model list is refreshing");
       expect(writeMock).not.toHaveBeenCalled();
       await waitFor(() => expect(result.current.model).toBe("deepseek-v4.1-flash"));
-      await act(async () => expect(await result.current.send({ text: "草稿" })).toBe(true));
+      await act(async () => expect(await result.current.send({ text: "draft" })).toBe(true));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         executor: "codebuddy", model: "deepseek-v4.1-flash",
       }));
@@ -1288,7 +1291,7 @@ describe("conversation hooks", () => {
     const original = apiMock.getMockImplementation();
     const saved = {
       id: "s1", projectId: "p1", executor: "codebuddy", model: savedModel,
-      messages: [{ role: "user", content: "继续" }],
+      messages: [{ role: "user", content: "continue" }],
     };
     apiMock.mockImplementation((path, options) => {
       if (path === "/api/assistant/models") return Promise.resolve({
@@ -1327,7 +1330,7 @@ describe("conversation hooks", () => {
       const { result } = renderHook(() => useChat());
       await waitFor(() => expect(result.current.ready).toBe(true));
       expect(result.current.sponsored).toBe(true);
-      expect(result.current.modelCredentialSource).toBe("平台共享模型");
+      expect(result.current.modelCredentialSource).toBe("Platform-shared model");
       expect(result.current.sponsoredModels).toEqual(["glm-5.1", "kimi-k2.6"]);
       expect(result.current.model).toBe("glm-5.1");
       let accepted;
@@ -1337,8 +1340,8 @@ describe("conversation hooks", () => {
       act(() => { accepted = result.current.setModel("claude-opus-5"); });
       expect(accepted).toBe(false);
       expect(result.current.model).toBe("kimi-k2.6");
-      expect(result.current.error).toContain("glm-5.1、kimi-k2.6");
-      expect(result.current.error).toContain("选择已配置个人凭据的执行器");
+      expect(result.current.error).toContain("glm-5.1, kimi-k2.6");
+      expect(result.current.error).toContain("choose an executor with personal credentials configured");
     } finally {
       apiMock.mockImplementation(original);
     }
@@ -1351,8 +1354,8 @@ describe("conversation hooks", () => {
     apiMock.mockImplementation(async (path, options) => {
       if (path === "/api/assistant/models") {
         const models = [
-          { id: "default", name: "CLI 默认模型" },
-          { id: "m1", name: "模型一", efforts: ["low"] },
+          { id: "default", name: "CLI default model" },
+          { id: "m1", name: "Model one", efforts: ["low"] },
           { id: "claude-opus-5.5", name: "Opus", efforts: ["max"] },
         ];
         if (personalCodexCatalog)
@@ -1367,7 +1370,7 @@ describe("conversation hooks", () => {
       expect(first.result.current.models.map((m) => m.id)).toEqual(["m1", "claude-opus-5.5"]);
       expect(first.result.current.model).toBe("m1");
       act(() => first.result.current.setEffort("low"));
-      await act(() => first.result.current.send({ text: "运行第一个可用模型" }));
+      await act(() => first.result.current.send({ text: "run the first available model" }));
       expect(writeMock).toHaveBeenCalledWith(
         "/api/assistant/generations",
         expect.objectContaining({ model: "m1", effort: "low" }),
@@ -1382,7 +1385,7 @@ describe("conversation hooks", () => {
       act(() => first.result.current.newChat());
       expect(first.result.current.model).toBe("claude-opus-5.5");
       expect(first.result.current.effort).toBe("max");
-      await act(() => first.result.current.send({ text: "你好" }));
+      await act(() => first.result.current.send({ text: "hello" }));
       expect(writeMock).toHaveBeenCalledWith(
         "/api/assistant/generations",
         expect.objectContaining({ model: "claude-opus-5.5", effort: "max" }),
@@ -1430,7 +1433,7 @@ describe("conversation hooks", () => {
   test("regenerating after an edit follows the composer's approval mode", async () => {
     const { result } = renderHook(() => useChat());
     await waitFor(() => expect(result.current.ready).toBe(true));
-    const stored = { id: "s1", projectId: "p1", model: "m1", messages: [{ role: "user", content: "修改" }] };
+    const stored = { id: "s1", projectId: "p1", model: "m1", messages: [{ role: "user", content: "edited" }] };
     await act(() => result.current.regenerate(stored, "assisted"));
     expect(writeMock).toHaveBeenLastCalledWith("/api/assistant/generations", expect.objectContaining({ approvalMode: "assisted" }));
     await act(() => result.current.regenerate(stored, "bogus"));
@@ -1442,7 +1445,7 @@ describe("conversation hooks", () => {
     const originalWrite = writeMock.getMockImplementation();
     const main = {
       id: "main", executor: "codex", model: "codex:gpt-main",
-      messages: [{ role: "user", content: "修改" }],
+      messages: [{ role: "user", content: "edited" }],
     };
     apiMock.mockImplementation((path, options) => {
       if (path === "/api/assistant/models") return Promise.resolve({
@@ -1468,7 +1471,7 @@ describe("conversation hooks", () => {
       await waitFor(() => expect(result.current.session?.id).toBe("s1"));
 
       const { edit, regenerate } = result.current;
-      await act(async () => regenerate(await edit(0, "修改"), "assisted"));
+      await act(async () => regenerate(await edit(0, "edited"), "assisted"));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         sessionId: main.id, executor: "codex", model: "codex:gpt-alternate", effort: "high",
         approvalMode: "assisted",
@@ -1483,7 +1486,7 @@ describe("conversation hooks", () => {
     const original = apiMock.getMockImplementation();
     const fork = {
       id: "fork", parentSessionId: "s1", executor: "codex", model: "gpt-5", effort: "high",
-      messages: [{ role: "user", content: "修改" }],
+      messages: [{ role: "user", content: "edited" }],
     };
     const parent = { ...fork, id: "s1", parentSessionId: undefined, executor: "codex" };
     apiMock.mockImplementation((path, options) => {
@@ -1513,7 +1516,7 @@ describe("conversation hooks", () => {
     localStorage.removeItem("loopforge.assistant.executor");
     const original = apiMock.getMockImplementation();
     const codexSession = {
-      id: "s9", title: "Codex 会话", projectId: "p1", executor: "codex", model: "codex:gpt-5.6-sol", effort: "high",
+      id: "s9", title: "Codex conversation", projectId: "p1", executor: "codex", model: "codex:gpt-5.6-sol", effort: "high",
       updatedAt: "2026-01-01T00:00:00Z",
       messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "ok", model: "codex:gpt-5.6-sol" }],
     };
@@ -1529,7 +1532,7 @@ describe("conversation hooks", () => {
       expect(result.current.model).toBe("codex:gpt-5.6-sol");
       expect(result.current.effort).toBe("high");
       expect(result.current.modelDetails.efforts).toEqual(["high"]);
-      await act(() => result.current.send({ text: "继续" }));
+      await act(() => result.current.send({ text: "continue" }));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations", expect.objectContaining({
         model: "codex:gpt-5.6-sol", effort: "high",
       }));
@@ -1547,7 +1550,7 @@ describe("conversation hooks", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     await act(() => result.current.selectSandbox("business-docker"));
     expect(result.current.sandboxProfileId).toBe("business-docker");
-    await act(() => result.current.send({ text: "改代码" }));
+    await act(() => result.current.send({ text: "change the code" }));
     expect(writeMock).toHaveBeenCalledWith("/api/assistant/sessions/new-session", expect.objectContaining({ sandboxProfileId: "business-docker" }), "PUT");
   });
 
@@ -1567,7 +1570,7 @@ describe("conversation hooks", () => {
       expect(result.current.activeId).toBeNull();
       expect(location.search).not.toContain("session=");
       expect(writeMock).not.toHaveBeenCalled();
-      await act(() => result.current.send({text:"开始"}));
+      await act(() => result.current.send({text:"start"}));
       expect(writeMock).toHaveBeenCalledWith("/api/assistant/generations",expect.objectContaining({executionTarget:{pool:"runner",runnerId:"mac"}}));
       await act(async () => expect(await result.current.selectMachine("")).toBe(false));
     } finally {
@@ -1587,8 +1590,8 @@ describe("conversation hooks", () => {
     try {
       const {result}=renderHook(()=>useChat());
       await waitFor(()=>expect(result.current.ready).toBe(true));
-      await act(async()=>expect(await result.current.send({text:"开始"})).toBe(false));
-      expect(result.current.error).toBe("执行机器仍在加载，请稍后发送。");
+      await act(async()=>expect(await result.current.send({text:"start"})).toBe(false));
+      expect(result.current.error).toBe("The runner is still loading. Try sending again in a moment.");
       expect(writeMock).not.toHaveBeenCalled();
       await act(async()=>{release({runnerId:"mac"});});
       await waitFor(()=>expect(result.current.defaultRunnerId).toBe("mac"));
@@ -1600,14 +1603,14 @@ describe("conversation hooks", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.sessions).toHaveLength(1);
 
-    await act(() => result.current.send({ text: "新问题" }));
+    await act(() => result.current.send({ text: "new question" }));
     expect(writeMock).toHaveBeenCalledWith(
       "/api/assistant/generations",
       expect.objectContaining({ messages: expect.any(Array) }),
     );
     act(() => result.current.setModel("m1"));
     await act(() => result.current.selectProject("p1"));
-    await act(() => result.current.rename("s1", "新标题"));
+    await act(() => result.current.rename("s1", "New title"));
     await act(() => result.current.archive("s1", true));
     await act(() => result.current.remove("s1"));
     await act(() => result.current.linkIssue("ISSUE-1"));
@@ -1618,7 +1621,7 @@ describe("conversation hooks", () => {
     const path = "/api/assistant/sessions/s1";
     const originalAPI = apiMock.getMockImplementation();
     const originalWrite = writeMock.getMockImplementation();
-    const stale = { id: "s1", title: "旧名字", titleGenerated: true, projectId: "", messages: [{ role: "user", content: "问题" }] };
+    const stale = { id: "s1", title: "Old name", titleGenerated: true, projectId: "", messages: [{ role: "user", content: "question" }] };
     apiMock.mockImplementation(async (url, options) => url.split("?")[0] === path ? structuredClone(stale)
       : url === "/api/assistant/sessions" ? [stale] : originalAPI(url, options));
     let bound;
@@ -1626,7 +1629,7 @@ describe("conversation hooks", () => {
       if (url !== path || method !== "PUT") return originalWrite(url, body, method);
       // What the request carries over the wire.
       bound = JSON.parse(JSON.stringify(body));
-      return { ...stale, ...bound, title: "另一台设备的新名字", titleEdited: true, titleGenerated: false };
+      return { ...stale, ...bound, title: "New name from another device", titleEdited: true, titleGenerated: false };
     });
     try {
       const { result } = renderHook(useChat);
@@ -1637,7 +1640,7 @@ describe("conversation hooks", () => {
       expect(bound).toMatchObject({ id: "s1", projectId: "p1" });
       // Binding leaves the transcript to the server, which keeps the stored one.
       for (const field of ["title", "titleEdited", "titleGenerated", "messages"]) expect(bound).not.toHaveProperty(field);
-      expect(result.current.session).toMatchObject({ title: "另一台设备的新名字", projectId: "p1" });
+      expect(result.current.session).toMatchObject({ title: "New name from another device", projectId: "p1" });
     } finally {
       apiMock.mockImplementation(originalAPI);
       writeMock.mockImplementation(originalWrite);
@@ -1649,11 +1652,11 @@ describe("conversation hooks", () => {
     const original = apiMock.getMockImplementation();
     const old = {
       id: "s1",
-      title: "上次手动设置的名称",
+      title: "Previously set name",
       titleEdited: true,
-      messages: [{ role: "user", content: "问题" }],
+      messages: [{ role: "user", content: "question" }],
     };
-    const finished = { ...old, messages: [...old.messages, { role: "assistant", content: "回答" }] };
+    const finished = { ...old, messages: [...old.messages, { role: "assistant", content: "answer" }] };
     let finishReply = false;
     let delayList = false;
     let replyRequested = false;
@@ -1682,20 +1685,20 @@ describe("conversation hooks", () => {
       finishReply = true;
       await waitFor(() => expect(replyRequested).toBe(true));
 
-      await act(() => result.current.rename("s1", "新的名称"));
-      expect(writeMock).toHaveBeenCalledWith(path + "/title", { title: "新的名称" }, "PUT");
-      expect(result.current.session).toMatchObject({ title: "新的名称", messages: old.messages });
-      expect(result.current.sessions[0].title).toBe("新的名称");
+      await act(() => result.current.rename("s1", "New name"));
+      expect(writeMock).toHaveBeenCalledWith(path + "/title", { title: "New name" }, "PUT");
+      expect(result.current.session).toMatchObject({ title: "New name", messages: old.messages });
+      expect(result.current.sessions[0].title).toBe("New name");
 
       await act(async () => {
         releaseList([old]);
         await refresh;
         delayList = false;
-        serverTitle = "新的名称";
+        serverTitle = "New name";
         releaseReply(finished);
       });
-      expect(result.current.session).toMatchObject({ title: "新的名称", messages: finished.messages });
-      expect(result.current.sessions[0].title).toBe("新的名称");
+      expect(result.current.session).toMatchObject({ title: "New name", messages: finished.messages });
+      expect(result.current.sessions[0].title).toBe("New name");
     } finally {
       apiMock.mockImplementation(original);
       releaseList([]);
@@ -1708,9 +1711,9 @@ describe("conversation hooks", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     act(() => result.current.open("s1"));
     await waitFor(() => expect(result.current.session?.id).toBe("s1"));
-    await act(() => result.current.edit(0, "修改", true));
+    await act(() => result.current.edit(0, "edited", true));
     await act(() => result.current.regenerate({
-      id: "s1", projectId: "p1", model: "m1", messages: [{ role: "user", content: "修改" }],
+      id: "s1", projectId: "p1", model: "m1", messages: [{ role: "user", content: "edited" }],
     }));
     await act(() => result.current.stop());
     apiMock.mockResolvedValueOnce({
@@ -1718,13 +1721,13 @@ describe("conversation hooks", () => {
       projectId: "p1",
       messages: [{
         role: "assistant",
-        content: JSON.stringify({ message: "确认", drafts: [{ tool: "issues_save", body: { title: "需求" } }] }),
+        content: JSON.stringify({ message: "confirm", drafts: [{ tool: "issues_save", body: { title: "Requirement" } }] }),
       }],
     });
     await act(() => result.current.applyDraft(0, 0, { approved: true }));
     const mcp = apiMock.mock.calls.find(([path]) => path === "/mcp");
     expect(mcp[1].headers).toEqual({ "x-agentflow-chat-session": "s1" });
-    expect(JSON.parse(mcp[1].body).params).toMatchObject({ name: "issues_save", arguments: { body: { title: "需求" } } });
+    expect(JSON.parse(mcp[1].body).params).toMatchObject({ name: "issues_save", arguments: { body: { title: "Requirement" } } });
     act(() => result.current.newChat());
     expect(result.current.activeId).toBeNull();
   });
@@ -1743,7 +1746,7 @@ describe("conversation hooks", () => {
         projectId: "p1",
         messages: [{
           role: "assistant",
-          content: JSON.stringify({ message: "确认", drafts: [{ tool: "projects_save", body: { id: "okr", name: "OKR系统" } }] }),
+          content: JSON.stringify({ message: "confirm", drafts: [{ tool: "projects_save", body: { id: "okr", name: "OKR system" } }] }),
         }],
       });
       const projectLoads = () => apiMock.mock.calls.filter(([path]) => path === "/api/projects").length;
@@ -1764,22 +1767,22 @@ describe("conversation hooks", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     act(() => result.current.open("s1"));
     await waitFor(() => expect(result.current.session?.id).toBe("s1"));
-    const draft = { tool: "issues_dispatch", path: { id: "i1" }, proposal: { reason: "走 LOOP", timing: "start" } };
+    const draft = { tool: "issues_dispatch", path: { id: "i1" }, proposal: { reason: "go through LOOP", timing: "start" } };
     const withDraft = (extra = {}) => ({
       id: "s1",
       projectId: "p1",
-      messages: [{ role: "assistant", content: JSON.stringify({ message: "建议", drafts: [{ ...draft, ...extra }] }) }],
+      messages: [{ role: "assistant", content: JSON.stringify({ message: "suggestion", drafts: [{ ...draft, ...extra }] }) }],
     });
     const original = writeMock.getMockImplementation();
     const mcpCalls = () => apiMock.mock.calls.filter(([path]) => path === "/mcp");
     try {
       writeMock.mockImplementation((path, body, method) =>
         path.endsWith("/proposals")
-          ? Promise.reject(Object.assign(Error("这条建议已经处理过"), { status: 409 }))
+          ? Promise.reject(Object.assign(Error("This suggestion was already handled"), { status: 409 }))
           : original(path, body, method),
       );
       apiMock.mockResolvedValueOnce(withDraft());
-      await act(() => expect(result.current.applyDraft(0, 0, { approved: true })).rejects.toThrow("已经处理过"));
+      await act(() => expect(result.current.applyDraft(0, 0, { approved: true })).rejects.toThrow("already handled"));
       expect(mcpCalls()).toHaveLength(0);
 
       writeMock.mockImplementation((path, body, method) =>
@@ -1804,16 +1807,16 @@ describe("conversation hooks", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     act(() => result.current.open("s1"));
     await waitFor(() => expect(result.current.session?.id).toBe("s1"));
-    const draft = { tool: "issues_dispatch", path: { id: "i1" }, proposal: { reason: "走 LOOP", timing: "start" } };
+    const draft = { tool: "issues_dispatch", path: { id: "i1" }, proposal: { reason: "go through LOOP", timing: "start" } };
     const withDraft = (value) => ({
       ...result.current.session,
-      messages: [{ role: "assistant", content: JSON.stringify({ message: "建议", drafts: [value] }) }],
+      messages: [{ role: "assistant", content: JSON.stringify({ message: "suggestion", drafts: [value] }) }],
     });
     act(() => result.current.setSession(withDraft(draft)));
     const latest = withDraft({ ...draft, decision });
     apiMock.mockResolvedValueOnce(latest);
 
-    await act(() => expect(result.current.applyDraft(0, 0, { approved: true })).rejects.toThrow("这条建议已经处理过"));
+    await act(() => expect(result.current.applyDraft(0, 0, { approved: true })).rejects.toThrow("This suggestion has already been handled"));
 
     expect(apiMock).not.toHaveBeenCalledWith("/mcp", expect.anything());
     expect(writeMock).not.toHaveBeenCalled();
@@ -1824,7 +1827,7 @@ describe("conversation hooks", () => {
     history.replaceState({}, "", "/?localPreview=1");
     vi.useFakeTimers();
     const real = {
-      user: { id: 1, loginName: "tester", chineseName: "测试" },
+      user: { id: 1, loginName: "tester", chineseName: "Test user" },
       ready: true, activeId: null, sessions: [], projectId: "", model: "m1",
       open: vi.fn(), newChat: vi.fn(), setError: vi.fn(), setModel: vi.fn(),
       setSession: vi.fn(), send: vi.fn(), stop: vi.fn(), rename: vi.fn(),
@@ -1837,14 +1840,14 @@ describe("conversation hooks", () => {
     expect(isLocalConversation(local.id)).toBe(true);
     act(() => result.current.open(local.id));
     expect(result.current.local).toBe(true);
-    await act(() => result.current.send({ text: "请总结", attachments: [], references: [] }));
+    await act(() => result.current.send({ text: "please summarize", attachments: [], references: [] }));
     await act(() => vi.advanceTimersByTimeAsync(700));
     expect(result.current.session.messages.at(-1).role).toBe("assistant");
-    await act(() => result.current.rename(local.id, "重命名"));
+    await act(() => result.current.rename(local.id, "renamed"));
     await act(() => result.current.linkIssue("ISSUE-2"));
-    await act(() => result.current.edit(0, "修改本地消息", false));
+    await act(() => result.current.edit(0, "edit local message", false));
     let forked;
-    await act(async () => { forked = await result.current.edit(0, "创建分支", true); });
+    await act(async () => { forked = await result.current.edit(0, "create branch", true); });
     await act(() => result.current.regenerate(forked));
     await act(() => result.current.stop());
     await act(() => result.current.selectProject("p1"));
@@ -1929,9 +1932,9 @@ describe("conversation hooks", () => {
   test("surfaces command failures without throwing from chat actions", async () => {
     const { result } = renderHook(() => useChat());
     await waitFor(() => expect(result.current.ready).toBe(true));
-    writeMock.mockRejectedValueOnce(new Error("保存失败"));
+    writeMock.mockRejectedValueOnce(new Error("save failed"));
     await act(() => result.current.archive("s1", true));
-    apiMock.mockRejectedValueOnce(new Error("删除失败"));
+    apiMock.mockRejectedValueOnce(new Error("delete failed"));
     await act(() => result.current.remove("s1"));
     expect(result.current.ready).toBe(true);
   });
@@ -1953,9 +1956,9 @@ describe("conversation hooks", () => {
       if (path === "/api/auth/current")
         return { user: { id: 1, loginName: "tester", codeBuddyApiKeyConfigured: true } };
       if (path === "/api/projects")
-        return [{ id: "p1", name: "项目一", ownerId: 1, members: [1] }];
+        return [{ id: "p1", name: "Project one", ownerId: 1, members: [1] }];
       if (path === "/api/assistant/models")
-        return { default: "m1", sponsoredModel: "m1", models: [{ id: "m1", name: "模型一" }] };
+        return { default: "m1", sponsoredModel: "m1", models: [{ id: "m1", name: "Model one" }] };
       if (path === "/api/users")
         return [{ id: 1, loginName: "tester", codeBuddyApiKeyConfigured: true }];
       if (path === "/api/assistant/sessions") return [];
@@ -1971,12 +1974,12 @@ describe("conversation hooks", () => {
         return {
           id: "g-stream",
           status: "running",
-          events: [{ sequence: 1, data: { kind: "answer", text: "部分" } }],
+          events: [{ sequence: 1, data: { kind: "answer", text: "Partial" } }],
         };
       if (path.startsWith("/api/assistant/sessions/"))
         return {
-          id: "s1", title: "流式会话", projectId: "p1", model: "m1",
-          messages: [{ role: "user", content: "开始" }],
+          id: "s1", title: "Streaming conversation", projectId: "p1", model: "m1",
+          messages: [{ role: "user", content: "start" }],
         };
       return [];
     });
@@ -2002,25 +2005,25 @@ describe("conversation hooks", () => {
         data: JSON.stringify({
           id: "g-stream",
           status: "completed",
-          events: [{ sequence: 2, full: true, data: { kind: "answer", text: "完成" } }],
+          events: [{ sequence: 2, full: true, data: { kind: "answer", text: " answer" } }],
         }),
       });
     });
     await waitFor(() => expect(result.current.generation?.status).toBe("completed"));
-    expect(result.current.live.answer).toBe("部分完成");
+    expect(result.current.live.answer).toBe("Partial answer");
     unmount();
     delete globalThis.EventSource;
   });
 
   test("replaces a new prompt title with the background summary without touching messages", async () => {
-    const prompt = "请帮我把积分商城的需求、缺口和验收标准整理出来";
+    const prompt = "Please organize the requirements, gaps and acceptance criteria for the points mall";
     const original = apiMock.getMockImplementation();
     let summarized = false;
     apiMock.mockImplementation(async (path, options) => {
       if ((path.split("?")[0] === "/api/assistant/sessions/s1")) {
         const messages = [{ role: "user", content: prompt }];
         if (!summarized) return { id: "s1", title: prompt.slice(0, 36), projectId: "p1", model: "m1", messages };
-        return { id: "s1", title: "积分商城梳理", titleGenerated: true, messages: [] };
+        return { id: "s1", title: "Points mall review", titleGenerated: true, messages: [] };
       }
       return original(path, options);
     });
@@ -2029,7 +2032,7 @@ describe("conversation hooks", () => {
       const { result, unmount } = renderHook(() => useChat());
       await waitFor(() => expect(result.current.session?.title).toBe(prompt.slice(0, 36)));
       summarized = true;
-      await waitFor(() => expect(result.current.session?.title).toBe("积分商城梳理"), { timeout: 5000 });
+      await waitFor(() => expect(result.current.session?.title).toBe("Points mall review"), { timeout: 5000 });
       expect(result.current.session.titleGenerated).toBe(true);
       expect(result.current.session.messages).toEqual([{ role: "user", content: prompt }]);
       unmount();

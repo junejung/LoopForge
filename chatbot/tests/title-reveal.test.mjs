@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { titleRevealTiming, shouldRevealTitle } from "../src/title-reveal.js";
 
 test("a short title keeps the 16ms cadence and finishes within half a second", () => {
+  // i18n:zh-fixture: CJK titles are split per character
   const timing = titleRevealTiming("排查登录接口偶发五百错误");
   assert.equal(timing.chars.length, 12);
   assert.equal(timing.step, 16);
@@ -11,21 +12,24 @@ test("a short title keeps the 16ms cadence and finishes within half a second", (
 });
 
 test("long titles compress the cadence but never below 10ms per character", () => {
+  // i18n:zh-fixture: CJK titles are split per character
   const long = titleRevealTiming("字".repeat(52));
   assert.ok(long.step < 16);
   assert.ok(long.total <= 900);
-  const huge = titleRevealTiming("字".repeat(300));
+  const huge = titleRevealTiming("字".repeat(300)); // i18n:zh-fixture
   assert.equal(huge.step, 10);
 });
 
 test("titles split by code point so emoji and full-width marks stay whole and spaces survive", () => {
+  // i18n:zh-fixture: full-width marks and CJK characters must stay whole
   const { chars } = titleRevealTiming("周报 整理 📝✨（一）");
   assert.deepEqual(chars, ["周", "报", " ", "整", "理", " ", "📝", "✨", "（", "一", "）"]);
 });
 
 test("an empty title reveals the placeholder", () => {
-  assert.equal(titleRevealTiming("").chars.join(""), "新对话");
-  assert.equal(titleRevealTiming(undefined).chars.join(""), "新对话");
+  assert.equal(titleRevealTiming("").chars.join(""), "New conversation");
+  assert.equal(titleRevealTiming(undefined).chars.join(""), "New conversation");
+  // i18n:zh-fixture: one CJK character is a single reveal step
   assert.equal(titleRevealTiming("一").total, 260);
 });
 

@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { afterEach, test } from "vitest";
 import assert from "node:assert/strict";
 import {
   NOT_REPORTED,
@@ -8,6 +8,9 @@ import {
   messageSentAt,
   messageTimeLabel,
 } from "../src/message-info.js";
+import { setLang } from "../src/i18n.js";
+
+afterEach(() => setLang("en"));
 
 const row = (info, key) => info.rows.find((r) => r.key === key);
 
@@ -27,11 +30,11 @@ test("new replies show model, elapsed time and token totals", () => {
   assert.deepEqual(
     info.rows.map((r) => [r.label, r.value]),
     [
-      ["时间", "2026-10-31 04:04"],
-      ["Agent", "主 Bot"],
-      ["编码工具", "CodeBuddy"],
-      ["模型", "claude-opus-4-5"],
-      ["用时", "1分钟27秒"],
+      ["Time", "2026-10-31 04:04"],
+      ["Agent", "Main bot"],
+      ["Coding tool", "CodeBuddy"],
+      ["Model", "claude-opus-4-5"],
+      ["Duration", "1m 27s"],
     ],
   );
   assert.equal(info.total, 254233);
@@ -39,21 +42,21 @@ test("new replies show model, elapsed time and token totals", () => {
   assert.deepEqual(
     info.tokens.map((p) => [p.label, p.text, p.zero]),
     [
-      ["输入", "4", false],
-      ["输出", "493", false],
-      ["缓存读", "253,736", false],
-      ["缓存写", "0", true],
+      ["Input", "4", false],
+      ["Output", "493", false],
+      ["Cache read", "253,736", false],
+      ["Cache write", "0", true],
     ],
   );
 });
 
-test("legacy replies fall back to 「未上报」 without token details", () => {
+test("legacy replies fall back to Not reported without token details", () => {
   const info = messageInfo({
     createdAt: "2026-10-31T03:52:48",
-    speakerName: "前端顾问",
+    speakerName: "Frontend advisor",
   });
   assert.equal(row(info, "time").value, "2026-10-31 03:52");
-  assert.equal(row(info, "agent").value, "前端顾问");
+  assert.equal(row(info, "agent").value, "Frontend advisor");
   assert.equal(row(info, "tool").value, NOT_REPORTED);
   assert.equal(row(info, "model").value, NOT_REPORTED);
   assert.equal(row(info, "model").missing, true);
@@ -71,9 +74,9 @@ test("short replies and malformed values stay readable", () => {
     speakerName: " ",
     usage: { inputTokens: "12", outputTokens: -3 },
   });
-  assert.equal(row(info, "elapsed").value, "不到1秒");
+  assert.equal(row(info, "elapsed").value, "Under 1s");
   assert.equal(row(info, "model").value, NOT_REPORTED);
-  assert.equal(row(info, "agent").value, "主 Bot");
+  assert.equal(row(info, "agent").value, "Main bot");
   assert.equal(info.total, 12);
   assert.equal(fullTime("not a date"), NOT_REPORTED);
   assert.equal(formatTokens(1234567), "1,234,567");
@@ -81,7 +84,7 @@ test("short replies and malformed values stay readable", () => {
     messageInfo()
       .rows.map((r) => r.value)
       .slice(1, 3),
-    ["主 Bot", NOT_REPORTED],
+    ["Main bot", NOT_REPORTED],
   );
 });
 
@@ -111,11 +114,11 @@ test("coding tool follows each reply's CLI, with a session fallback for legacy r
 
 test("every message has a send time; legacy questions use their reply's start", () => {
   const messages = [
-    { role: "user", content: "旧问题", createdAt: "0001-01-01T00:00:00Z" },
+    { role: "user", content: "old question", createdAt: "0001-01-01T00:00:00Z" },
     { role: "assistant", startedAt: "2026-11-01T12:24:51", createdAt: "2026-11-01T12:25:36" },
-    { role: "user", content: "新问题", createdAt: "2026-11-01T12:30:00" },
+    { role: "user", content: "new question", createdAt: "2026-11-01T12:30:00" },
     { role: "assistant", createdAt: "2026-11-01T12:31:00" },
-    { role: "user", content: "未回复" },
+    { role: "user", content: "unanswered" },
   ];
   assert.equal(fullTime(messageSentAt(messages, 0)), "2026-11-01 12:24");
   assert.equal(fullTime(messageSentAt(messages, 1)), "2026-11-01 12:25");
@@ -131,4 +134,28 @@ test("time labels add the date only when it is not today", () => {
   assert.equal(messageTimeLabel(new Date(2026, 9, 31, 23, 59), now), "10-31 23:59");
   assert.equal(messageTimeLabel(new Date(2025, 11, 1, 8, 0), now), "2025-12-01 08:00");
   assert.equal(messageTimeLabel(null, now), "");
+});
+
+test("Chinese mode renders the card labels and durations in Chinese", () => {
+  setLang("zh");
+  const info = messageInfo({
+    startedAt: "2026-10-31T04:04:12",
+    createdAt: "2026-10-31T04:05:39",
+    model: "claude-opus-4-5",
+    usage: { inputTokens: 4, outputTokens: 493 },
+  });
+  assert.deepEqual(
+    info.rows.map((r) => [r.label, r.value]),
+    [
+      // i18n:zh-fixture: Chinese mode labels and duration format
+      ["时间", "2026-10-31 04:04"],
+      ["Agent", "主 Bot"],
+      // i18n:zh-fixture
+      ["编码工具", "CodeBuddy"],
+      ["模型", "claude-opus-4-5"],
+      ["用时", "1分钟27秒"],
+    ],
+  );
+  // The token labels are module constants fixed at load, so only the row labels switch in memory.
+  assert.equal(info.tokens.length, 4);
 });

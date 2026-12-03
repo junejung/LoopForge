@@ -7,16 +7,17 @@
 // the same changes the agent made without re-reading tool arguments.
 
 import "../../web/app/git-ssh.js";
+import { lfT } from "./i18n.js";
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/;
 
 const STATUS = {
-  A: { code: "A", label: "新增" },
-  M: { code: "M", label: "修改" },
-  D: { code: "D", label: "删除" },
-  R: { code: "R", label: "重命名" },
-  C: { code: "C", label: "复制" },
-  U: { code: "U", label: "冲突" },
+  A: { code: "A", label: lfT("新增", "Added") },
+  M: { code: "M", label: lfT("修改", "Modified") },
+  D: { code: "D", label: lfT("删除", "Deleted") },
+  R: { code: "R", label: lfT("重命名", "Renamed") },
+  C: { code: "C", label: lfT("复制", "Copied") },
+  U: { code: "U", label: lfT("冲突", "Conflict") },
 };
 
 export function statusLabel(code) {

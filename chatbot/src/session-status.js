@@ -1,17 +1,20 @@
+import { lfT } from "./i18n.js";
 const states = {
-  running: { state: "running", label: "正在回复", icon: "arc-spinner", busy: true },
+  running: { state: "running", label: lfT("正在回复", "Replying"), icon: "arc-spinner", busy: true },
   // An external write is paused until the speaker answers: a still clock, not
   // a spinner, because nothing is running while the turn waits for a person.
-  waiting_approval: { state: "waiting_approval", label: "待审批", icon: "pending-approval" },
-  // 回复结束不再画勾：侧栏只提示进行中、异常和待接话的状态，
-  // 避免每行都挂一个表示“已回复”的对勾。
-  completed: { state: "completed", label: "回复完成" },
-  failed: { state: "failed", label: "回复失败", icon: "alert" },
-  // 手动停止和回复完成一样是结束状态：侧栏不再挂停止方块，
-  // 否则被停过的会话会一直留着一个像“还能再点一次”的停止图标。
-  cancelled: { state: "cancelled", label: "已停止回复" },
-  interrupted: { state: "interrupted", label: "回复已中断", icon: "warning" },
-  idle: { state: "idle", label: "当前没有生成中的回复", icon: "chat" },
+  waiting_approval: { state: "waiting_approval", label: lfT("待审批", "Awaiting approval"), icon: "pending-approval" },
+  // A finished reply no longer draws a check mark: the sidebar only flags
+  // running, failed and waiting-for-the-reader states, so not every row
+  // carries a "replied" check.
+  completed: { state: "completed", label: lfT("回复完成", "Reply complete") },
+  failed: { state: "failed", label: lfT("回复失败", "Reply failed"), icon: "alert" },
+  // A manual stop is a finished state like a completed reply: the sidebar no
+  // longer shows a stop square, which would leave stopped conversations with
+  // an icon that looks clickable again.
+  cancelled: { state: "cancelled", label: lfT("已停止回复", "Reply stopped") },
+  interrupted: { state: "interrupted", label: lfT("回复已中断", "Reply interrupted"), icon: "warning" },
+  idle: { state: "idle", label: lfT("当前没有生成中的回复", "No reply in progress"), icon: "chat" },
 };
 
 // A generation describes a model reply, never the completion of a project/task.
@@ -30,7 +33,7 @@ export function sessionReplyStatus(session, { generation, busy = false, approval
 
 // A completed reply the reader has not opened yet carries a blue dot, as in
 // Codex; once read, a completed row is quiet again.
-const unreadState = { state: "unread", label: "有新回复未读", dot: true };
+const unreadState = { state: "unread", label: lfT("有新回复未读", "New reply unread"), dot: true };
 
 export function sidebarReplyStatus(status, unread = false) {
   return unread && status.state === "completed" ? unreadState : status;
@@ -40,9 +43,9 @@ export function sidebarReplyStatus(status, unread = false) {
 // LOOP, a run waiting for a person, or a failure. Finished runs stay quiet; the
 // title already says which LOOP they belong to.
 const runStates = {
-  running: { state: "running", label: "运行中" },
-  waiting: { state: "waiting", label: "待处理" },
-  failed: { state: "failed", label: "失败" },
+  running: { state: "running", label: lfT("运行中", "Running") },
+  waiting: { state: "waiting", label: lfT("待处理", "Needs action") },
+  failed: { state: "failed", label: lfT("失败", "Failed") },
 };
 
 export function runSessionState(session) {
@@ -56,7 +59,7 @@ export function runSessionState(session) {
 // run does, so its LOOP and run state are named here instead of in the row.
 export function sessionTooltip(session, { projectName = "", replyLabel = "" } = {}) {
   const run = Boolean(session?.shared && session?.runId);
-  const title = session?.displayTitle || session?.title || "新对话";
+  const title = session?.displayTitle || session?.title || lfT("新对话", "New conversation");
   const sop = run && session.sopName && !title.includes(session.sopName) ? session.sopName : "";
   return [title, projectName, sop, run ? session.runStatusLabel || replyLabel : replyLabel]
     .filter(Boolean)

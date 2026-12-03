@@ -16,6 +16,7 @@ import {
   nodeConversationItems,
 } from "./node-conversation.js";
 import { approvalWaitReason, loopRunStatusLabel, openLoopRun, runFailureGuidance } from "./runs.js";
+import { lfT } from "./i18n.js";
 export { loopRunStatus as runStatus } from "./runs.js";
 
 const GitBranch = (props) => <HarnessIcon name="workflow" {...props} />;
@@ -38,7 +39,7 @@ function runArtifact(run, artifact) {
   const path = artifact.path || artifact.name;
   const name = String(artifact.name || "").trim();
   const title = name && !/[\\/]/.test(name) && !/^[a-f0-9]{12,}(?:\.[a-z]+)?$/i.test(name)
-    ? name : String(path || "").split(/[\\/]/).filter(Boolean).at(-1) || "节点产物";
+    ? name : String(path || "").split(/[\\/]/).filter(Boolean).at(-1) || lfT("节点产物", "Step artifact");
   const kind = /\.html?$/i.test(path)
     ? "html"
     : /\.svg$/i.test(path)
@@ -52,7 +53,7 @@ function runArtifact(run, artifact) {
     kind,
     url: `/api/runs/${encodeURIComponent(run.id)}/artifacts/${encodeURIComponent(artifact.id)}`,
     mimeType: artifact.mediaType,
-    source: "节点产物",
+    source: lfT("节点产物", "Step artifact"),
   };
 }
 
@@ -91,22 +92,22 @@ function NodeDeliverables({ run, node, artifacts, onPreview }) {
         <FileText size={17} />
         <span>
           <strong>{file.name}</strong>
-          <small>{final ? "最终版 · " : ""}{artifact.attempt ? `第 ${artifact.attempt} 次执行 · ` : ""}{artifact.size} 字节</small>
+          <small>{final ? lfT("最终版 · ", "Final · ") : ""}{artifact.attempt ? lfT(`第 ${artifact.attempt} 次执行 · `, `Attempt ${artifact.attempt} · `) : ""}{lfT(`${artifact.size} 字节`, `${artifact.size} bytes`)}</small>
         </span>
-        <span className="node-deliverable-preview">预览 <ChevronRight size={14} /></span>
+        <span className="node-deliverable-preview">{lfT("预览", "Preview")} <ChevronRight size={14} /></span>
       </button>
     );
   }
   return (
     <div className="node-artifacts">
       {[...current.values()].map((artifact) => row(artifact, node.status === "succeeded"))}
-      {[[history, "历史快照"], [retrospectives, "执行复盘"]].map(([items, label]) => items.length ? (
+      {[[history, lfT("历史快照", "Snapshots")], [retrospectives, lfT("执行复盘", "Retrospectives")]].map(([items, label]) => items.length ? (
         <details className="node-artifact-history" key={label}>
           <summary>{label} · {items.length}</summary>
           {items.map((artifact) => row(artifact))}
         </details>
       ) : null)}
-      {!artifacts.length ? <p className="muted">这个节点尚未生成产物。</p> : null}
+      {!artifacts.length ? <p className="muted">{lfT("这个节点尚未生成产物。", "This step has not produced any artifacts yet.")}</p> : null}
     </div>
   );
 }
@@ -128,8 +129,8 @@ function NodeArtifact({ run, artifact, onPreview }) {
         className="node-artifact-open"
         onClick={() => onPreview(file)}
         onDoubleClick={image ? () => setZoom(true) : undefined}
-        title={image ? "单击预览，双击查看大图" : undefined}
-        aria-label={`预览 ${file.name}`}
+        title={image ? lfT("单击预览，双击查看大图", "Click to preview, double-click to enlarge") : undefined}
+        aria-label={lfT(`预览 ${file.name}`, `Preview ${file.name}`)}
       >
         {image ? <img src={file.url} alt={file.name} loading="lazy" /> : null}
         <span className="node-artifact-file">
@@ -137,7 +138,7 @@ function NodeArtifact({ run, artifact, onPreview }) {
           <span>
             <strong>{file.name}</strong>
             <small>
-              {image ? "图片" : "文件"}
+              {image ? lfT("图片", "Image") : lfT("文件", "File")}
               {file.size
                 ? ` · ${file.size < 1024 ? `${file.size} B` : `${Math.ceil(file.size / 1024)} KB`}`
                 : ""}
@@ -150,7 +151,7 @@ function NodeArtifact({ run, artifact, onPreview }) {
         className="icon-button node-artifact-download"
         href={file.url}
         download={file.name}
-        aria-label={`下载 ${file.name}`}
+        aria-label={lfT(`下载 ${file.name}`, `Download ${file.name}`)}
       >
         <Download size={15} />
       </a>
@@ -302,17 +303,17 @@ function NodeConversation({ run, node, definition, onPreview }) {
     <div className="node-conversation">
       {recovery ? (
         <article className="node-message node-message-assistant node-approval-reason">
-          <strong>执行恢复</strong>
+          <strong>{lfT("执行恢复", "Execution recovery")}</strong>
           <p>{recovery.reason}</p>
           <p>{recovery.next}</p>
-          <button type="button" className="quiet-button" onClick={() => openLoopRun(run.id)}>查看运行与恢复方式</button>
-          {node.error ? <details><summary>技术诊断</summary><pre>{node.error}</pre></details> : null}
+          <button type="button" className="quiet-button" onClick={() => openLoopRun(run.id)}>{lfT("查看运行与恢复方式", "View run and recovery options")}</button>
+          {node.error ? <details><summary>{lfT("技术诊断", "Technical details")}</summary><pre>{node.error}</pre></details> : null}
         </article>
       ) : null}
       {opening || handoffs.length ? (
         <article
           className="node-message node-message-user"
-          aria-label="收到的消息"
+          aria-label={lfT("收到的消息", "Received message")}
         >
           {opening ? <RichContent message={opening} /> : null}
           {handoffs.map((source) => (
@@ -344,7 +345,7 @@ function NodeConversation({ run, node, definition, onPreview }) {
         ) : item.type === "reply" ? (
           <article
             className="node-message node-message-assistant node-result"
-            aria-label="节点回复"
+            aria-label={lfT("节点回复", "Step reply")}
             key={item.key}
           >
             <RichContent
@@ -381,26 +382,26 @@ function NodeConversation({ run, node, definition, onPreview }) {
           disabled={loading}
           onClick={() => void loadRef.current?.()}
         >
-          {loading ? "正在读取完整会话…" : "加载更多执行记录"}
+          {loading ? lfT("正在读取完整会话…", "Loading the full conversation...") : lfT("加载更多执行记录", "Load more execution records")}
         </button>
       ) : null}
       {definition?.type === "approval" && node.status !== "pending" ? (
         <article
           className="node-message node-message-assistant node-approval-reason"
-          aria-label="人工门禁说明"
+          aria-label={lfT("人工门禁说明", "Approval gate explanation")}
         >
           <strong>
             {node.status === "waiting_approval"
-              ? "为什么需要人工确认"
-              : "人工门禁"}
+              ? lfT("为什么需要人工确认", "Why approval is needed")
+              : lfT("人工门禁", "Approval gate")}
           </strong>
           <p>{approvalWaitReason(run, node.nodeId || definition.id)}</p>
         </article>
       ) : !items.length && !loading ? (
         <p className="muted">
           {node.status === "pending"
-            ? "节点尚未开始。"
-            : "暂无可读取的执行记录。"}
+            ? lfT("节点尚未开始。", "This step has not started.")
+            : lfT("暂无可读取的执行记录。", "No execution records to show.")}
         </p>
       ) : null}
       {nodeReads.length > 0 ? (
@@ -454,20 +455,20 @@ export default function SopRunPanel({
   const artifacts = (run.artifacts || []).filter(
     (a) => !nodeId || a.nodeId === nodeId,
   );
-  const title = run.workflowSnapshot?.name || "LOOP 运行";
+  const title = run.workflowSnapshot?.name || lfT("LOOP 运行", "LOOP run");
   const Container = embedded ? "section" : "aside";
   return (
     <Container
       className={`${embedded ? "sop-run-embedded" : "side-panel"} sop-run-panel ${nodeId ? "node-conversation-view" : ""}`}
-      aria-label="LOOP 运行过程"
+      aria-label={lfT("LOOP 运行过程", "LOOP run progress")}
     >
       {!embedded ? (
         <header className="sop-panel-header">
           <span>
             <GitBranch size={16} />
-            LOOP 运行
+            {lfT("LOOP 运行", "LOOP run")}
           </span>
-          <IconButton label="关闭运行侧边栏" onClick={onClose}>
+          <IconButton label={lfT("关闭运行侧边栏", "Close run sidebar")} onClick={onClose}>
             <X size={16} />
           </IconButton>
         </header>
@@ -475,7 +476,7 @@ export default function SopRunPanel({
       <div className="sop-panel-scroll">
         {runs.length > 1 ? (
           <HarnessSelect
-            ariaLabel="选择会话关联运行"
+            ariaLabel={lfT("选择会话关联运行", "Choose a run linked to this conversation")}
             value={run.id}
             onChange={(e) => setRunId(e.target.value)}
             options={runs.map((r) => ({ value: r.id, label: r.workflowSnapshot?.name || r.id }))}
@@ -488,7 +489,7 @@ export default function SopRunPanel({
               {loopRunStatusLabel(run)}
             </span>
             <small>
-              {completed} / {nodes.length} 个节点已完成
+              {lfT(`${completed} / ${nodes.length} 个节点已完成`, `${completed} / ${nodes.length} steps done`)}
             </small>
             <div className="sop-progress">
               <i
@@ -503,7 +504,7 @@ export default function SopRunPanel({
           <>
             <button className="back-link" onClick={() => setArtifact(null)}>
               <ChevronLeft size={14} />
-              {tab === "conversation" ? "返回会话" : "返回节点产物"}
+              {tab === "conversation" ? lfT("返回会话", "Back to conversation") : lfT("返回节点产物", "Back to step artifacts")}
             </button>
             <ArtifactPreview
               artifact={artifact}
@@ -516,17 +517,17 @@ export default function SopRunPanel({
             {!embedded ? (
               <button className="back-link" onClick={() => setNodeId(null)}>
                 <ChevronLeft size={14} />
-                全部流程节点
+                {lfT("全部流程节点", "All flow steps")}
               </button>
             ) : null}
-            <SlidingTabs className="node-tabs" aria-label="节点详情">
+            <SlidingTabs className="node-tabs" aria-label={lfT("节点详情", "Step details")}>
               <button
                 role="tab"
                 aria-selected={tab === "conversation"}
                 onClick={() => setTab("conversation")}
               >
                 <MessageSquare size={14} />
-                会话过程
+                {lfT("会话过程", "Conversation")}
               </button>
               <button
                 role="tab"
@@ -534,7 +535,7 @@ export default function SopRunPanel({
                 onClick={() => setTab("artifacts")}
               >
                 <FileText size={14} />
-                产物 {artifacts.length || ""}
+                {lfT("产物", "Artifacts")} {artifacts.length || ""}
               </button>
             </SlidingTabs>
             {tab === "conversation" ? (

@@ -1,17 +1,19 @@
-import { test } from "vitest";
+import { afterEach, test } from "vitest";
 import assert from "node:assert/strict";
+import { setLang } from "../src/i18n.js";
 import {
   collectArtifacts,
   projectChange,
   visibleText,
   mergeEvents,
 } from "../src/api.js";
+afterEach(() => setLang("en"));
 test("real image attachment appears as an authenticated artifact independently of local Markdown paths", () => {
   const message = {
     role: "assistant",
     content: JSON.stringify({
       message:
-        "画好了\n![hero])\n| 本地路径 | `/private/generated-images/hero.png` |",
+        "All drawn\n![hero])\n| Local path | `/private/generated-images/hero.png` |",
       drafts: [],
     }),
     attachments: [{ id: "image-id", name: "hero.png", mimeType: "image/png" }],
@@ -33,7 +35,7 @@ test("image, chart, code and LOOP drafts share one artifact list and remain stab
         role: "assistant",
         content: JSON.stringify({
           message: "```mermaid\ngraph LR\nA-->B\n```\n```svg\n<svg/>\n```",
-          drafts: [{ tool: "workflows_save", body: { name: "评审 LOOP" } }],
+          drafts: [{ tool: "workflows_save", body: { name: "Review LOOP" } }],
         }),
       },
     ],
@@ -59,13 +61,13 @@ test("project binding allows personal history and preserves established project 
 });
 test("streamed answers and tools are not duplicated by full events", () => {
   const state = mergeEvents({ answer: "", thinking: "", tools: [] }, [
-    { data: { kind: "answer", text: "你好" } },
-    { data: { kind: "answer", text: "你好", full: true } },
+    { data: { kind: "answer", text: "Hello" } },
+    { data: { kind: "answer", text: "Hello", full: true } },
     { data: { kind: "tool", id: "one", tool: "search" } },
     { data: { kind: "tool", id: "one", tool: "search" } },
     { data: { kind: "toolDone", id: "one" } },
   ]);
-  assert.equal(state.answer, "你好");
+  assert.equal(state.answer, "Hello");
   assert.equal(state.tools.length, 1);
   assert.equal(state.tools[0].done, true);
 });
@@ -76,10 +78,10 @@ test("reply duration uses recorded timestamps without inventing missing history 
     elapsedSeconds("2026-10-27T08:00:00Z", "2026-10-27T08:53:09Z"),
     3189,
   );
-  assert.equal(formatElapsed(3189), "53分钟9秒");
-  assert.equal(formatElapsed(3609), "1小时9秒");
-  assert.equal(formatElapsed(60), "1分钟");
-  assert.equal(formatElapsed(0), "不到1秒");
+  assert.equal(formatElapsed(3189), "53m 9s");
+  assert.equal(formatElapsed(3609), "1h 9s");
+  assert.equal(formatElapsed(60), "1m");
+  assert.equal(formatElapsed(0), "Under 1s");
   assert.equal(elapsedSeconds(undefined, "2026-10-27T08:53:09Z"), null);
   assert.equal(
     elapsedSeconds("0001-01-01T00:00:00Z", "2026-10-27T08:53:09Z"),
@@ -89,6 +91,14 @@ test("reply duration uses recorded timestamps without inventing missing history 
     elapsedSeconds("2026-10-27T08:00:09Z", "2026-10-27T08:00:00Z"),
     null,
   );
+});
+// i18n:zh-fixture Chinese mode keeps the original wording and unit joining.
+test("reply duration renders Chinese units when Chinese is selected", async () => {
+  const { formatElapsed } = await import("../src/api.js");
+  setLang("zh");
+  assert.equal(formatElapsed(3189), "53分钟9秒"); // i18n:zh-fixture
+  assert.equal(formatElapsed(3609), "1小时9秒"); // i18n:zh-fixture
+  assert.equal(formatElapsed(0), "不到1秒"); // i18n:zh-fixture
 });
 test("a recent tail names its artifacts by stored message index, like the full transcript", () => {
   const messages = Array.from({ length: 46 }, (_, index) => ({

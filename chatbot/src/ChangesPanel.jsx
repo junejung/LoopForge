@@ -4,6 +4,7 @@ import { IconButton } from "./ui";
 import { branchCompareUrl } from "./changes";
 import { isWorkflowDocument } from "./platform.js";
 import "./changes-panel.css";
+import { lfT } from "./i18n.js";
 
 // Rendering a huge generated file line by line is slower than it is useful.
 const MAX_LINES = 2000;
@@ -49,12 +50,12 @@ function FileRow({ file, selected, onSelect }) {
       </span>
       <span className="change-copy">
         <strong>{file.name}</strong>
-        <small>{file.dir || file.repository || "工作区根目录"}</small>
+        <small>{file.dir || file.repository || lfT("工作区根目录", "Workspace root")}</small>
       </span>
       <span className="change-stat">
         {file.additions ? <i className="is-add">+{file.additions}</i> : null}
         {file.deletions ? <i className="is-del">−{file.deletions}</i> : null}
-        {file.untracked ? <i className="is-new">未跟踪</i> : null}
+        {file.untracked ? <i className="is-new">{lfT("未跟踪", "Untracked")}</i> : null}
       </span>
       <HarnessIcon name="chevron-right" size={13} className="change-row-arrow" />
     </button>
@@ -70,10 +71,10 @@ function BranchEntry({ repository }) {
   return (
     <>
       <small className="changes-branch">
-        工作分支 <code>{repository.workBranch}</code>
+        {lfT("工作分支", "Work branch")} <code>{repository.workBranch}</code>
         {repository.baseBranch && repository.baseBranch !== repository.workBranch ? (
           <>
-            ，基线 <code>{repository.baseBranch}</code>
+            {lfT("，基线", ", base")} <code>{repository.baseBranch}</code>
           </>
         ) : null}
       </small>
@@ -85,7 +86,7 @@ function BranchEntry({ repository }) {
           rel="noopener noreferrer"
         >
           <HarnessIcon name="preview-expand" size={13} />
-          在代码仓库查看这个分支的改动
+          {lfT("在代码仓库查看这个分支的改动", "View this branch's changes in the repository")}
         </a>
       ) : null}
     </>
@@ -96,17 +97,17 @@ function EmptyChanges({ repository }) {
   return (
     <div className="changes-empty">
       <HarnessIcon name="git" size={24} />
-      <p>工作区没有未提交改动。</p>
+      <p>{lfT("工作区没有未提交改动。", "The workspace has no uncommitted changes.")}</p>
       {repository?.workBranch ? null : (
-        <small>助手写入或命令修改的文件会出现在这里，相对 HEAD 实时统计。</small>
+        <small>{lfT("助手写入或命令修改的文件会出现在这里，相对 HEAD 实时统计。", "Files the assistant writes or changes with commands appear here, counted live against HEAD.")}</small>
       )}
-      <small>已提交或已推送的改动不计入这里。</small>
+      <small>{lfT("已提交或已推送的改动不计入这里。", "Changes that are already committed or pushed are not counted here.")}</small>
       <BranchEntry repository={repository} />
     </div>
   );
 }
 
-// The "改动" view of the conversation side panel: every file the agent touched
+// The "Changes" view of the conversation side panel: every file the agent touched
 // in the workspace, with a line-by-line diff. The workspace git state is the
 // source of truth, so files changed by shell commands show up too.
 export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
@@ -149,15 +150,15 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
       <span className="changes-summary">
         {files.length ? (
           <>
-            <strong>{files.length}</strong> 个文件
+            <strong>{files.length}</strong> {lfT("个文件", files.length === 1 ? "file" : "files")}
             <i className="is-add">+{changes.additions || 0}</i>
             <i className="is-del">−{changes.deletions || 0}</i>
           </>
         ) : (
-          "相对 HEAD"
+          lfT("相对 HEAD", "Against HEAD")
         )}
       </span>
-      <IconButton label="刷新改动" onClick={changes?.refresh}>
+      <IconButton label={lfT("刷新改动", "Refresh changes")} onClick={changes?.refresh}>
         <HarnessIcon name="refresh" size={14} />
       </IconButton>
     </div>
@@ -176,7 +177,7 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
             onClick={() => setSelectedPath("")}
           >
             <HarnessIcon name="chevron-left" size={13} />
-            <span>返回改动列表</span>
+            <span>{lfT("返回改动列表", "Back to changes")}</span>
           </button>
           <span className="changes-detail-path" title={selected.path}>
             {selected.path}
@@ -184,28 +185,28 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
           {onPrepareWorkflowDraft && patch && !patch.binary && selected.status !== "D" && isWorkflowDocument(selected.path) ? (
             <button type="button" className="changes-back" onClick={() => onPrepareWorkflowDraft({ workspacePath: selected.path })}>
               <HarnessIcon name="workflow" size={13} />
-              <span>存为流程草稿</span>
+              <span>{lfT("存为流程草稿", "Save as flow draft")}</span>
             </button>
           ) : null}
         </div>
         <div className="changes-diff">
           {loadingPath === selected.path ? (
-            <p className="changes-note">正在读取改动…</p>
+            <p className="changes-note">{lfT("正在读取改动…", "Loading changes...")}</p>
           ) : error ? (
             <p className="changes-note is-error" role="alert">
               {error}
             </p>
           ) : !patch ? (
             <p className="changes-note">
-              这个文件没有可展示的文本改动（可能是二进制文件或内容过大）。
+              {lfT("这个文件没有可展示的文本改动（可能是二进制文件或内容过大）。", "This file has no text changes to show (it may be binary or too large).")}
             </p>
           ) : patch.binary ? (
-            <p className="changes-note">二进制文件，无法逐行展示。</p>
+            <p className="changes-note">{lfT("二进制文件，无法逐行展示。", "Binary file; it cannot be shown line by line.")}</p>
           ) : rows.length ? (
             <>
               {selected.untracked ? (
                 <p className="changes-note">
-                  该文件尚未纳入 git，下面是它的完整内容。
+                  {lfT("该文件尚未纳入 git，下面是它的完整内容。", "This file is not tracked by git yet; its full content is shown below.")}
                 </p>
               ) : null}
               <div className="diff-body">
@@ -222,12 +223,12 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
               </div>
               {rows.length > shown.length ? (
                 <p className="changes-note">
-                  改动较大，仅展示前 {MAX_LINES} 行（共 {rows.length} 行）。
+                  {lfT(`改动较大，仅展示前 ${MAX_LINES} 行（共 ${rows.length} 行）。`, `This change is large; only the first ${MAX_LINES} lines are shown (${rows.length} in total).`)}
                 </p>
               ) : null}
             </>
           ) : (
-            <p className="changes-note">这个文件没有内容差异。</p>
+            <p className="changes-note">{lfT("这个文件没有内容差异。", "This file has no content differences.")}</p>
           )}
         </div>
       </div>
@@ -243,19 +244,19 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
         </p>
       ) : null}
       {status === "loading" ? (
-        <p className="changes-note">正在读取工作区改动…</p>
+        <p className="changes-note">{lfT("正在读取工作区改动…", "Loading workspace changes...")}</p>
       ) : status === "unavailable" || status === "error" ? (
         <div className="changes-empty">
           <HarnessIcon name="git" size={24} />
-          <p>{changes?.reason || "工作区不可用。"}</p>
-          <small>工作区可用后，这里会显示本次会话的改动。</small>
+          <p>{changes?.reason || lfT("工作区不可用。", "The workspace is unavailable.")}</p>
+          <small>{lfT("工作区可用后，这里会显示本次会话的改动。", "Once the workspace is available, this conversation's changes appear here.")}</small>
           {status === "unavailable" ? <BranchEntry repository={repository} /> : null}
         </div>
       ) : status === "idle" ? (
         <div className="changes-empty">
           <HarnessIcon name="git" size={24} />
-          <p>这个会话还没有工作区。</p>
-          <small>助手开始改代码后，改动会出现在这里。</small>
+          <p>{lfT("这个会话还没有工作区。", "This conversation has no workspace yet.")}</p>
+          <small>{lfT("助手开始改代码后，改动会出现在这里。", "Once the assistant starts changing code, the changes appear here.")}</small>
         </div>
       ) : files.length ? (
         <div className="changes-list" role="list">
@@ -273,11 +274,11 @@ export default function ChangesPanel({ changes, onPrepareWorkflowDraft }) {
       )}
       {changes?.truncated ? (
         <p className="changes-note">
-          改动内容超过预览上限，部分文件的行数统计可能不完整。
+          {lfT("改动内容超过预览上限，部分文件的行数统计可能不完整。", "The changes exceed the preview limit, so line counts for some files may be incomplete.")}
         </p>
       ) : null}
       <p className="changes-footnote">
-        只统计相对 HEAD 的未提交改动，包含命令修改的文件；提交 MR 前请逐项核对。
+        {lfT("只统计相对 HEAD 的未提交改动，包含命令修改的文件；提交 MR 前请逐项核对。", "Only uncommitted changes against HEAD are counted, including files changed by commands. Review each one before submitting an MR.")}
       </p>
     </div>
   );

@@ -1,9 +1,10 @@
 import HarnessIcon from "./HarnessIcon";
 import { IconButton } from "./ui";
+import { lfT } from "./i18n.js";
 
 // Messages typed while a reply runs, shown as a tray tucked under the top of
 // the composer like Codex. They go out in order after the reply ends;
-// stopping the reply holds them until the user continues. "引导" on one of
+// stopping the reply holds them until the user continues. "Steer" on one of
 // them interrupts the running reply with it.
 export default function QueuedMessages({
   items = [],
@@ -20,22 +21,22 @@ export default function QueuedMessages({
   // While a steer is in flight the reply is briefly not running; the other
   // rows still belong to the interrupted turn.
   const interrupting = busy || !!steering;
-  const steerLabel = interrupting ? "引导" : "发送";
-  const steerTitle = interrupting ? "打断当前回复，立即发送这条" : "立即发送这条";
+  const steerLabel = interrupting ? lfT("引导", "Steer") : lfT("发送", "Send");
+  const steerTitle = interrupting ? lfT("打断当前回复，立即发送这条", "Interrupt the current response and send this now") : lfT("立即发送这条", "Send this now");
   return (
     <section
       className={`queued-messages${held ? " is-held" : ""}`}
-      aria-label="排队中的消息"
+      aria-label={lfT("排队中的消息", "Queued messages")}
     >
       {held && items.length > 0 && !readOnly ? (
         <div className="queued-messages-note" role="status">
-          <span>已暂停自动发送</span>
+          <span>{lfT("已暂停自动发送", "Automatic sending paused")}</span>
           <button
             type="button"
             className="queued-messages-resume"
             onClick={onResume}
           >
-            {busy ? "结束后继续发送" : "继续发送"}
+            {busy ? lfT("结束后继续发送", "Resume after the response ends") : lfT("继续发送", "Resume sending")}
           </button>
         </div>
       ) : null}
@@ -50,9 +51,9 @@ export default function QueuedMessages({
               aria-hidden="true"
             />
             <span className="queued-message-text" title={steering.text}>
-              {steering.text || "图片与文件"}
+              {steering.text || lfT("图片与文件", "Images and files")}
             </span>
-            <span className="queued-message-state">正在引导</span>
+            <span className="queued-message-state">{lfT("正在引导", "Steering")}</span>
           </li>
         ) : null}
         {items.map((item) => {
@@ -68,7 +69,7 @@ export default function QueuedMessages({
                 aria-hidden="true"
               />
               <span className="queued-message-text" title={item.text}>
-                {item.text || "图片与文件"}
+                {item.text || lfT("图片与文件", "Images and files")}
               </span>
               {extra ? (
                 <span className="queued-message-extra">
@@ -89,14 +90,14 @@ export default function QueuedMessages({
                     <span>{steerLabel}</span>
                   </button>
                   <IconButton
-                    label="编辑消息"
+                    label={lfT("编辑消息", "Edit message")}
                     className="queued-message-action"
                     onClick={() => onEdit?.(item)}
                   >
                     <HarnessIcon name="edit" size={14} />
                   </IconButton>
                   <IconButton
-                    label="删除"
+                    label={lfT("删除", "Delete")}
                     className="queued-message-action"
                     onClick={() => onRemove?.(item.id)}
                   >

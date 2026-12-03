@@ -15,7 +15,7 @@ test("saved clone opens the new workflow, while unconfirmed drafts never link to
     draft: {
       tool: "workflows_clone",
       path: { id: "source" },
-      body: { id: "copy", projectId: "项目" },
+      body: { id: "copy", projectId: "项目" }, // i18n:zh-fixture a CJK project id must be percent-encoded in the link
       saved: true,
       savedResult: { id: "copy" },
     },
@@ -76,23 +76,23 @@ test("only the matching approved node resolves a historical approval draft", () 
     false,
   );
   assert.equal(artifact.draft.resolved, undefined);
-  assert.equal(actionName("runs_approve"), "批准节点");
+  assert.equal(actionName("runs_approve"), "Approve step");
 });
 test("files stay at their own publication position and same-named node outputs never cross", () => {
   const files = [
     { id: "one", nodeId: "a", name: "result", attempt: 1 },
     { id: "two", nodeId: "b", name: "result", attempt: 1 },
   ];
-  const node = { nodeId: "a", output: "完成" };
+  const node = { nodeId: "a", output: "Done" };
   const events = [
-    { sequence: 1, category: "output", message: "完成" },
+    { sequence: 1, category: "output", message: "Done" },
     {
       sequence: 2,
       category: "artifact",
       name: "artifact.published",
       attributes: { artifactId: "one" },
     },
-    { sequence: 3, category: "tool", message: "验证后继续" },
+    { sequence: 3, category: "tool", message: "Verified, continuing" },
   ];
   const items = nodeConversationItems(events, files, node);
   assert.deepEqual(
@@ -128,14 +128,14 @@ test("tool start/finish coalesce, mirrored hooks disappear and legacy files rema
       category: "tool",
       source: { adapter: "anthropic-stream-v1" },
       tool: { name: "Read", callId: "one" },
-      message: "Read 完成",
+      message: "Read finished",
       phase: "finish",
     },
   ];
   const items = nodeConversationItems(
     events,
     [{ id: "legacy", nodeId: "a", name: "result" }],
-    { nodeId: "a", output: "完成" },
+    { nodeId: "a", output: "Done" },
   );
   assert.deepEqual(
     items.map((x) => x.type),
@@ -143,7 +143,7 @@ test("tool start/finish coalesce, mirrored hooks disappear and legacy files rema
   );
   assert.equal(items[0].event.phase, "finish");
   assert.equal(items[0].event.request, "Read /tmp/report.md");
-  assert.equal(items[0].event.message, "Read 完成");
+  assert.equal(items[0].event.message, "Read finished");
 });
 
 test("internal resume prompts render as acknowledgements only with a matching saved receipt", async () => {
@@ -151,7 +151,7 @@ test("internal resume prompts render as acknowledgements only with a matching sa
   const message = {
     role: "user",
     content:
-      "已确认并执行 agents_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。",
+      "Confirmed and executed agents_save. Review the draft's save receipt and continue the original request; do not repeat the write just made, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done.",
   };
   const previous = {
     role: "assistant",
@@ -162,7 +162,7 @@ test("internal resume prompts render as acknowledgements only with a matching sa
   };
   assert.equal(
     confirmationCaption(message, previous),
-    "已确认保存角色，继续处理",
+    "Confirmed: Save role. Continuing",
   );
   assert.equal(
     confirmationCaption(message, {
@@ -177,11 +177,26 @@ test("internal resume prompts render as acknowledgements only with a matching sa
   assert.equal(confirmationCaption(message, null), "");
   assert.equal(
     confirmationCaption(
-      { ...message, content: message.content + "用户补充" },
+      { ...message, content: message.content + " Also remember the user's note." },
       previous,
     ),
     "",
   );
+});
+// i18n:zh-fixture the resume prompt saved by older conversations is Chinese
+test("a resume prompt saved in Chinese still renders as an acknowledgement", async () => {
+  const { confirmationCaption } = await import("../src/api.js");
+  const message = {
+    role: "user",
+    content:
+      "已确认并执行 agents_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。", // i18n:zh-fixture
+  };
+  const previous = {
+    role: "assistant",
+    content: JSON.stringify({ message: "", drafts: [{ tool: "agents_save", saved: true }] }),
+  };
+  assert.equal(confirmationCaption(message, previous), "Confirmed: Save role. Continuing");
+  assert.equal(confirmationCaption({ ...message, content: message.content + "用户补充" }, previous), ""); // i18n:zh-fixture
 });
 test("answered LOOP proposals render as short acknowledgements", async () => {
   const { confirmationCaption, isProposalTimeout } = await import("../src/api.js");
@@ -192,18 +207,18 @@ test("answered LOOP proposals render as short acknowledgements", async () => {
   const dispatch = {
     tool: "issues_dispatch",
     path: { id: "i1" },
-    proposal: { reason: "整件需求走 LOOP", timing: "start" },
+    proposal: { reason: "Run the whole requirement as a LOOP", timing: "start" },
   };
-  const declined = { role: "user", content: "不走 LOOP，这件事由你直接完成。" };
+  const declined = { role: "user", content: "Do not use a LOOP; handle this yourself." };
   assert.equal(
     confirmationCaption(declined, reply({ ...dispatch, decision: "declined" })),
-    "不走 LOOP，让 AI 助手自己做",
+    "Skip the LOOP and let the AI assistant handle it",
   );
   assert.equal(confirmationCaption(declined, reply(dispatch)), "");
   const expired = {
     role: "user",
     trigger: "proposal_timeout",
-    content: "LOOP 建议超时未确认，这件事由你直接完成。",
+    content: "The LOOP proposal timed out without confirmation; handle this yourself.",
   };
   const timedOut = reply({ ...dispatch, decision: "expired" });
   assert.equal(confirmationCaption(expired, timedOut), "");
@@ -220,24 +235,26 @@ test("proposal receipts saved before the LOOP rename keep their short form", asy
   const dispatch = {
     tool: "issues_dispatch",
     path: { id: "i1" },
-    proposal: { reason: "整件需求走 SOP", timing: "start" },
+    proposal: { reason: "Run the whole requirement as an SOP", timing: "start" },
   };
+  // i18n:zh-fixture receipts saved before the rename hold the Chinese SOP wording
   const declined = { role: "user", content: "不走 SOP，这件事由你直接完成。" };
   assert.equal(
     confirmationCaption(declined, reply({ ...dispatch, decision: "declined" })),
-    "不走 LOOP，让 AI 助手自己做",
+    "Skip the LOOP and let the AI assistant handle it",
   );
   assert.equal(confirmationCaption(declined, reply(dispatch)), "");
   const expired = {
     role: "user",
     trigger: "proposal_timeout",
-    content: "SOP 建议超时未确认，这件事由你直接完成。",
+    content: "SOP 建议超时未确认，这件事由你直接完成。", // i18n:zh-fixture
   };
   const timedOut = reply({ ...dispatch, decision: "expired" });
   assert.equal(confirmationCaption(expired, timedOut), "");
   assert.equal(isProposalTimeout(expired, timedOut), true);
   assert.equal(isProposalTimeout(expired, reply(dispatch)), false);
   // Ordinary user text that only resembles a receipt stays visible.
+  // i18n:zh-fixture
   assert.equal(
     confirmationCaption({ role: "user", content: "不走 SOP，这件事由你直接完成" }, reply({ ...dispatch, decision: "declined" })),
     "",
@@ -246,13 +263,13 @@ test("proposal receipts saved before the LOOP rename keep their short form", asy
 test("a project created from another project's chat links to the new project", () => {
   const draft = {
     tool: "projects_save",
-    body: { id: "okr-system", name: "OKR系统" },
+    body: { id: "okr-system", name: "OKR System" },
     saved: true,
-    savedResult: { id: "okr-system", name: "OKR系统" },
+    savedResult: { id: "okr-system", name: "OKR System" },
   };
   assert.deepEqual(projectEntryTarget(draft, "skillhub"), {
     href: "/?projectId=okr-system#/collaboration",
-    label: "进入项目「OKR系统」继续对话",
+    label: 'Open project "OKR System" and keep chatting',
   });
   assert.equal(projectEntryTarget({ ...draft, saved: false }, "skillhub"), null);
   assert.equal(projectEntryTarget(draft, "okr-system"), null);

@@ -51,6 +51,7 @@ import {
   splitPathParts,
 } from "./code-block.js";
 import "./artifact-preview.css";
+import { lfT } from "./i18n.js";
 
 const Check = (props) => <HarnessIcon name="check" {...props} />;
 const Copy = (props) => <HarnessIcon name="copy" {...props} />;
@@ -76,7 +77,7 @@ export function download(name, content, type = "text/plain") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function CopyButton({ value, label = "复制", className = "" }) {
+export function CopyButton({ value, label = lfT("复制", "Copy"), className = "" }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -100,8 +101,8 @@ export function CopyButton({ value, label = "复制", className = "" }) {
     <button
       className={`icon-button ${className}`}
       type="button"
-      aria-label={copied ? "已复制" : label}
-      title={copied ? "已复制" : label}
+      aria-label={copied ? lfT("已复制", "Copied") : label}
+      title={copied ? lfT("已复制", "Copied") : label}
       onClick={copy}
     >
       {copied ? <Check size={15} /> : <Copy size={15} />}
@@ -140,7 +141,7 @@ export function Diagram({ source }) {
         if (current)
           setResult({
             svg: "",
-            error: "图表语法需要调整，原始定义保留在下方。",
+            error: lfT("图表语法需要调整，原始定义保留在下方。", "The diagram syntax needs adjusting; the original definition is kept below."),
           });
       }
     })();
@@ -152,7 +153,7 @@ export function Diagram({ source }) {
     <div className="diagram" dangerouslySetInnerHTML={{ __html: result.svg }} />
   ) : (
     <div className="diagram-loading">
-      {result.error || "正在绘制图表…"}
+      {result.error || lfT("正在绘制图表…", "Drawing diagram...")}
       {result.error ? <pre>{source}</pre> : null}
     </div>
   );
@@ -167,7 +168,7 @@ export function Slides({ source }) {
     <div className="slides">
       <div
         className={`slide ${currentPage === 0 ? "slide-cover" : ""}`}
-        aria-label={`幻灯片 ${currentPage + 1}`}
+        aria-label={lfT(`幻灯片 ${currentPage + 1}`, `Slide ${currentPage + 1}`)}
       >
         <div className="slide-eyebrow">{presentationTitle(source)}</div>
         <Markdown remarkPlugins={[remarkGfm]}>{slides[currentPage]}</Markdown>
@@ -180,7 +181,7 @@ export function Slides({ source }) {
           disabled={!currentPage}
           onClick={() => setPage(currentPage - 1)}
         >
-          上一页
+          {lfT("上一页", "Previous")}
         </button>
         <span>
           {currentPage + 1} / {slides.length}
@@ -189,7 +190,7 @@ export function Slides({ source }) {
           disabled={currentPage === slides.length - 1}
           onClick={() => setPage(currentPage + 1)}
         >
-          下一页
+          {lfT("下一页", "Next")}
         </button>
         <button
           className="slide-export"
@@ -200,14 +201,14 @@ export function Slides({ source }) {
             try {
               await exportPresentation(source);
             } catch {
-              setError("PPT 导出失败，请重试；内容已保留。");
+              setError(lfT("PPT 导出失败，请重试；内容已保留。", "PowerPoint export failed. Try again; your content is kept."));
             } finally {
               setExporting(false);
             }
           }}
         >
           <Download size={14} />
-          {exporting ? "正在导出…" : "下载 PowerPoint"}
+          {exporting ? lfT("正在导出…", "Exporting...") : lfT("下载 PowerPoint", "Download PowerPoint")}
         </button>
       </div>
       {error ? (
@@ -262,7 +263,7 @@ export function CodeBlock({
   const pathParts = meta.filePath ? splitPathParts(meta.filePath) : null;
   const fullTitle = meta.filePath
     ? `${meta.rawPath || meta.filePath}${lineRange ? `:${lineRange}` : ""}`
-    : meta.language || "文本";
+    : meta.language || lfT("文本", "Text");
 
   return (
     <div className="code-block">
@@ -282,7 +283,7 @@ export function CodeBlock({
               </span>
             </>
           ) : (
-            meta.language || "文本"
+            meta.language || lfT("文本", "Text")
           )}
         </span>
         <div className="code-toolbar-actions">
@@ -291,10 +292,10 @@ export function CodeBlock({
           ) : null}
           {meta.visual ? (
             <button type="button" onClick={() => setPreview(!preview)}>
-              {preview ? "查看源码" : "预览"}
+              {preview ? lfT("查看源码", "View source") : lfT("预览", "Preview")}
             </button>
           ) : null}
-          <CopyButton value={source} label="复制代码" />
+          <CopyButton value={source} label={lfT("复制代码", "Copy code")} />
         </div>
       </div>
       {preview && meta.language === "svg" ? (
@@ -306,7 +307,7 @@ export function CodeBlock({
         <Diagram source={source} />
       ) : preview && meta.language === "html" ? (
         <iframe
-          title="HTML 产物预览"
+          title={lfT("HTML 产物预览", "HTML artifact preview")}
           className="html-preview"
           sandbox="allow-scripts"
           key={source}
@@ -358,7 +359,7 @@ function AgentBrowserLink({ target, open, children }) {
       <button
         type="button"
         className="agent-browser-link"
-        title={`在 Agent 浏览器中打开 ${target}`}
+        title={lfT(`在 Agent 浏览器中打开 ${target}`, `Open ${target} in the agent browser`)}
         onClick={() => open(target)}
       >
         {children}
@@ -373,7 +374,7 @@ function AgentBrowserLink({ target, open, children }) {
 }
 function ExampleAddress({ children }) {
   return <InsideLink.Provider value><span className="example-address">
-    {children} <small>示例地址</small>
+    {children} <small>{lfT("示例地址", "Example address")}</small>
   </span></InsideLink.Provider>;
 }
 const markdownComponents = {
@@ -405,7 +406,7 @@ const markdownComponents = {
         </AgentBrowserLink>
       );
     if (!insideLink && !hasFenceInfo && !source.includes("\n") && /^file:\/\//i.test(source))
-      return <code title="请在对话产物里打开已发布的文件">{source}</code>;
+      return <code title={lfT("请在对话产物里打开已发布的文件", "Open the published file from the conversation artifacts")}>{source}</code>;
     const target =
       !hasFenceInfo && !source.includes("\n")
         ? assets
@@ -457,7 +458,7 @@ const markdownComponents = {
           return (
             <sup
               className="knowledge-cite-sup is-unresolved"
-              title="未匹配到有效知识库证据"
+              title={lfT("未匹配到有效知识库证据", "No valid knowledge base evidence matched")}
             >
               ?
             </sup>
@@ -477,7 +478,7 @@ const markdownComponents = {
               className="knowledge-cite-sup"
               data-cite-index={entry.citeIndex}
               title={tooltip || entry.doc.label}
-              aria-label={`引用 [${entry.citeIndex}] ${entry.doc.label}`}
+              aria-label={lfT(`引用 [${entry.citeIndex}] ${entry.doc.label}`, `Citation [${entry.citeIndex}] ${entry.doc.label}`)}
               onClick={() => onCitationClick?.(entry.citeIndex)}
             >
               {entry.citeIndex}
@@ -489,7 +490,7 @@ const markdownComponents = {
       return (
         <sup
           className="knowledge-cite-sup is-streaming"
-          title="知识库引用（生成完成后显示文档详情）"
+          title={lfT("知识库引用（生成完成后显示文档详情）", "Knowledge base citation (document details appear once generation finishes)")}
         >
           {streamNum}
         </sup>
@@ -504,7 +505,7 @@ const markdownComponents = {
       );
     if (reservedExampleAddress(href)) return <ExampleAddress>{children}</ExampleAddress>;
     if (/^file:/i.test(href || ""))
-      return <span title="请在对话产物里打开已发布的文件">{children}</span>;
+      return <span title={lfT("请在对话产物里打开已发布的文件", "Open the published file from the conversation artifacts")}>{children}</span>;
     return (
       <InsideLink.Provider value>
         <a href={href} target="_blank" rel="noopener noreferrer">
@@ -515,10 +516,10 @@ const markdownComponents = {
   },
   img: ({ src, alt }) =>
     src?.startsWith("/api/assistant/attachments/") ? (
-      <ZoomableImage src={src} alt={alt || "图片"} />
+      <ZoomableImage src={src} alt={alt || lfT("图片", "Image")} />
     ) : (
       <span className="unavailable-image">
-        {alt || "图片"} · 请在产物中查看
+        {alt || lfT("图片", "Image")} · {lfT("请在产物中查看", "view it in the artifacts")}
       </span>
     ),
   table: ({ children }) => (
@@ -634,14 +635,14 @@ export function ImageLightbox({ src, alt, onClose }) {
       className="image-lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label={`查看大图 ${alt || ""}`}
+      aria-label={lfT(`查看大图 ${alt || ""}`, `View larger image ${alt || ""}`)}
       onClick={onClose}
     >
       <img src={src} alt={alt} onClick={(e) => e.stopPropagation()} />
       <button
         type="button"
         className="icon-button image-lightbox-close"
-        aria-label="关闭大图"
+        aria-label={lfT("关闭大图", "Close image")}
         onClick={onClose}
       >
         <X size={18} />
@@ -659,7 +660,7 @@ export function ZoomableImage({ src, fullSrc = src, alt, className }) {
         className={className}
         src={src}
         alt={alt}
-        title="双击查看大图"
+        title={lfT("双击查看大图", "Double-click to enlarge")}
         onDoubleClick={() => setZoom(true)}
       />
       {zoom ? (
@@ -717,7 +718,7 @@ export function Attachment({ attachment, sessionId, onOpen, localPreviewURL }) {
         // The card shows no caption, so the hover title names the file.
         title={
           image
-            ? `${attachment.name}\n${failed ? "单击在产物栏打开" : "单击查看大图"}`
+            ? `${attachment.name}\n${failed ? lfT("单击在产物栏打开", "Click to open in the artifacts panel") : lfT("单击查看大图", "Click to enlarge")}`
             : undefined
         }
         onClick={(e) => {
@@ -730,7 +731,7 @@ export function Attachment({ attachment, sessionId, onOpen, localPreviewURL }) {
             ...attachment,
             url,
             kind: "attachment",
-            source: "会话附件",
+            source: lfT("会话附件", "Conversation attachment"),
           });
         }}
       >
@@ -758,18 +759,18 @@ export function Attachment({ attachment, sessionId, onOpen, localPreviewURL }) {
             {shown === "loading" ? (
               <span className="message-image-placeholder">
                 <Spinner size={22} motion="busy" />
-                <span className="message-image-hidden-label">图片加载中</span>
+                <span className="message-image-hidden-label">{lfT("图片加载中", "Loading image")}</span>
               </span>
             ) : null}
             {failed ? (
               <span className="message-image-placeholder">
                 <ImageOff size={22} />
-                <span>图片加载失败</span>
+                <span>{lfT("图片加载失败", "Image failed to load")}</span>
                 <span
                   className="message-image-retry"
                   role="button"
                   tabIndex={0}
-                  aria-label="重试加载图片"
+                  aria-label={lfT("重试加载图片", "Retry loading image")}
                   onClick={retry}
                   onDoubleClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
@@ -777,7 +778,7 @@ export function Attachment({ attachment, sessionId, onOpen, localPreviewURL }) {
                   }}
                 >
                   <Refresh size={14} />
-                  <span>重试</span>
+                  <span>{lfT("重试", "Retry")}</span>
                 </span>
               </span>
             ) : null}
@@ -855,7 +856,7 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
         );
         setText(new TextDecoder().decode(bytes));
       } catch {
-        setError("文件读取失败");
+        setError(lfT("文件读取失败", "Could not read the file"));
       }
       return () => {
         current = false;
@@ -864,7 +865,7 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
     if (artifact?.url && readable && !oversized)
       fetch(artifact.url)
         .then((r) => {
-          if (!r.ok) throw Error("文件读取失败");
+          if (!r.ok) throw Error(lfT("文件读取失败", "Could not read the file"));
           return r.text();
         })
         .then((value) => {
@@ -921,11 +922,11 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
             ) : null}
           </div>
         </div>
-        <div className="artifact-preview-toolbar" aria-label="产物工具栏">
+        <div className="artifact-preview-toolbar" aria-label={lfT("产物工具栏", "Artifact toolbar")}>
           {canPreview ? (
             <SlidingTabs
               className="artifact-preview-view-options"
-              aria-label="产物显示方式"
+              aria-label={lfT("产物显示方式", "Artifact view")}
             >
               <button
                 type="button"
@@ -934,7 +935,7 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
                 aria-selected={mode === "preview"}
                 onClick={() => setMode("preview")}
               >
-                预览
+                {lfT("预览", "Preview")}
               </button>
               <button
                 type="button"
@@ -943,27 +944,27 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
                 aria-selected={mode === "source"}
                 onClick={() => setMode("source")}
               >
-                源码
+                {lfT("源码", "Source")}
               </button>
             </SlidingTabs>
           ) : null}
           <div
             className="artifact-preview-actions"
             role="group"
-            aria-label="产物操作"
+            aria-label={lfT("产物操作", "Artifact actions")}
           >
             {hasSource ? (
               <CopyButton
                 className="artifact-preview-icon-action"
                 value={copyValue}
-                label="复制正文"
+                label={lfT("复制正文", "Copy content")}
               />
             ) : null}
             {artifact.url ? (
               <a
                 className="icon-button artifact-preview-icon-action"
-                aria-label="下载文件"
-                title="下载文件"
+                aria-label={lfT("下载文件", "Download file")}
+                title={lfT("下载文件", "Download file")}
                 href={artifact.url}
                 download={artifact.name}
               >
@@ -973,8 +974,8 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
               <button
                 type="button"
                 className="icon-button artifact-preview-icon-action"
-                aria-label="下载文件"
-                title="下载文件"
+                aria-label={lfT("下载文件", "Download file")}
+                title={lfT("下载文件", "Download file")}
                 onClick={() =>
                   ["slides", "ppt"].includes(artifact.kind)
                     ? exportPresentation(source)
@@ -1002,9 +1003,9 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
             alt={artifact.name}
           />
         ) : oversized ? (
-          <p className="muted">文件较大，不在页面内预览，可通过右上角下载查看。</p>
+          <p className="muted">{lfT("文件较大，不在页面内预览，可通过右上角下载查看。", "This file is large and is not previewed on the page; download it from the top right to view it.")}</p>
         ) : binary ? (
-          <p className="muted">此类型文件可通过右上角下载查看。</p>
+          <p className="muted">{lfT("此类型文件可通过右上角下载查看。", "Download this type of file from the top right to view it.")}</p>
         ) : mode === "source" && canPreview ? (
           <pre className="artifact-source">
             <code>{source}</code>
@@ -1018,7 +1019,7 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
           <Diagram source={source} />
         ) : kind === "html" ? (
           <iframe
-            title="HTML 产物预览"
+            title={lfT("HTML 产物预览", "HTML artifact preview")}
             className="html-preview"
             sandbox="allow-scripts"
             key={source}
@@ -1033,7 +1034,7 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
         ) : ["slides", "ppt"].includes(artifact.kind) ? (
           <Slides source={source} />
         ) : artifact.url && !readable ? (
-          <p className="muted">此类型文件可通过右上角下载查看。</p>
+          <p className="muted">{lfT("此类型文件可通过右上角下载查看。", "Download this type of file from the top right to view it.")}</p>
         ) : isMarkdown ? (
           <>
             <RichContent
@@ -1048,13 +1049,13 @@ export function ArtifactPreview({ artifact, knowledgeReads = [], attempt }) {
                 summary={artSummary}
                 highlightedIndex={highlightedCite}
                 containerRef={sourcesRef}
-                title="产物引用来源"
-                usedLabel="实际用于产出"
+                title={lfT("产物引用来源", "Artifact sources")}
+                usedLabel={lfT("实际用于产出", "Used in the output")}
               />
             ) : null}
           </>
         ) : (
-          <pre className="artifact-source">{source || "正在加载…"}</pre>
+          <pre className="artifact-source">{source || lfT("正在加载…", "Loading...")}</pre>
         )}
       </div>
     </article>

@@ -14,6 +14,7 @@ import "../../web/app/hui-tooltip.js";
 import "./navigation-motion.css";
 import "./composer-context.css";
 import "../../web/app/sliding-tabs.css";
+import { lfT } from "./i18n.js";
 class Boundary extends React.Component {
   state = { error: null };
   static getDerivedStateFromError(error) {
@@ -22,9 +23,9 @@ class Boundary extends React.Component {
   render() {
     return this.state.error ? (
       <div className="fatal-error">
-        <h1>工作台暂时无法打开</h1>
+        <h1>{lfT("工作台暂时无法打开", "The workbench can't be opened right now")}</h1>
         <p>{this.state.error.message}</p>
-        <button onClick={() => location.reload()}>重新加载</button>
+        <button onClick={() => location.reload()}>{lfT("重新加载", "Reload")}</button>
       </div>
     ) : (
       this.props.children
