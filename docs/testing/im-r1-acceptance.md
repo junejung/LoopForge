@@ -1,134 +1,134 @@
-# R1 验收记录：飞书私聊闭环
+# R1 Acceptance Record: Feishu Direct-Message Round Trip
 
-对应方案 `docs/proposals/enterprise-im.md` 的阶段 A–E，以及操作手册 `docs/im-channels.md`。状态取值：通过、失败、未运行、阻塞。时间均为北京时间。
+Corresponds to stages A-E of the proposal `docs/proposals/enterprise-im.md` and to the operations guide `docs/im-channels.md`. Status values: Passed, Failed, Not run, Blocked. All times are Beijing time.
 
-## 1. 固定验收提交
+## 1. Pinned acceptance commit
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 分支 | `feature/enterprise-im` |
-| 验收提交 | `57c54503c0f25658a043128b00b8cdce1fd82db5` |
-| 基线 | `origin/main@e89cda9` |
-| 构建 | `bash scripts/build-chatbot.sh && go build -o bin/agentflow ./cmd/agentflow`（Go 1.26.11，Node 22） |
+| Branch | `feature/enterprise-im` |
+| Acceptance commit | `57c54503c0f25658a043128b00b8cdce1fd82db5` |
+| Baseline | `origin/main@e89cda9` |
+| Build | `bash scripts/build-chatbot.sh && go build -o bin/agentflow ./cmd/agentflow` (Go 1.26.11, Node 22) |
 
-该提交之后只追加文档提交，可以用 `git diff 57c5450 HEAD --stat -- . ':!docs'` 核对，输出应为空。若验收中需要修复代码，会产生新的验收提交，并在本表追加一行。
+Only documentation commits were added after this commit, which you can verify with `git diff 57c5450 HEAD --stat -- . ':!docs'`; the output should be empty. If acceptance requires a code fix, a new acceptance commit is produced and a row is added to this table.
 
-## 2. 自动化结果（2026-11-18）
+## 2. Automated results (2026-11-18)
 
-| 范围 | 环境 | 结果 |
+| Scope | Environment | Result |
 | --- | --- | --- |
-| 全量 `go test ./...` | 本机 | 28 个包通过。`cmd/agentflow`（Unix 套接字路径过长）和 `internal/runtime`（没有 Docker）在未改动的基线上同样失败 |
-| `go vet`、`check-public.py`、Go 依赖许可证清单 | 本机 | 通过 |
-| `internal/repo` MySQL 集成用例 | MySQL 8.4.13 | 361 个通过。`TestMySQLReadsObserveExternalChangesWithoutReload` 失败，基线上同样失败（分析统计相关，与 IM 无关） |
-| 需要独立库的 MySQL 用例（6 组） | MySQL 8.4.13 | 41 个通过 |
-| 036/037 迁移用例 | MySQL 8.4.13、MariaDB 10.11 | 通过。8.4 首次运行时发现 037 违反 `ONLY_FULL_GROUP_BY`，已在验收提交中修复 |
-| 飞书多进程故障测试 F1–F6 | MySQL 8.4.13 | 通过，见第 5 节 |
-| 前端 `webtest` | Node 22.23.5，正式构建产物 | 208 个通过，覆盖率 87.58%（门槛 85%）。验收提交未改动前端 |
-| 依赖漏洞扫描 | govulncheck v1.9.0 | 新增依赖无漏洞；`golang.org/x/crypto` 一条为基线已有，且调用不到 |
+| Full `go test ./...` | Local machine | 28 packages pass. `cmd/agentflow` (Unix socket path too long) and `internal/runtime` (no Docker) fail the same way on the unmodified baseline |
+| `go vet`, `check-public.py`, Go dependency license list | Local machine | Passed |
+| `internal/repo` MySQL integration cases | MySQL 8.4.13 | 361 pass. `TestMySQLReadsObserveExternalChangesWithoutReload` fails, and fails on the baseline too (analytics related, unrelated to IM) |
+| MySQL cases that need a dedicated database (6 groups) | MySQL 8.4.13 | 41 pass |
+| 036/037 migration cases | MySQL 8.4.13, MariaDB 10.11 | Passed. On the first run on 8.4, 037 was found to violate `ONLY_FULL_GROUP_BY`, and this was fixed in the acceptance commit |
+| Feishu multi-process fault tests F1-F6 | MySQL 8.4.13 | Passed; see section 5 |
+| Frontend `webtest` | Node 22.23.5, official build output | 208 pass, 87.58% coverage (threshold 85%). The acceptance commit did not change the frontend |
+| Dependency vulnerability scan | govulncheck v1.9.0 | No vulnerabilities in new dependencies; one in `golang.org/x/crypto` already existed on the baseline and is not reachable |
 
-## 3. 预发升级与回退演练
+## 3. Staging upgrade and rollback drill
 
-环境：本机沙箱中的 MySQL 8.4.13（官方 Debian 12 包，默认 `sql_mode`）。旧版本是 `origin/main@e89cda9` 构建的二进制，新版本是验收提交构建的二进制。时间 2026-11-18 15:28–15:33。
+Environment: MySQL 8.4.13 in a local sandbox (official Debian 12 package, default `sql_mode`). The old version is the binary built from `origin/main@e89cda9`, and the new version is the binary built from the acceptance commit. Time: 2026-11-18 15:28-15:33.
 
-**升级前数据**：全部由旧版本 API 写入。
+**Pre-upgrade data**: all of it written through the old version's API.
 
-- 4 个企微配置：
-  - 对话 A、对话 C；
-  - 通知 B1、B2，共用同一个 Bot ID；
-  - 另有一次重复启用被旧版本拒绝（409）。
-- 4 条绑定：
-  - 正常 1 条；
-  - 共用 Bot ID 1 条；
-  - 孤立 1 条；
-  - 未完成 1 条。
-- 4 条交互：已回复、回复失败、已生成待发、执行中各 1 条。
-- 备份：`mysqldump --single-transaction`，大小 81 KB。
+- 4 WeCom configurations:
+  - Chat A and chat C;
+  - Notification B1 and B2, sharing the same Bot ID;
+  - One more duplicate enable was rejected by the old version (409).
+- 4 bindings:
+  - 1 normal;
+  - 1 sharing a Bot ID;
+  - 1 orphaned;
+  - 1 incomplete.
+- 4 interactions: 1 each of replied, reply failed, generated and pending send, and executing.
+- Backup: `mysqldump --single-transaction`, 81 KB.
 
-| 步骤（手册第 2 节） | 实际结果 |
+| Step (handbook section 2) | Actual result |
 | --- | --- |
-| 3. 新版本以 `AGENTFLOW_BOT_WORKERS_ENABLED=false` 启动 | 日志提示 worker 已关闭；两条连接为 `offline`，未被占用；保存配置返回 `503 bot_maintenance`；读取配置正常 |
-| 4. 036，执行两次 | 15 个新列都是 `present=1`。`wecom` 配置 4 个、接收占位 2 个、未回填 0 个；交互缺项目 0 条。两次输出完全相同 |
-| 5. 037，执行两次 | 共用 Bot ID 和孤立绑定各列出 1 条，留待人工处理；唯一归属的 2 条已回填 `config_id`；`legacy_unmapped` 列出 2 条。两次输出完全相同 |
-| 6. `-credential-action` | 先 `status` 显示 `plaintext=4`，`reencrypt` 改写 4 条；再次 `reencrypt` 跳过 4 条；最后 `status` 显示 `plaintext=0 kid_pre1=4`。库中前缀均为 `lf1:pre1:`，查不到明文 |
-| 7. 开启 worker 重启 | 两条接收连接被占用，`epoch=1`；凭据可以解密；执行中的交互改为“上一轮处理已中断……”；已生成待发的回复保持原样；4 条交互都有了项目快照 |
-| 升级后接口 | 旧配置读出时显示 `credentialFormat=encrypted`，写策略按旧版自动执行处理；旧 `configVersion` 返回 `409 config_changed`；新建企微 Bot 默认 `readonly`，Secret 已加密；同一应用重复启用返回 `409 receive_slot_taken`；钉钉返回 `409 channel_not_ready`；飞书用虚构 App ID 向**真实飞书开放平台**校验，返回 `400 credential_invalid`（错误码 10003），配置未保存；待核对列表可按项目查询 |
-| 回退 A：旧版本直接在已迁移的库上运行 | 能启动，能读出配置，也会占用连接；但 Secret 已是密文，旧版本无法使用。**不支持这种回退** |
-| 回退 B：恢复备份后启动旧版本 | 4 张表行数与升级前一致，Secret 为明文，库中没有新列；旧版本正常读出 4 个 Bot 并占用连接 |
+| 3. Start the new version with `AGENTFLOW_BOT_WORKERS_ENABLED=false` | The log says workers are disabled; both connections are `offline` and not held; saving a configuration returns `503 bot_maintenance`; reading configuration works |
+| 4. 036, run twice | All 15 new columns are `present=1`. `wecom` has 4 configurations, 2 receive slots, and 0 not backfilled; 0 interactions are missing a project. The two runs produce identical output |
+| 5. 037, run twice | The shared-Bot-ID and orphaned bindings are listed once each for manual handling; the 2 uniquely owned ones have `config_id` backfilled; `legacy_unmapped` lists 2. The two runs produce identical output |
+| 6. `-credential-action` | First `status` shows `plaintext=4`, and `reencrypt` rewrites 4; running `reencrypt` again skips 4; the final `status` shows `plaintext=0 kid_pre1=4`. Every value in the database has the prefix `lf1:pre1:`, and no plaintext can be found |
+| 7. Restart with workers enabled | Both receive connections are held with `epoch=1`; credentials decrypt; the executing interaction changes to "The previous run was interrupted…"; the generated pending-send reply is left as is; all 4 interactions now have a project snapshot |
+| Post-upgrade endpoints | An old configuration reads back with `credentialFormat=encrypted`, and its write policy is treated as the old auto-run; an old `configVersion` returns `409 config_changed`; a new WeCom bot defaults to `readonly` with the secret encrypted; enabling the same app twice returns `409 receive_slot_taken`; DingTalk returns `409 channel_not_ready`; Feishu with a made-up App ID is validated against the **real Feishu open platform** and returns `400 credential_invalid` (error code 10003), with the configuration not saved; the unconfirmed list can be queried by project |
+| Rollback A: run the old version directly on the migrated database | It starts, reads the configuration, and holds connections; but the secrets are ciphertext now and the old version cannot use them. **This kind of rollback is not supported** |
+| Rollback B: restore the backup, then start the old version | The row counts of the 4 tables match the pre-upgrade state, secrets are plaintext, and the database has no new columns; the old version reads the 4 bots normally and holds connections |
 
-本机没有企微和飞书的真实回调，所以企微连接一直停在“重连中”。这是预期结果，企微的真实收发要在 R1-12 中验证。
+The local machine has no real WeCom or Feishu callbacks, so the WeCom connection stayed in "Reconnecting". This is expected, and real WeCom send and receive is verified in R1-12.
 
-## 4. 行为变更测试：自然语言回答
+## 4. Behavior change test: natural-language answers
 
-基线对照：在 `origin/main` 上，模型对查询给出纯自然语言回答、不调用终态工具时，会运行 3 次模型，最后返回“助手未提交回复”。
+Baseline comparison: on `origin/main`, when the model gave a plain natural-language answer to a query without calling the terminal tool, the model ran 3 times and finally returned "the assistant did not submit a reply".
 
-`internal/httpapi/bot_natural_reply_test.go` 的 9 种情况全部通过：
+All 9 cases in `internal/httpapi/bot_natural_reply_test.go` pass:
 
-| 情况 | 模型运行次数 | 结果 |
+| Case | Model runs | Result |
 | --- | --- | --- |
-| 自然语言回答（旧企微，自动执行） | 1 | 采用 |
-| 自然语言回答（只读） | 1 | 采用 |
-| 首轮只有进度（“我先查询一下”），第二轮给出回答 | 2 | 采用第二轮的回答 |
-| 首轮空输出，第二轮给出回答 | 2 | 采用第二轮的回答 |
-| 带草稿的协议 JSON | 3 | 不采用，失败 |
-| 不带草稿的协议 JSON，第二轮给出回答 | 2 | 不采用 JSON，采用第二轮的回答 |
-| CLI 退出失败（输出了回答） | 3 | 不采用，失败 |
-| 三次都没有输出 | 3 | 失败 |
-| 回答里带个人凭据 | 1 | 采用，凭据替换为 `[redacted]` |
+| Natural-language answer (existing WeCom, auto-run) | 1 | Adopted |
+| Natural-language answer (read-only) | 1 | Adopted |
+| First round is progress only ("Let me check first"), second round gives the answer | 2 | The second round's answer is adopted |
+| First round is empty, second round gives the answer | 2 | The second round's answer is adopted |
+| Protocol JSON with a draft | 3 | Not adopted; fails |
+| Protocol JSON without a draft, second round gives the answer | 2 | JSON not adopted; the second round's answer is adopted |
+| CLI exits with failure (output contains an answer) | 3 | Not adopted; fails |
+| No output in all three tries | 3 | Fails |
+| The answer contains personal credentials | 1 | Adopted, with credentials replaced by `[redacted]` |
 
-这组测试发现并修复了一处问题：协议 JSON 中的草稿在解析时被过滤后，剩下的“将创建需求”曾被当作回复发出。现在只采用纯文本。
+This set of tests found and fixed one problem: after the draft in protocol JSON was filtered out during parsing, the remaining "A requirement will be created" was once sent out as the reply. Now only plain text is adopted.
 
-## 5. 故障测试（模拟飞书平台 + 真实 MySQL 8.4 + 真实接收进程）
+## 5. Fault tests (simulated Feishu platform + real MySQL 8.4 + real receiving process)
 
-`internal/botinteraction/feishu_fault_mysql_test.go`。父进程模拟飞书开放平台，包括长连接、protobuf 帧、Message Reply 和一小时 `uuid` 去重，同时模拟模型。接收端是运行生产代码的子进程，用 SIGKILL 杀掉来模拟崩溃。修复后共运行 2 次（第 2 次在验收提交上），结果相同。
+`internal/botinteraction/feishu_fault_mysql_test.go`. The parent process simulates the Feishu open platform, including the persistent connection, protobuf frames, Message Reply, and one-hour `uuid` deduplication, and also simulates the model. The receiver is a child process running production code, killed with SIGKILL to simulate a crash. After the fix it ran twice in total (the second time on the acceptance commit), with the same results.
 
-| 编号 | 场景 | 交互状态 | 模型运行 | 回复请求 | 用户收到 | 其他 |
+| ID | Scenario | Interaction state | Model runs | Reply requests | User received | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| F1 | 模型运行期间，同一消息以 3 个不同事件 ID 投递 | replied | 1 | 1 | 1 | 3 次投递都回执 200 |
-| F2 | 数据库写入被锁 4 秒（`FLUSH TABLES WITH READ LOCK`），超过 3 秒回执窗口 | replied | 1 | 1 | 1 | 2.501 秒回执 500；重投回执 200。修复前此场景收不到任何回执，测试失败 |
-| F3 | 模型运行期间长连接断开 | replied | 1 | 1 | 1 | 自动重连，之后的新消息正常处理 |
-| F4 | 模型运行期间接收进程崩溃 | replied | 1 | 1 | 1 | 46 秒后另一个进程接管，`epoch=2`；发出“已中断”说明，没有重跑模型 |
-| F5 | 回复请求已送达，响应还没回来时接收进程崩溃 | replied | 1 | 2（同一个 `uuid`） | 1 | 新进程用原 key 重试，由平台去重 |
-| F6 | 回复响应丢失（12 秒无响应） | replied | 1 | 2（同一个 `uuid`） | 1 | 5 秒后用原 key 重试 |
+| F1 | While the model is running, the same message is delivered with 3 different event IDs | replied | 1 | 1 | 1 | All 3 deliveries acknowledged with 200 |
+| F2 | Database writes locked for 4 seconds (`FLUSH TABLES WITH READ LOCK`), exceeding the 3-second acknowledgement window | replied | 1 | 1 | 1 | Acknowledged 500 at 2.501 seconds; the redelivery acknowledged 200. Before the fix this scenario got no acknowledgement and the test failed |
+| F3 | The persistent connection drops while the model runs | replied | 1 | 1 | 1 | Reconnects automatically, and later new messages are handled normally |
+| F4 | The receiving process crashes while the model runs | replied | 1 | 1 | 1 | Another process takes over after 46 seconds with `epoch=2`; it sends the "interrupted" notice and does not re-run the model |
+| F5 | The receiving process crashes after the reply request was delivered but before the response came back | replied | 1 | 2 (same `uuid`) | 1 | The new process retries with the original key and the platform deduplicates |
+| F6 | The reply response is lost (no response for 12 seconds) | replied | 1 | 2 (same `uuid`) | 1 | Retries with the original key after 5 seconds |
 
-最后检查：7 条交互全部是 `replied`，没有残留的 `sending` 或 `reply_unknown`。
+Final check: all 7 interactions are `replied`, with no leftover `sending` or `reply_unknown`.
 
-## 6. R1 真实环境验收（逐项）
+## 6. R1 live-environment acceptance (item by item)
 
-真实环境指真实飞书租户和试点账号。真实环境部署：用户预发实例，`feature/enterprise-im@e148fe1`，2026-11-18 17:55 前后完成。下表的“状态”按真实环境的通过标准填写，“已有证据”是演练或模拟环境中得到的结果，不能代替真实验收。
+The live environment means a real Feishu tenant and pilot accounts. Live deployment: the user's staging instance, `feature/enterprise-im@e148fe1`, completed around 17:55 on 2026-11-18. The "Status" column below follows the live-environment pass criteria, and "Existing evidence" is results from the drill or simulated environments, which cannot substitute for live acceptance.
 
-| 编号 | 状态 | 已有证据 | 还需要 |
+| ID | Status | Existing evidence | Still needed |
 | --- | --- | --- | --- |
-| R1-01 凭据校验 | 通过 | 错误路径：真实飞书开放平台返回 10003 → `credential_invalid`，未保存（第 3 节）。正确路径：2026-11-18 用户部署 `e148fe1`（Go 代码同 `57c5450`）后，用真实应用保存成功，管理页健康状态为“消息权限可用”（用户截图） | — |
-| R1-02 企业确认 | 通过 | 2026-11-18 管理页显示企业已确认、连接正常（用户截图）；确认前的固定提示和确认后不断线由用户核对后确认“验证没问题” | — |
-| R1-03 两阶段绑定 | 未运行（验收豁免） | 单人绑定已走通：试点成员绑定后得到了模型回复（R1-05）。跨人确认被拒在测试中通过，真实环境未报告 | 成员 B 在自己的单聊发送 A 的确认码，结果应为失败 |
-| R1-04 只读查询 | 未运行（验收豁免） | 已绑定成员得到了正常的自然语言回复（R1-05），模型凭据可用；状态、LOOP 进度、待办三类查询未报告结果 | 三类查询的回复截图或交互记录 |
-| R1-05 写请求 | 通过 | 2026-11-18 请求“创建标题为 R1 写测试的需求”，机器人答复只读模式不能创建、请到平台页面新建；用户确认平台未新增该需求。同时在真实环境验证了“直接采用自然语言回答”（第 4 节） | — |
-| R1-06 重复投递 | 未运行（验收豁免） | F1、F2 通过 | 真实平台重投 |
-| R1-07 重启恢复 | 未运行（验收豁免） | F4、F5，以及预发第 7 步通过 | 预发实例 |
-| R1-08 撤权与解绑 | 未运行（验收豁免） | 测试：撤权和解绑在下一轮生效 | 试点成员 |
-| R1-09 非文本与群聊 | 未运行（验收豁免） | 服务层测试：图片收到提示；群聊计数后忽略 | 飞书应用 |
-| R1-10 跨企业 | 未运行（验收豁免） | 服务层测试：其他企业的事件丢弃，记为 `tenant_mismatch` | 第二个企业，或改用测试企业的发布范围 |
-| R1-11 送达未知 | 未运行（验收豁免） | F5、F6 通过；55 分钟窗口边界有单测 | 预发实例的出口网络控制 |
-| R1-12 企微回归 | 未运行（验收豁免） | 单测通过；预发中旧 Bot 能读出、凭据能解密、连接能占用 | 一个真实的旧企微 Bot |
-| R1-13 升级迁移 | 通过（演练环境） | 第 3 节：036/037 两次执行一致，`plaintext=0`，回退 B 通过 | 团队预发库按手册第 2 节再执行一次 |
+| R1-01 Credential validation | Passed | Error path: the real Feishu open platform returned 10003 → `credential_invalid`, not saved (section 3). Correct path: after the user deployed `e148fe1` on 2026-11-18 (Go code identical to `57c5450`), saving with a real app succeeded and the admin page health status showed "Message permission available" (user screenshot) | — |
+| R1-02 Organization confirmation | Passed | On 2026-11-18 the admin page showed the organization confirmed and the connection healthy (user screenshot); the fixed notice before confirmation and no disconnect after confirmation were checked by the user, who confirmed "verified, no problem" | — |
+| R1-03 Two-stage binding | Not run (acceptance waiver) | Single-person binding worked end to end: after the pilot member bound, they got a model reply (R1-05). The cross-person confirmation being rejected passes in tests, but the live environment did not report it | Member B sends A's confirmation code in their own direct message; the result should be a failure |
+| R1-04 Read-only query | Not run (acceptance waiver) | The bound member got a normal natural-language reply (R1-05), so the model credentials work; results for the three kinds of queries (status, LOOP progress, to-dos) were not reported | Screenshots or interaction records of the replies to the three queries |
+| R1-05 Write request | Passed | On 2026-11-18 the request "create a requirement titled R1 write test" was answered by the bot saying read-only mode cannot create one and to use the platform pages; the user confirmed the platform gained no such requirement. This also verified "adopt the natural-language answer directly" in the live environment (section 4) | — |
+| R1-06 Duplicate delivery | Not run (acceptance waiver) | F1 and F2 pass | Real platform redelivery |
+| R1-07 Restart recovery | Not run (acceptance waiver) | F4, F5, and staging step 7 pass | Staging instance |
+| R1-08 Permission revocation and unbinding | Not run (acceptance waiver) | Tests: permission revocation and unbinding take effect on the next round | Pilot members |
+| R1-09 Non-text and group chat | Not run (acceptance waiver) | Service-layer tests: images get a notice; group chat is counted and then ignored | Feishu app |
+| R1-10 Cross-organization | Not run (acceptance waiver) | Service-layer tests: events from other organizations are dropped and recorded as `tenant_mismatch` | A second organization, or change the release scope of the test organization |
+| R1-11 Unknown delivery | Not run (acceptance waiver) | F5 and F6 pass; the 55-minute window boundary has a unit test | Outbound network control on the staging instance |
+| R1-12 WeCom regression | Not run (acceptance waiver) | Unit tests pass; in staging, the existing bot is readable, credentials decrypt, and connections are held | A real existing WeCom bot |
+| R1-13 Upgrade migration | Passed (drill environment) | Section 3: 036/037 give identical results on both runs, `plaintext=0`, and rollback B passes | Run it once more on the team staging database per handbook section 2 |
 
-### 验收结论
+### Acceptance conclusion
 
-2026-11-18 21:48，验收负责人确认 **R1 验收通过**，部署版本 `feature/enterprise-im@e148fe1`（Go 代码与验收提交 `57c5450` 相同）。
+At 21:48 on 2026-11-18, the acceptance owner confirmed that **R1 acceptance passed**, for deployed version `feature/enterprise-im@e148fe1` (Go code identical to acceptance commit `57c5450`).
 
-- 真实环境通过：R1-01、R1-02、R1-05。
-- 演练环境通过：R1-13。
-- 其余各项未在真实环境单独执行，由验收负责人豁免；对应能力的证据是上表的自动化测试和第 5 节故障测试。
-- 后续若在试点中补测这些项，在本表追加结果，不改变本结论。
+- Passed in the live environment: R1-01, R1-02, R1-05.
+- Passed in the drill environment: R1-13.
+- The remaining items were not run individually in the live environment and were waived by the acceptance owner; the evidence for those capabilities is the automated tests in the table above and the fault tests in section 5.
+- If any of these items are tested later in the pilot, add the results to this table; the conclusion does not change.
 
-## 7. 真实验收的前置条件
+## 7. Prerequisites for live acceptance
 
-1. **飞书应用**：企业自建应用，开机器人能力，长连接订阅 `im.message.receive_v1`，开通 `docs/im-channels.md` 4.1 节的权限，发布给试点成员。
-2. **预发实例**：
-   - 部署验收提交 `57c5450`；
-   - 能访问 `open.feishu.cn`（长连接是出站连接，不需要入站端口）；
-   - `AGENTFLOW_PUBLIC_URL` 要能从试点成员的浏览器打开，绑定页依赖它；
-   - 配置 `AGENTFLOW_CREDENTIAL_KEYS`；
-   - 使用 MySQL 8.4。
-3. **试点账号**：两名普通项目成员，各自配置个人模型凭据。
-4. **企微回归**：一个已在使用的企微 Bot。
+1. **Feishu app**: a self-built enterprise app with the bot capability, a persistent-connection subscription to `im.message.receive_v1`, the permissions from section 4.1 of `docs/im-channels.md` enabled, and published to the pilot members.
+2. **Staging instance**:
+   - Deploy acceptance commit `57c5450`;
+   - It can reach `open.feishu.cn` (the persistent connection is outbound and needs no inbound port);
+   - `AGENTFLOW_PUBLIC_URL` must be openable from the pilot members' browsers, as the binding page depends on it;
+   - Set `AGENTFLOW_CREDENTIAL_KEYS`;
+   - Use MySQL 8.4.
+3. **Pilot accounts**: two ordinary project members, each with personal model credentials configured.
+4. **WeCom regression**: one WeCom bot already in use.

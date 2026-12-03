@@ -15,17 +15,17 @@ after(cleanup);
 
 test('agent node: the real executor writes the declared artifact', { skip, timeout: 900_000 }, async () => {
   const agentId = await createAgent('writer', [
-    '你是 e2e 自动化测试角色。严格按以下步骤执行，不要做任何额外的事：',
-    '1. 在当前工作目录创建文件 answer.md，内容只有一行：MODEL-OK',
-    '2. 回复一句话说明已完成。',
-    '不要访问网络，不要安装依赖，不要修改其他文件。',
+    'You are an automated e2e test role. Follow these steps exactly and do nothing extra:',
+    '1. Create the file answer.md in the current working directory. It contains a single line: MODEL-OK',
+    '2. Reply with one sentence saying you are done.',
+    'Do not access the network, install dependencies, or modify any other file.',
   ].join('\n'));
   const wf = await createWorkflow('model', [
     script('seed', 'echo "seed" > seed.txt'),
     agentNode('write', agentId, { artifactOutputs: [{ name: 'answer', path: 'answer.md', mediaType: 'text/markdown', required: true }] }),
     script('verify', 'grep -q MODEL-OK answer.md && echo VERIFY_OK'),
   ], { sandboxProfileId: cfg.modelSandbox });
-  const { id } = await startRun(wf, 'e2e 真实模型执行');
+  const { id } = await startRun(wf, 'e2e real model execution');
   agentRunId = id;
   const run = await waitRun(id, r => r.status === 'succeeded', { label: 'succeeded', timeoutMs: 840_000 });
   const node = nodeOf(run, 'write');
@@ -42,14 +42,14 @@ test('agent node: the real executor writes the declared artifact', { skip, timeo
   if (run.timing) assert.ok(run.timing.executionMs > 0);
 });
 
-// 真实 Agent 在子 LOOP 里改父流程检出的代码，父流程下一个节点能直接读到；节点不提交、不推送。
+// A real agent in a child LOOP edits the code checked out by the parent flow, and the parent's next node reads it directly; nodes neither commit nor push.
 test('agent node in a child LOOP edits the parent checkout', { skip: skip || repoSkip, timeout: 900_000 }, async () => {
   const agentId = await createAgent('repo-writer', [
-    '你是 e2e 自动化测试角色。严格按以下步骤执行，不要做任何额外的事：',
-    '1. 在当前工作目录下找到代码仓库子目录（里面有 parent.txt 文件）。',
-    '2. 在 parent.txt 所在的同一个目录创建文件 child.txt，内容只有一行：child',
-    '3. 不要 git add、git commit 或 git push，不要修改其他文件，不要访问网络。',
-    '4. 回复一句话说明已完成。',
+    'You are an automated e2e test role. Follow these steps exactly and do nothing extra:',
+    '1. Find the repository subdirectory in the current working directory (it contains a parent.txt file).',
+    '2. In the same directory as parent.txt, create the file child.txt. It contains a single line: child',
+    '3. Do not run git add, git commit or git push, do not modify any other file, and do not access the network.',
+    '4. Reply with one sentence saying you are done.',
   ].join('\n'));
   const { run } = await childSOPHandoffScenario({
     label: 'model-repo-sop', waitRun, timeoutMs: 840_000, extra: { sandboxProfileId: cfg.modelSandbox },
@@ -87,7 +87,7 @@ test('AI assistant answers a read-only question and keeps the session', { skip, 
   await api('POST', '/api/assistant/chat', { projectId: cfg.projectId, messages: [{ role: 'assistant', content: 'x' }] }, { expect: 400 });
   const reply = await post('/api/assistant/chat', {
     projectId: cfg.projectId,
-    messages: [{ role: 'user', content: '这是自动化测试。请只回答一句话：当前项目叫什么名字？不要创建、修改或删除任何东西。' }],
+    messages: [{ role: 'user', content: 'This is an automated test. Answer in one sentence only: what is the current project called? Do not create, modify or delete anything.' }],
   }, { timeoutMs: 280_000 });
   assert.ok(reply.message && reply.message.length > 0, 'empty assistant reply');
   assert.equal((reply.drafts || []).filter(d => d.saved).length, 0, 'a read-only question must not save anything');
@@ -104,7 +104,7 @@ test('AI assistant streams over SSE', { skip, timeout: 300_000 }, async () => {
   const res = await fetch(`${cfg.base}/api/assistant/chat`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'text/event-stream', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId: cfg.projectId, messages: [{ role: 'user', content: '自动化测试，请只回复：OK' }] }),
+    body: JSON.stringify({ projectId: cfg.projectId, messages: [{ role: 'user', content: 'Automated test: reply with OK only.' }] }),
     signal: AbortSignal.timeout(280_000),
   });
   assert.equal(res.status, 200);
@@ -136,7 +136,7 @@ test('AI assistant: a new project asked for inside a project chat is drafted as 
   const reply = await post('/api/assistant/chat', {
     projectId: cfg.projectId,
     approvalMode: 'confirm',
-    messages: [{ role: 'user', content: `这是自动化测试。帮我新建一个独立项目：id 用 ${id}，名称「E2E 新建项目 ${tag}」，key 用 E2E${tag.slice(-4).toUpperCase()}。直接提交创建项目的草稿，不要做其他事情。` }],
+    messages: [{ role: 'user', content: `This is an automated test. Create a standalone project for me: use id ${id}, name "E2E new project ${tag}", and key E2E${tag.slice(-4).toUpperCase()}. Submit the draft that creates the project directly and do nothing else.` }],
   }, { timeoutMs: 280_000 });
   if (reply.sessionId) track(`assistant session ${reply.sessionId}`, () => del(`/api/assistant/sessions/${reply.sessionId}`));
   const draft = (reply.drafts || []).find(d => d.tool === 'projects_save');
@@ -153,7 +153,7 @@ test('AI assistant: a confirmed draft is applied once and the follow-up turn doe
   const first = await post('/api/assistant/chat', {
     projectId: cfg.projectId,
     approvalMode: 'confirm',
-    messages: [{ role: 'user', content: `这是自动化测试。在当前项目新建一条规则：id 用 ${id}，名称「E2E 助手规则」，内容「回答必须以 E2E-OK 结尾。」，priority 50。直接提交草稿，不要做其他事情。` }],
+    messages: [{ role: 'user', content: `This is an automated test. Create a rule in the current project: use id ${id}, name "E2E assistant rule", content "The answer must end with E2E-OK.", priority 50. Submit the draft directly and do nothing else.` }],
   }, { timeoutMs: 280_000 });
   assert.ok(first.sessionId, 'no session');
   track(`assistant session ${first.sessionId}`, () => del(`/api/assistant/sessions/${first.sessionId}`));
@@ -181,7 +181,7 @@ test('AI assistant: a confirmed draft is applied once and the follow-up turn doe
     projectId: cfg.projectId,
     sessionId: first.sessionId,
     approvalMode: 'confirm',
-    messages: [...saved.messages, { role: 'user', content: '已确认并执行 rules_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。' }],
+    messages: [...saved.messages, { role: 'user', content: 'rules_save was confirmed and executed. Check the save receipt for this draft and continue with the original request. Do not repeat the write you just made; submit a draft when the next item needs confirmation, and summarize the actual results when everything is done.' }],
   }, { timeoutMs: 280_000 });
   assert.ok(next.message, 'empty follow-up reply');
   assert.equal((next.drafts || []).some(d => d.tool === 'rules_save' && d.body?.id === id && !d.saved), false, `follow-up repeated the write: ${JSON.stringify(next.drafts)}`);

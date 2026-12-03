@@ -1,178 +1,178 @@
-# 企业 IM 接入最终测试记录（阶段 A–H）
+# Enterprise IM Integration Final Test Record (Stages A-H)
 
-对应方案 `docs/proposals/enterprise-im.md` 第 10、11 节，操作手册 `docs/im-channels.md`。状态取值：通过、失败、未运行、阻塞；验收负责人整体确认、没有逐项回报的，单独标注。时间均为北京时间。
+Corresponds to sections 10 and 11 of the proposal `docs/proposals/enterprise-im.md` and to the operations guide `docs/im-channels.md`. Status values: Passed, Failed, Not run, Blocked; items the acceptance owner confirmed as a whole without reporting individually are marked separately. All times are Beijing time.
 
-## 1. 版本与阶段
+## 1. Version and stages
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 分支 | `feature/enterprise-im`，基线 `origin/main@e89cda9`，2026-11-20 合入 `origin/main@6f606cf` |
-| 最终代码提交 | `6df93df`（合并提交；此后只有文档提交） |
-| 渠道 | 企业微信（对话、通知、网页确认）、飞书（私聊只读、通知）、钉钉（私聊只读、通知） |
+| Branch | `feature/enterprise-im`, baseline `origin/main@e89cda9`, merged `origin/main@6f606cf` on 2026-11-20 |
+| Final code commit | `6df93df` (merge commit; only documentation commits afterwards) |
+| Channels | WeCom (chat, notifications, web confirmation), Feishu (read-only direct messages, notifications), DingTalk (read-only direct messages, notifications) |
 
-| 阶段 | 主要提交 | 内容 | 验收 |
+| Stage | Main commits | Content | Acceptance |
 | --- | --- | --- | --- |
-| A | `e8f24e3`、`edd060a`、`386a7b1`、`addcaa1` | 渠道契约、包装企微、SDK 探针（独立模块） | 自动化 |
-| B–D | `7fc24c1` | 配置作用域、物理列、凭据加密、租约 epoch、两段式发送、两阶段绑定、只读 Bot、迁移 036/037 | 自动化；预发升级演练（R1 记录第 3 节） |
-| E（R1） | `5d52656`、`57c5450`、`b533691`、`e148fe1` | 飞书私聊闭环 | 2026-11-18 验收通过，[R1 记录](im-r1-acceptance.md) |
-| F（R2） | `f9c94e0`、`64e1619` | 钉钉 Stream 私聊闭环 | 2026-11-19 验收通过，[R2 记录](im-r2-acceptance.md) |
-| G | `32e8eea`、`03f9541`、`74bbc34`、`f86881a` | 飞书、钉钉主动通知；钉钉过期回复改用主动单聊；企微网页确认 | 2026-11-20 验收通过（未逐项回报），[阶段 G 记录](im-stage-g-acceptance.md) |
-| H | `859e0bf`、`96efdf8`、`6df93df` | 数据保留与原生日志清理、安装配置、合入主干、迁移与回退手册 | 本记录 |
+| A | `e8f24e3`, `edd060a`, `386a7b1`, `addcaa1` | Channel contract, wrapped WeCom, SDK probe (separate module) | Automated |
+| B-D | `7fc24c1` | Configuration scoping, physical columns, credential encryption, lease epoch, two-phase send, two-stage binding, read-only bot, migrations 036/037 | Automated; staging upgrade drill (section 3 of the R1 record) |
+| E (R1) | `5d52656`, `57c5450`, `b533691`, `e148fe1` | Feishu direct-message round trip | Passed 2026-11-18, [R1 record](im-r1-acceptance.md) |
+| F (R2) | `f9c94e0`, `64e1619` | DingTalk Stream direct-message round trip | Passed 2026-11-19, [R2 record](im-r2-acceptance.md) |
+| G | `32e8eea`, `03f9541`, `74bbc34`, `f86881a` | Feishu and DingTalk proactive notifications; DingTalk expired replies resent as proactive direct messages; WeCom web confirmation | Passed 2026-11-20 (not reported item by item), [Stage G record](im-stage-g-acceptance.md) |
+| H | `859e0bf`, `96efdf8`, `6df93df` | Data retention and native log cleanup, install configuration, merge into the main branch, migration and rollback handbook | This record |
 
-## 2. 最终代码的自动化结果（`6df93df`，2026-11-20）
+## 2. Automated results for the final code (`6df93df`, 2026-11-20)
 
-| 范围 | 环境 | 结果 |
+| Scope | Environment | Result |
 | --- | --- | --- |
-| `go build ./...`、`go vet ./...` | Go 1.26.11 | 通过 |
-| `gofmt -l internal cmd` | — | 本分支改动的文件全部通过；列出的 `internal/domain/workflow.go`、`internal/runtime/workspace_preparation_test.go` 在 `origin/main` 上同样未格式化，本分支未改动 |
-| `go test -p=2 ./...`（先执行 `scripts/build-chatbot.sh`） | 本机 SQLite | 除下面两项外全部通过 |
-| ↳ `cmd/agentflow` `TestSDNotifySendsReadyAndMainPID` | 本机 | 失败，环境相关：本机临时目录路径过长，unix 套接字绑定报 `invalid argument`；在 `origin/main@6f606cf` 上同样失败 |
-| ↳ `internal/runtime` 7 个 Docker 用例 | 本机 | 失败，本机没有 Docker；在 `origin/main@6f606cf` 上同样失败 |
-| `internal/repo` 全部 MySQL 用例 | MySQL 8.4.13 | 除 `TestMySQLReadsObserveExternalChangesWithoutReload` 外全部通过；该用例在基线上同样失败 |
-| 本分支的 MySQL 用例：租约竞争、阶段 G 语句、数据保留 | MySQL 8.4.13；MariaDB 10.11 | 通过 |
-| 飞书故障测试 F1–F6、钉钉故障测试 D1–D5 | MySQL 8.4.13 | 通过（123 秒、65 秒） |
-| 数据保留：保留期边界、只清终态、正文清理不改更新时间、清理后不能重发或重试、过期草稿、分批 | SQLite；MySQL 8.4.13；MariaDB | 通过 |
-| 原生日志清理：混合来源目录只删映射指向的到期文件；其他用户、网页助手、未到期、符号链接指向 HOME 外的文件都保留；Codex 按线程 ID 匹配并清理线程索引；未登记的 CLI 记为 `unsupported`；共享 session 跳过 | 本机临时目录 | 通过 |
-| 前端 `webtest`（`npm run coverage`） | Node 22.23.5 | 222 个通过，行覆盖率 87.89%（门槛 85%） |
-| `scripts/test-install.py` | 本机 | 50 个通过 |
-| `scripts/check-public.py`、`scripts/collect-go-notices.py` | 本机 | 通过（95 个模块） |
-| `govulncheck ./...` | 本机 | 代码不受影响（依赖中 1 个漏洞，未被调用） |
-| SDK 探针 `scripts/im-sdk-probe`：测试与 `govulncheck` | 本机 | 通过；无漏洞 |
-| OpenAPI | 本机 | YAML 可解析；`server.go` 中所有 `/api/notification*`、`/api/bot*` 路由都有条目 |
-| Go 覆盖率门禁、真实浏览器用例、`scan-secrets.sh`、Playwright e2e | — | 未运行：依赖 CI 的 Linux 环境和浏览器，由 PR 的 `platform` 与 `e2e` 工作流执行 |
+| `go build ./...`, `go vet ./...` | Go 1.26.11 | Passed |
+| `gofmt -l internal cmd` | — | All files changed on this branch pass; the listed `internal/domain/workflow.go` and `internal/runtime/workspace_preparation_test.go` are also unformatted on `origin/main` and untouched by this branch |
+| `go test -p=2 ./...` (run `scripts/build-chatbot.sh` first) | Local SQLite | Everything passes except the two items below |
+| ↳ `cmd/agentflow` `TestSDNotifySendsReadyAndMainPID` | Local machine | Fails, environment-related: the local temp directory path is too long and the unix socket bind reports `invalid argument`; fails the same way on `origin/main@6f606cf` |
+| ↳ `internal/runtime` 7 Docker cases | Local machine | Fail because the machine has no Docker; fail the same way on `origin/main@6f606cf` |
+| All `internal/repo` MySQL cases | MySQL 8.4.13 | Everything passes except `TestMySQLReadsObserveExternalChangesWithoutReload`, which fails on the baseline too |
+| This branch's MySQL cases: lease contention, Stage G statements, data retention | MySQL 8.4.13; MariaDB 10.11 | Passed |
+| Feishu fault tests F1-F6, DingTalk fault tests D1-D5 | MySQL 8.4.13 | Passed (123 seconds, 65 seconds) |
+| Data retention: retention boundaries, only terminal states cleaned, body purge leaves update time unchanged, no resend or retry after cleanup, expired drafts, batching | SQLite; MySQL 8.4.13; MariaDB | Passed |
+| Native log cleanup: in a mixed-source directory only the expired files the mapping points to are deleted; files of other users, the web assistant, unexpired ones, and symlinks pointing outside HOME are kept; Codex is matched by thread ID and the thread index is cleaned; unregistered CLIs are recorded as `unsupported`; shared sessions are skipped | Local temp directory | Passed |
+| Frontend `webtest` (`npm run coverage`) | Node 22.23.5 | 222 pass, line coverage 87.89% (threshold 85%) |
+| `scripts/test-install.py` | Local machine | 50 pass |
+| `scripts/check-public.py`, `scripts/collect-go-notices.py` | Local machine | Passed (95 modules) |
+| `govulncheck ./...` | Local machine | Code unaffected (1 vulnerability in a dependency, not called) |
+| SDK probe `scripts/im-sdk-probe`: tests and `govulncheck` | Local machine | Passed; no vulnerabilities |
+| OpenAPI | Local machine | YAML parses; every `/api/notification*` and `/api/bot*` route in `server.go` has an entry |
+| Go coverage gate, real-browser cases, `scan-secrets.sh`, Playwright e2e | — | Not run: they depend on the CI's Linux environment and browsers, and are run by the PR's `platform` and `e2e` workflows |
 
-## 3. 最终版本升级与回退演练
+## 3. Final version upgrade and rollback drill
 
-环境：本机 MySQL 8.4.13。旧版本为 `origin/main@6f606cf` 构建的二进制，新版本为 `6df93df` 构建的二进制。时间 2026-11-20 01:07–01:12。
+Environment: local MySQL 8.4.13. The old version is the binary built from `origin/main@6f606cf`, and the new version is the binary built from `6df93df`. Time: 2026-11-20 01:07-01:12.
 
-**升级前数据**（旧版本 API 写入，另用 SQL 补入历史行）：4 个企微配置（含共用 Bot ID 和一次被拒的重复启用）；4 条绑定（正常、共用、孤立、未完成）；6 条交互：200 天前和 100 天前已回复各 1 条、近期已回复、回复失败、待发、执行中各 1 条；4 条通知发送记录：200 天前已发送、200 天前仍待发、100 天前失败、近期已发送；用户 CLI HOME 里一个升级前的原生日志文件。备份 `mysqldump --single-transaction`，84 KB。
+**Pre-upgrade data** (written through the old version's API, with historical rows added through SQL): 4 WeCom configurations (including a shared Bot ID and one rejected duplicate enable); 4 bindings (normal, shared, orphaned, incomplete); 6 interactions: one replied 200 days ago, one replied 100 days ago, and one each of recently replied, reply failed, pending send, and executing; 4 notification delivery records: sent 200 days ago, still pending since 200 days ago, failed 100 days ago, recently sent; and one pre-upgrade native log file in the user's CLI HOME. Backup with `mysqldump --single-transaction`, 84 KB.
 
-| 步骤（手册第 2 节） | 实际结果 |
+| Step (handbook section 2) | Actual result |
 | --- | --- |
-| 3. 新版本以 `AGENTFLOW_BOT_WORKERS_ENABLED=false` 启动 | worker 关闭；连接 `offline`；保存配置返回 `503 bot_maintenance`。**数据保留没有运行**：6 条交互、4 条通知原样保留，日志无 `bot retention` |
-| 4. 036，执行两次 | 15 个新列 `present=1`；`wecom` 配置 4 个、接收占位 2 个、未回填 0；交互缺项目 0。两次输出相同。200 天前交互的 `updated_at` 未被改动 |
-| 5. 037，执行两次 | 共用和孤立绑定各列出 1 条；唯一归属 2 条已回填；`legacy_unmapped` 列出 4 条。两次输出相同 |
-| 6. 凭据 | `plaintext=4` → `reencrypt` 改写 4 条 → 再次执行跳过 4 条 → `plaintext=0 kid_h1=4`；库中无明文 |
-| 8. 开启 worker 重启（默认 90/180 天） | 日志 `bot retention: interaction bodies=2 interactions=1 notification bodies=2 notifications=1 …`。200 天前的已回复交互和已发送通知被删除；100 天前的交互正文清空、`body_purged_at` 已记录、`updated_at` 仍为原值；100 天前失败的通知正文清空、`content_source=purged`，重试返回 409；近期记录、待发、执行中的交互保持原样；200 天前仍待发的通知未被删除（由通知 worker 按原规则处理为过期）；升级前的原生日志文件仍在 |
-| 新增结构 | `bot_interactions.body_purged_at`、`send_route`，`notification_deliveries.send_key`、`receipt_source`，`bot_native_sessions.cleanup_detail`、`cleaned_at`，`bot_user_bindings.target_verified_at` 已由启动时 DDL 补齐；`bot_pending_drafts` 为 `utf8mb4_unicode_ci` |
-| 回退 A：旧版本直接运行在已迁移的库上 | 能启动、读出配置并占用连接，但 Secret 已是密文，旧版本无法使用。**不支持** |
-| 回退 B：恢复备份后启动旧版本 | 4 张表行数与升级前一致（交互 6 条，含被保留清理删除的记录），Secret 为明文，库中没有新列；旧版本读出 4 个 Bot 并占用连接 |
+| 3. Start the new version with `AGENTFLOW_BOT_WORKERS_ENABLED=false` | Workers disabled; connections `offline`; saving a configuration returns `503 bot_maintenance`. **Data retention did not run**: the 6 interactions and 4 notifications were left as they were, and the log has no `bot retention` |
+| 4. 036, run twice | All 15 new columns `present=1`; `wecom` has 4 configurations, 2 receive slots, 0 not backfilled; 0 interactions missing a project. Both runs output the same. The `updated_at` of the 200-day-old interaction was not changed |
+| 5. 037, run twice | The shared and orphaned bindings are listed once each; the 2 uniquely owned ones are backfilled; `legacy_unmapped` lists 4. Both runs output the same |
+| 6. Credentials | `plaintext=4` → `reencrypt` rewrites 4 → running it again skips 4 → `plaintext=0 kid_h1=4`; no plaintext in the database |
+| 8. Restart with workers enabled (default 90/180 days) | Log `bot retention: interaction bodies=2 interactions=1 notification bodies=2 notifications=1 …`. The replied interaction and the sent notification from 200 days ago were deleted; the 100-day-old interaction's body was cleared, `body_purged_at` recorded, and `updated_at` kept its original value; the 100-day-old failed notification's body was cleared with `content_source=purged`, and a retry returns 409; recent records, pending sends, and executing interactions were left as they were; the notification still pending since 200 days ago was not deleted (the notification worker handles it as expired by the original rules); the pre-upgrade native log file is still there |
+| New schema | `bot_interactions.body_purged_at` and `send_route`, `notification_deliveries.send_key` and `receipt_source`, `bot_native_sessions.cleanup_detail` and `cleaned_at`, and `bot_user_bindings.target_verified_at` were added by the startup DDL; `bot_pending_drafts` is `utf8mb4_unicode_ci` |
+| Rollback A: the old version runs directly on the migrated database | It can start, read the configuration, and hold connections, but the secrets are ciphertext now and the old version cannot use them. **Not supported** |
+| Rollback B: restore the backup, then start the old version | The row counts of the 4 tables match the pre-upgrade state (6 interactions, including the records deleted by retention cleanup), secrets are plaintext, and the database has no new columns; the old version reads the 4 bots and holds connections |
 
-本机没有企微真实回调，企微连接停在“重连中”，与 R1 演练一致。
+The local machine has no real WeCom callbacks, and the WeCom connection stayed in "Reconnecting", the same as in the R1 drill.
 
-## 4. 真实验收清单的追溯（方案第 11.2 节）
+## 4. Traceability of the live acceptance checklist (proposal section 11.2)
 
-| 编号 | 企业微信 | 飞书 | 钉钉 | 证据 |
+| ID | WeCom | Feishu | DingTalk | Evidence |
 | --- | --- | --- | --- | --- |
-| IM-01 新建和轮换 Bot | 回归项，未单独执行 | 通过（R1-01、R1-02） | 通过（R2-01、R2-02） | R1、R2 记录；轮换未在真实环境执行，有自动化 |
-| IM-02 两阶段绑定 | 回归项，未单独执行 | 单人路径通过（R1-05 前置），跨人未运行（豁免） | 单人路径通过（R2-04） | `64e1619` 修复了纯文本渠道的链接 |
-| IM-03 原会话查询 | 回归项，未单独执行 | 通过（R1-05 得到自然语言回复） | 通过（R2-02 首条消息得到回复） | 三类查询未逐项报告 |
-| IM-04 重复入站 | 未运行 | 未运行（豁免），F1、F2 通过 | 未运行（豁免），D1、D2 通过 | 故障测试 |
-| IM-05 重启与易主 | 演练第 8 步：执行中改为“已中断”，待发保留 | 未运行（豁免），F4、F5 通过 | 未运行（豁免），D3、D4 通过 | 故障测试、本记录第 3 节 |
-| IM-06 发送结果未知 | 未运行 | 未运行（豁免），F5、F6 通过 | 未运行（豁免） | 自动化 |
-| IM-07 只读与撤权 | 回归项 | 写请求被拒通过（R1-05）；撤权未运行（豁免） | 未运行（豁免） | 只读策略与撤权测试 |
-| IM-08 企微回归与备用发送 | 未运行（豁免，R1-12） | — | — | 单测；预发中旧 Bot 可读、可解密、可占用连接 |
-| IM-09 钉钉回复到期 | — | — | G-07 确认通过（未逐项回报） | D5、阶段 G 服务层测试 |
-| IM-10 主动通知 | G-10 回归确认通过（未逐项回报） | G-01、G-03 确认通过（未逐项回报） | G-02、G-03 确认通过（未逐项回报） | 阶段 G 记录 |
-| IM-11 人工补发 | 未运行 | 未运行 | G-07 确认通过（未逐项回报） | 自动化 |
-| IM-12 数据升级和回退 | 通过（演练环境：R1 第 3 节、本记录第 3 节） | 同左 | 同左 | 团队预发库按 R1 时的手册执行过一次；最终版本仅在演练环境执行 |
+| IM-01 Create and rotate bot | Regression item, not run separately | Passed (R1-01, R1-02) | Passed (R2-01, R2-02) | R1 and R2 records; rotation was not run in the live environment, but is covered by automated tests |
+| IM-02 Two-stage binding | Regression item, not run separately | Single-person path passed (precondition of R1-05), cross-person not run (waived) | Single-person path passed (R2-04) | `64e1619` fixed the link for plain-text channels |
+| IM-03 Original-conversation query | Regression item, not run separately | Passed (R1-05 got a natural-language reply) | Passed (R2-02 first message got a reply) | The three kinds of queries were not reported item by item |
+| IM-04 Duplicate inbound | Not run | Not run (waived), F1 and F2 pass | Not run (waived), D1 and D2 pass | Fault tests |
+| IM-05 Restart and takeover | Drill step 8: executing changes to "interrupted", pending sends kept | Not run (waived), F4 and F5 pass | Not run (waived), D3 and D4 pass | Fault tests, section 3 of this record |
+| IM-06 Unknown send result | Not run | Not run (waived), F5 and F6 pass | Not run (waived) | Automated |
+| IM-07 Read-only and permission revocation | Regression item | Write request rejected passed (R1-05); revocation not run (waived) | Not run (waived) | Read-only policy and revocation tests |
+| IM-08 WeCom regression and backup send | Not run (waived, R1-12) | — | — | Unit tests; in staging the existing bot is readable, decryptable, and holds connections |
+| IM-09 DingTalk reply expiry | — | — | G-07 confirmed passed (not reported item by item) | D5, Stage G service-layer tests |
+| IM-10 Proactive notifications | G-10 regression confirmed passed (not reported item by item) | G-01 and G-03 confirmed passed (not reported item by item) | G-02 and G-03 confirmed passed (not reported item by item) | Stage G record |
+| IM-11 Manual resend | Not run | Not run | G-07 confirmed passed (not reported item by item) | Automated |
+| IM-12 Data upgrade and rollback | Passed (drill environment: section 3 of R1, section 3 of this record) | Same as left | Same as left | The team staging database ran the handbook once at the time of R1; the final version was run only in the drill environment |
 
-**数据保留（阶段 H）没有真实环境验收项**：默认 90 天才开始清理，预发环境里没有这么久的数据。建议在预发库上临时设置 `AGENTFLOW_BOT_BODY_RETENTION_DAYS=1`、`AGENTFLOW_BOT_RECORD_RETENTION_DAYS=2` 观察一轮，再恢复默认值。
+**Data retention (Stage H) has no live acceptance item**: cleanup starts only after the default 90 days, and the staging environment has no data that old. It is recommended to temporarily set `AGENTFLOW_BOT_BODY_RETENTION_DAYS=1` and `AGENTFLOW_BOT_RECORD_RETENTION_DAYS=2` on the staging database, watch one pass, and then restore the defaults.
 
-## 5. 飞书、钉钉网页确认（2026-11-20 追加）
+## 5. Feishu and DingTalk web confirmation (added 2026-11-20)
 
-按验收负责人要求，飞书、钉钉的“执行权限”增加“网页确认”，用于在单聊中创建需求、派发或启动 LOOP。“自动执行”仍只对企业微信开放。
+At the acceptance owner's request, "Execution permission" for Feishu and DingTalk gains "Web confirmation", used to create requirements and dispatch or start LOOPs in direct messages. "Auto-run" remains open only to WeCom.
 
-自动化：保存配置时飞书、钉钉接受“只读”和“网页确认”，拒绝“自动执行”；飞书、钉钉各跑一遍网页确认：确认前不执行、回复为纯文本且链接单独一行、本人确认后只创建一次、重复确认不再执行；配置页只出现两个选项。
+Automated: when saving a configuration, Feishu and DingTalk accept "Read-only" and "Web confirmation" and reject "Auto-run"; web confirmation is run once for each of Feishu and DingTalk: nothing is executed before confirmation, the reply is plain text with the link on its own line, it is created only once after the person confirms, and a repeated confirmation does not execute again; the configuration page shows only two options.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 |
+| ID | Scenario | Steps and pass criteria | Status |
 | --- | --- | --- | --- |
-| W-01 | 飞书创建需求 | 执行权限选“网页确认”，单聊要求创建一个需求：收到操作摘要和单独一行的链接；本人打开、登录、确认后需求创建一次；再点确认只显示结果 | 未运行 |
-| W-02 | 钉钉创建需求 | 同 W-01 | 未运行 |
-| W-03 | 启动 LOOP | 在飞书或钉钉要求把需求派发到某个 LOOP 或启动运行：确认后运行出现在平台上，且只有一次 | 未运行 |
-| W-04 | 作废 | 另一个平台账号打开链接看不到内容；发送者 `/unbind` 后原链接显示已作废 | 未运行 |
-| W-05 | 选择 LOOP | 在单聊中说“建一个需求：xxx”（不指定 LOOP）：摘要里写明“项目默认 · 名称”；确认页下拉框第一项为“项目默认 LOOP（名称）”且默认选中，还列出通用模板；确认页换成另一个 LOOP 并勾选立即启动，确认后需求绑定所选 LOOP，运行出现在平台上 | 未运行 |
-| W-06 | 点名 LOOP | 在单聊中说“建一个需求：xxx，用 <某 LOOP>”：摘要里的 LOOP 就是点名的那个 | 未运行 |
-| W-07 | 飞书确认卡片 | 飞书单聊要求建需求：收到确认卡片（不再只是链接）；点“确认并启动 LOOP”后收到“操作已执行…已启动”消息，平台上需求和运行各一个；再点一次只提示已执行 | 未运行 |
-| W-08 | 卡片取消与他人点击 | 另一个已绑定成员点同一张卡片：只弹出“只有发起人可以确认”；发起人点“取消”后卡片变为“已取消，没有执行”，按钮消失 | 未运行 |
-| W-09 | 卡片里选 LOOP | 飞书要求建一个需求：卡片里有 LOOP 下拉框，默认“项目默认 LOOP（名称）”；改选另一个 LOOP 后点“确认并启动 LOOP”，需求绑定所选 LOOP 并启动 | 未运行 |
-| W-10 | 群里确认，群里回复 | 在群里 @ Bot 建需求，发起人点确认：卡片按钮立即变为状态行，执行结果作为卡片的回复出现在群里；单聊发起的仍回在单聊 | 未运行 |
-| W-11 | 选择仓库 | 项目有两个以上仓库并设了默认仓库：飞书要求建一个需求，摘要和卡片写明“仓库：项目默认 · 名称”；卡片“仓库”下拉框改选另一个仓库后确认，需求绑定所选仓库；确认页同样可以改选；说“建在 <某仓库>”时摘要里就是该仓库 | 未运行 |
-| G-11 | 群聊 @ Bot | 飞书、钉钉各把机器人拉进群：不 @ 的消息无回复；@ 机器人提问得到回复，答案按发言人的权限；未绑定成员 @ 时收到绑定链接 | 未运行 |
-| M-01 | 新建时选回答模型 | 新建飞书 Bot，第①步“回答模型”点开选择一个模型并保存：列表里显示该模型；对话回复使用该模型；可再改回“默认” | 未运行 |
+| W-01 | Feishu creates a requirement | Set Execution permission to "Web confirmation" and ask in a direct message to create a requirement: receive an operation summary and a link on its own line; after the person opens it, signs in, and confirms, the requirement is created once; confirming again only shows the result | Not run |
+| W-02 | DingTalk creates a requirement | Same as W-01 | Not run |
+| W-03 | Start a LOOP | In Feishu or DingTalk, ask to dispatch a requirement to a LOOP or start a run: after confirmation the run appears on the platform, exactly once | Not run |
+| W-04 | Voiding | A different platform account opening the link cannot see the content; after the sender sends `/unbind`, the original link shows as voided | Not run |
+| W-05 | Choose a LOOP | In a direct message say "create a requirement: xxx" (no LOOP specified): the summary says "project default · name"; the first item of the dropdown on the confirmation page is "Project default LOOP (name)" and is selected by default, and general templates are also listed; switch to another LOOP on the confirmation page and tick start immediately; after confirmation the requirement is bound to the chosen LOOP and the run appears on the platform | Not run |
+| W-06 | Name a LOOP | In a direct message say "create a requirement: xxx, using <some LOOP>": the LOOP in the summary is the one named | Not run |
+| W-07 | Feishu confirmation card | Ask for a requirement in a Feishu direct message: receive a confirmation card (not just a link); after clicking "Confirm & start LOOP" receive an "Operation executed… started" message, with one requirement and one run on the platform; clicking again only says it has been executed | Not run |
+| W-08 | Card cancel and others clicking | Another bound member clicks the same card: only "Only the initiator can confirm" pops up; after the initiator clicks "Cancel", the card becomes "Canceled, nothing executed" and the buttons disappear | Not run |
+| W-09 | Choose a LOOP on the card | Ask Feishu for a requirement: the card has a LOOP dropdown, defaulting to "Project default LOOP (name)"; after choosing another LOOP and clicking "Confirm & start LOOP", the requirement is bound to the chosen LOOP and started | Not run |
+| W-10 | Confirm in a group, reply in the group | @-mention the bot in a group to create a requirement, and the initiator clicks confirm: the card buttons immediately turn into a status line, and the execution result appears in the group as a reply to the card; a request started in a direct chat is still answered in the direct chat | Not run |
+| W-11 | Choose a repository | The project has two or more repositories and a default repository: ask Feishu for a requirement, and the summary and card say "Repository: project default · name"; after choosing another repository in the card's "Repository" dropdown and confirming, the requirement is bound to the chosen repository; the confirmation page can change it too; when you say "create it in <some repository>", the summary shows that repository | Not run |
+| G-11 | @-mention the bot in a group | Add the bot to a group in Feishu and DingTalk each: messages without an @ get no reply; asking with an @ gets a reply, with answers scoped to the speaker's permissions; an unbound member who @-mentions gets a binding link | Not run |
+| M-01 | Choose the answer model on creation | Create a Feishu bot, open "Answer model" in step 1, choose a model, and save: the list shows that model; conversation replies use it; it can be changed back to "Default" | Not run |
 
-## 5A. 飞书、钉钉通知卡片（2026-11-20 追加）
+## 5A. Feishu and DingTalk notification cards (added 2026-11-20)
 
-按验收负责人要求，待人工确认和执行失败的通知在飞书、钉钉中以带按钮的卡片发送，点击直接审批（手册第 8.5 节）。
+At the acceptance owner's request, notifications for awaiting-human-confirmation and execution failures are sent in Feishu and DingTalk as cards with buttons, and a click approves directly (handbook section 8.5).
 
-自动化：飞书卡片为 interactive 消息、按钮值带操作和投递编号、用户文本不按 Markdown 渲染；钉钉未填模板时发文字、填模板后调用 `createAndDeliver`（STREAM 回调、IM_ROBOT 场域、按钮开关变量）；两渠道的点击回调映射为卡片操作，未知操作被丢弃；点击经通用入站路径执行操作并以单聊回复，非接收人的点击进入其自己的会话（随后按过期处理）；飞书点击端到端通过等待节点，第二次点击提示已处理；只开通知的 Bot 不发卡片。
+Automated: Feishu cards are interactive messages, the button value carries the action and delivery number, and user text is not rendered as Markdown; DingTalk sends text when no template is filled in and calls `createAndDeliver` when it is (STREAM callback, IM_ROBOT scene, button switch variables); click callbacks of both channels map to card actions, and unknown actions are dropped; a click executes the action through the common inbound path and replies in a direct message, a click by a non-recipient goes into that person's own conversation (and is then handled as expired); a Feishu click works end to end through a waiting node, and a second click says it was already handled; a bot with only notifications does not send cards.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 |
+| ID | Scenario | Steps and pass criteria | Status |
 | --- | --- | --- | --- |
-| C-01 | 飞书卡片审批 | 开发者后台添加 `card.action.trigger` 长连接回调；运行一个带人工确认节点的 LOOP：接收人收到卡片，点“通过”后弹出提示、收到“操作已完成”消息，平台上节点通过 | 未运行 |
-| C-02 | 钉钉卡片审批 | 按手册建模板并填写模板 ID，同 C-01 | 未运行 |
-| C-03 | 重复点击 | 同一张卡片再点一次：提示已过期或已处理，节点不再变化 | 未运行 |
-| C-04 | 失败节点 | 脚本节点失败：卡片出现“重试”“手动通过”，点击后结果正确 | 未运行 |
-| C-05 | 未填模板 | 钉钉清空模板 ID：通知恢复为文字 | 未运行 |
+| C-01 | Feishu card approval | Add the `card.action.trigger` persistent-connection callback in the developer console; run a LOOP with a human-confirmation node: the recipient receives a card, and after clicking "Approve" sees a toast and receives an "Operation completed" message, and the node passes on the platform | Not run |
+| C-02 | DingTalk card approval | Create a template per the handbook and fill in the template ID, then same as C-01 | Not run |
+| C-03 | Repeated click | Click the same card again: it says expired or already handled, and the node no longer changes | Not run |
+| C-04 | Failed node | A script node fails: the card shows "Retry" and "Pass manually", and clicking them gives the right result | Not run |
+| C-05 | No template | Clear the template ID in DingTalk: notifications go back to text | Not run |
 
-## 5B. 运行进展回到发起会话、聊天澄清（2026-11-20 追加）
+## 5B. Run progress back to the originating conversation and chat clarification (added 2026-11-20)
 
-按验收负责人要求：从聊天发起的运行，失败、等待和完成时发回发起的会话（手册第 8.6 节）；飞书、钉钉的单聊和群聊里澄清需求，群里所有成员都可以回答，区分回答和闲聊，模型拿不准时向发言人确认，保存限需求负责人、发起人和项目维护者（手册第 8.7 节）。
+At the acceptance owner's request: for a run started from chat, failures, waits, and completion are sent back to the originating conversation (handbook section 8.6); requirements are clarified in Feishu and DingTalk direct and group chats, where every group member can answer, answers are distinguished from chit-chat, the bot asks the speaker when the model is unsure, and saving is limited to the requirement owner, the initiator, and project maintainers (handbook section 8.7).
 
-自动化：从群里确认并启动需求后记下群和发起人；运行的节点失败、等待和完成按来源发到群或发起人，一次运行只回一个会话，启动前几秒的事件按需求来源补上，没有来源的运行不发；群卡片任何绑定成员可点，未绑定、只读和非项目成员被拒绝，点击排进群会话并在卡片上写明操作人；飞书按 `chat_id` 发群消息，钉钉调用群消息接口和 `IM_GROUP` 卡片。澄清：开始、问题发到会话、编号回答、模型判断闲聊、拿不准时向发言人确认（他人点击被拒绝）、全部答完自动下一轮、回答人写入下一轮输入、结论不自动写入需求、普通成员不能保存、负责人保存一次、单聊每条消息都算回答、3 分钟自动下一轮、30 分钟暂停与恢复、结束后指令提示没有进行中的澄清；MySQL 8.4 上的来源与会话语句。
+Automated: after confirming and starting a requirement from a group, the group and the initiator are recorded; node failures, waits, and completion of the run are sent to the group or the initiator according to the origin, a run goes back to only one conversation, events in the few seconds before start are filled in from the requirement's origin, and a run with no origin sends nothing; a group card can be clicked by any bound member, while unbound, read-only, and non-project members are rejected, and the click is queued into the group conversation with the operator named on the card; Feishu sends group messages by `chat_id`, and DingTalk calls the group message API and the `IM_GROUP` card. Clarification: start, questions sent to the conversation, numbered answers, the model judging chit-chat, asking the speaker when unsure (another person's click is rejected), all answered then automatic next round, the answerer written into the next round's input, the conclusion not written into the requirement automatically, an ordinary member unable to save, the owner saving once, every direct-chat message counting as an answer, automatic next round after 3 minutes, pause and resume at 30 minutes, and a command after ending saying there is no clarification in progress; the origin and session statements on MySQL 8.4.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 |
+| ID | Scenario | Steps and pass criteria | Status |
 | --- | --- | --- | --- |
-| O-01 | 群里启动的运行失败 | 在飞书群里 @ Bot 建需求并“确认并启动 LOOP”，让节点失败：群里收到失败卡片（原因、重试、查看详情），LOOP 未配置任何通知 Bot | 未运行 |
-| O-02 | 群成员点卡片 | 另一个绑定了账号的项目成员点“重试”：卡片显示“某某 已提交「重试」”，按钮消失；结果回复在群里并写明操作人；未绑定成员点击只弹出提示 | 未运行 |
-| O-03 | 等待与完成 | 带人工确认节点的 LOOP：群里收到待处理卡片，点“通过”后继续；运行完成时群里收到“LOOP 已完成” | 未运行 |
-| O-04 | 单聊发起 | 单聊确认启动：上述消息发给发起人，不发到任何群 | 未运行 |
-| O-05 | 钉钉群 | 钉钉群里同 O-01 至 O-03（填了卡片模板时为卡片，未填为文字） | 未运行 |
-| L-01 | 群里开始澄清 | 飞书群里 @ Bot 发“澄清 <需求编号>”：回复“已开始澄清”，几分钟后群里收到 Q1、Q2… 的问题卡片 | 未运行 |
-| L-02 | 编号回答与闲聊 | 两名成员分别 @ Bot 回答“Q1：…”“Q2：…”：各自收到“已记录”；@ Bot 问无关问题得到正常回答，不计入澄清 | 未运行 |
-| L-03 | 拿不准时确认 | @ Bot 发一句含糊的话：Bot 问“这是对 Qn 的回答吗？”；别人点按钮被拒绝，本人点“是”后记入 | 未运行 |
-| L-04 | 下一轮 | 全部答完自动开始下一轮；或点“提交回答，进入下一轮”；或停 3 分钟自动开始 | 未运行 |
-| L-05 | 保存权限 | 出现澄清结论后，普通成员点“保存澄清结果”只弹出提示；需求负责人、发起人或维护者点击后需求描述追加结论、状态为已澄清，TAPD/工蜂需求写回原单；再点提示已保存 | 未运行 |
-| L-06 | 保存并启动 | 点“保存并启动 LOOP”：需求启动，运行进展按 O-01 发回这个群 | 未运行 |
-| L-07 | 单聊澄清 | 单聊里澄清：每条消息都算回答，不出现确认问题 | 未运行 |
-| L-08 | 钉钉 | 钉钉群里澄清：问题是文字，用“下一轮”“保存澄清”“是/不是”等文字指令完成 | 未运行 |
-| L-09 | 暂停与结束 | 30 分钟不回答后收到暂停提示，发“继续澄清”重新发出问题；发“结束澄清”后再发“下一轮”提示没有进行中的澄清 | 未运行 |
+| O-01 | A run started in a group fails | In a Feishu group @-mention the bot to create a requirement and "Confirm & start LOOP", then make a node fail: the group receives a failure card (reason, Retry, View details), and no notification bot is configured on the LOOP | Not run |
+| O-02 | Group member clicks the card | Another project member with a bound account clicks "Retry": the card shows "Someone submitted 'Retry'" and the buttons disappear; the result is replied in the group naming the operator; an unbound member who clicks only gets a notice | Not run |
+| O-03 | Waiting and completion | A LOOP with a human-confirmation node: the group receives a pending card, clicking "Approve" continues the run; when the run completes the group receives "LOOP completed" | Not run |
+| O-04 | Started in a direct chat | Confirm a start in a direct chat: the messages above go to the initiator and to no group | Not run |
+| O-05 | DingTalk group | In a DingTalk group, same as O-01 to O-03 (cards when a card template is filled in, text otherwise) | Not run |
+| L-01 | Start clarification in a group | In a Feishu group @-mention the bot and send "clarify <requirement number>": it replies "Clarification started", and a few minutes later the group receives question cards for Q1, Q2… | Not run |
+| L-02 | Numbered answers and chit-chat | Two members each @-mention the bot to answer "Q1: …" and "Q2: …": each gets "Recorded"; an unrelated question to the bot gets a normal answer and is not counted in the clarification | Not run |
+| L-03 | Confirm when unsure | @-mention the bot with a vague sentence: the bot asks "Is this an answer to Qn?"; someone else clicking the button is rejected, and the person clicks "Yes" and it is recorded | Not run |
+| L-04 | Next round | When all are answered the next round starts automatically; or click "Submit answers and start next round"; or pause for 3 minutes and it starts automatically | Not run |
+| L-05 | Save permission | After the clarification conclusion appears, an ordinary member clicking "Save clarification" only gets a notice; after the requirement owner, initiator, or maintainer clicks, the conclusion is appended to the requirement description, the status is clarified, and a TAPD/Gongfeng requirement is written back to the source ticket; clicking again says already saved | Not run |
+| L-06 | Save and start | Click "Save and start LOOP": the requirement starts, and the run's progress goes back to this group as in O-01 | Not run |
+| L-07 | Direct-chat clarification | Clarify in a direct chat: every message counts as an answer, and no confirmation question appears | Not run |
+| L-08 | DingTalk | Clarify in a DingTalk group: questions are text, and it completes with text commands such as "next round", "save clarification", and "yes/no" | Not run |
+| L-09 | Pause and end | After 30 minutes with no answer a pause notice arrives, and sending "continue clarification" reposts the questions; after sending "end clarification", sending "next round" says there is no clarification in progress | Not run |
 
-## 5D. 节点向会话提问（2026-11-20 追加）
+## 5D. Nodes ask the conversation questions (added 2026-11-20)
 
-按验收负责人要求：LOOP 任意节点需要补充信息时，问题发到运行对应的飞书、钉钉会话；会话里的回答提交给同一个运行的同一个节点后继续执行。IM 和平台页面处理同一个待答节点，已经回答、节点结束或运行取消后不能再提交，回答时检查发言人的项目权限（手册第 8.8 节）。启动前澄清的项目／LOOP 开关不在本次范围，已撤回。
+At the acceptance owner's request: when any node of a LOOP needs more information, the question goes to the Feishu or DingTalk conversation matching the run, and an answer in the conversation is submitted to the same node of the same run, which then continues. IM and the platform page handle the same pending node; once it has been answered, the node has ended, or the run was canceled, no further submission is possible, and the speaker's project permission is checked on answering (handbook section 8.8). The pre-start clarification project/LOOP switch is out of scope this time and has been withdrawn.
 
-自动化：群里发起的运行，节点提交 `human` 决定后，群里收到“节点需要补充信息”、问题和回答方式（飞书、钉钉各一遍，钉钉不提示引用），卡片“待处理”为问题；成员 @ Bot 发“回答：…”后，原运行原节点带着答案回到待执行，答案写入节点反馈和人工补充上下文，运行数不变，卡片失效；同一问题第二次回答（引用或“回答：”）被拒绝，平台先回答后群里回答被拒绝；运行取消后被拒绝；未绑定成员收到绑定链接，只读成员被拒绝，节点不变；飞书引用问题消息不加前缀也算回答，几个问题时列出编号并用“回答 1：”选择；单聊发起的问题发给发起人，只能在他的单聊里回答；普通消息不算回答。飞书问题卡片只有答案输入框和“提交答案”（表单提交），空答案在卡片上被拒绝，提交后卡片锁定并显示答案，答案经卡片提交到原节点、第二次提交被拒绝；企业微信的问题改为文字消息（LOOP 通知和发回发起会话两条路径都不发卡片），引用这条消息回复即可回答。
+Automated: for a run started in a group, after a node submits the `human` decision, the group receives "Node needs more information", the question, and how to answer (once each for Feishu and DingTalk; DingTalk does not mention quoting), and the card's "Pending" is the question; after a member @-mentions the bot with "answer: …", the original node of the original run returns to pending execution with the answer, the answer is written into the node feedback and the human-supplied context, the run count is unchanged, and the card becomes invalid; a second answer to the same question (quoted or "answer:") is rejected, and an answer in the group after the platform answered first is rejected; after the run is canceled it is rejected; an unbound member receives a binding link and a read-only member is rejected, with the node unchanged; in Feishu, quoting the question message without a prefix also counts as an answer, and with several questions it lists the numbers and you choose with "answer 1:"; a question from a run started in a direct chat goes to the initiator and can be answered only in their direct chat; an ordinary message does not count as an answer. The Feishu question card has only the answer input box and "Submit answer" (form submit), an empty answer is rejected on the card, and after submission the card is locked and shows the answer; the answer is submitted to the original node through the card, and a second submission is rejected; WeCom questions become text messages (neither the LOOP notification nor the send-back-to-originating-conversation path sends a card), and quoting this message in a reply answers it.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 |
+| ID | Scenario | Steps and pass criteria | Status |
 | --- | --- | --- | --- |
-| Q-01 | 群里回答节点问题 | 在飞书群里启动 LOOP，让节点要求补充信息：群里收到问题；成员 @ Bot 发“回答：…”：回复“已把答案提交给「节点」”并写明回答人，原运行的这个节点重新执行并用上答案，运行列表里只有这一条运行 | 未运行 |
-| Q-02 | 引用回答 | 飞书群里引用问题消息直接写答案：同 Q-01 | 未运行 |
-| Q-03 | 只提交一次 | Q-01 后再回答一次，或先在平台“补充信息，重跑当前节点”再在群里回答：提示已经回答过，节点不受影响 | 未运行 |
-| Q-04 | 运行已取消 | 节点提问后取消运行，再在群里回答：提示运行已取消 | 未运行 |
-| Q-05 | 权限 | 未绑定成员回答收到绑定链接；只读成员回答提示没有执行权限；节点仍在等待 | 未运行 |
-| Q-06 | 钉钉 | 钉钉群里 @ Bot 发“回答：…”：同 Q-01；问题消息只提示“回答：”方式 | 未运行 |
-| Q-07 | 飞书卡片输入框 | 问题卡片上只有答案输入框、“提交答案”和“查看详情”，没有“通过并继续”“重新执行”；留空提交提示“请先填写答案”；填写后提交：卡片显示“某某 已提交答案：…”、输入框消失，结果同 Q-01 | 未运行 |
-| Q-08 | 企业微信 | 企业微信群里同 Q-01：问题以文字消息发出，引用这条消息回复答案即可提交 | 未运行 |
+| Q-01 | Answer a node question in a group | Start a LOOP in a Feishu group and make a node ask for more information: the group receives the question; a member @-mentions the bot with "answer: …": it replies "Answer submitted to 'node'" naming the answerer, the node of the original run re-executes using the answer, and the run list has only this one run | Not run |
+| Q-02 | Answer by quoting | In a Feishu group, quote the question message and write the answer directly: same as Q-01 | Not run |
+| Q-03 | Submit only once | Answer again after Q-01, or first use "Add information and re-run the current node" on the platform and then answer in the group: it says it was already answered and the node is unaffected | Not run |
+| Q-04 | Run canceled | After the node asks, cancel the run and then answer in the group: it says the run was canceled | Not run |
+| Q-05 | Permissions | An unbound member answering receives a binding link; a read-only member answering is told they have no execution permission; the node is still waiting | Not run |
+| Q-06 | DingTalk | In a DingTalk group @-mention the bot with "answer: …": same as Q-01; the question message only mentions the "answer:" method | Not run |
+| Q-07 | Feishu card input box | The question card has only the answer input box, "Submit answer", and "View details", with no "Approve and continue" or "Re-run"; submitting empty shows "Please fill in an answer first"; after filling it in and submitting: the card shows "Someone submitted an answer: …", the input box disappears, and the result is the same as Q-01 | Not run |
+| Q-08 | WeCom | In a WeCom group, same as Q-01: the question goes out as a text message, and quoting this message with the answer submits it | Not run |
 
-## 5C. 企业微信与飞书对齐（2026-11-20 追加）
+## 5C. WeCom aligned with Feishu (added 2026-11-20)
 
-按验收负责人要求，企业微信补齐写操作确认卡片、运行进展回发起会话和聊天澄清，均为卡片（手册第 8.3、8.6、8.7 节）。
+At the acceptance owner's request, WeCom gains write-operation confirmation cards, run progress sent back to the originating conversation, and chat clarification, all as cards (handbook sections 8.3, 8.6, and 8.7).
 
-自动化：确认卡片渲染（多项选择卡片三个下拉框、每个最多 10 项且保留默认和当前选择、没列全时提示；按钮卡片附平台跳转；处理后锁定为同类卡片）；提交事件解析仓库、LOOP 和操作，未知操作丢弃；他人提交不生效，外项目仓库被拒绝，发起人的提交保存选择并排进发起请求的会话；经模拟长连接端到端：回复后发出卡片、提交后在回调内更新卡片、执行结果发进群；澄清卡片的任务编号带会话和按钮引用，普通成员不能结束澄清；企业微信运行来源按会话 ID 投递、经长连接排队发送（未启用对话时记为会话不可用）；企业微信引用文字识别为对问题的回答。
+Automated: confirmation card rendering (a multi-choice card has three dropdowns, each with at most 10 items that keep the default and the current selection, with a notice when the list is incomplete; a button card carries the platform jump; after handling it locks into a card of the same kind); a submit event parses the repository, LOOP, and operation, and unknown actions are dropped; another person's submission has no effect, a repository from another project is rejected, and the initiator's submission saves the selection and is queued into the conversation that made the request; end to end through a simulated persistent connection: a card is sent after the reply, the card is updated within the callback after submission, and the execution result is posted to the group; the task ID of a clarification card carries the conversation and button references, and an ordinary member cannot end the clarification; WeCom run origins are delivered by conversation ID and sent through the persistent connection queue (recorded as conversation unavailable when chat is not enabled); quoted WeCom text is recognized as an answer to a question.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 |
+| ID | Scenario | Steps and pass criteria | Status |
 | --- | --- | --- | --- |
-| E-01 | 确认卡片 | 企业微信 Bot 选“网页确认”，群里 @ Bot 建需求：文字摘要后出现卡片，有“仓库”“LOOP”“提交后”三个下拉框；改选仓库和 LOOP、选“确认并启动 LOOP”后提交，卡片变灰锁定，群里收到执行结果，需求绑定所选仓库和 LOOP 并启动 | 未运行 |
-| E-02 | 他人提交 | 另一个成员提交同一张卡片：群里提示“只有发起人可以确认这份操作”，没有执行 | 未运行 |
-| E-03 | 进展回到群里 | E-01 启动的运行节点失败或等待处理：群里收到卡片，另一个绑定成员点“重试”或“通过”后卡片更新为结果；运行完成时群里收到“LOOP 已完成” | 未运行 |
-| E-04 | 澄清 | 群里 @ Bot “澄清 <需求编号>”：收到问题文字和带按钮的卡片；按 L-02 至 L-05 回答、确认、保存 | 未运行 |
+| E-01 | Confirmation card | Set the WeCom bot to "Web confirmation" and @-mention the bot in a group to create a requirement: a card appears after the text summary, with three dropdowns "Repository", "LOOP", and "After submit"; after changing the repository and LOOP, choosing "Confirm & start LOOP", and submitting, the card turns grey and locks, the group receives the execution result, and the requirement is bound to the chosen repository and LOOP and started | Not run |
+| E-02 | Someone else submits | Another member submits the same card: the group is told "Only the initiator can confirm this operation", and nothing is executed | Not run |
+| E-03 | Progress back to the group | A node of the run started in E-01 fails or waits for handling: the group receives a card, and after another bound member clicks "Retry" or "Approve" the card updates to the result; when the run completes the group receives "LOOP completed" | Not run |
+| E-04 | Clarification | In the group @-mention the bot with "clarify <requirement number>": receive the question text and a card with buttons; answer, confirm, and save as in L-02 to L-05 | Not run |
 
-## 6. 遗留事项
+## 6. Open items
 
-1. **钉钉主动单聊权限**：权限的确切名称、`robotCode` 用 Client ID 是否可用，真实环境未回报（阶段 G 记录第 3 节）。
-2. **豁免项**：R1、R2 的豁免项和阶段 G 的整体确认，没有逐项真实证据，按上表保留“未运行”或“确认通过（未逐项回报）”。
-3. **多副本部署**：原生日志清理要求 `AGENTFLOW_ASSISTANT_SESSION_DIR` 共享，否则其他副本记为 `missing`（手册第 9.2 节）。
-4. **未登记日志位置的 CLI**：OpenCode、Kimi Code 等引擎的 Bot 日志记为 `unsupported`，需要人工清理。
-5. **CI 项**：Go 覆盖率门禁、真实浏览器用例、密钥扫描和 e2e 由 PR 的 CI 执行，结果以 CI 为准。
-6. **提交说明中的个人登录名**：提交 `57adbf2` 的说明含有员工登录名，文件已在 `c9ea35e` 中改正；改写提交说明需要强推，未执行。
+1. **DingTalk proactive direct message permission**: the exact permission name and whether `robotCode` can use the Client ID were not reported from the live environment (section 3 of the Stage G record).
+2. **Waived items**: the waived items of R1 and R2 and the overall confirmation of Stage G have no item-by-item live evidence, and keep "Not run" or "Confirmed passed (not reported item by item)" as in the tables above.
+3. **Multi-replica deployment**: native log cleanup requires `AGENTFLOW_ASSISTANT_SESSION_DIR` to be shared, otherwise other replicas record `missing` (handbook section 9.2).
+4. **CLIs with unregistered log locations**: the bot logs of engines such as OpenCode and Kimi Code are recorded as `unsupported` and need manual cleanup.
+5. **CI items**: the Go coverage gate, real-browser cases, secret scanning, and e2e are run by the PR's CI, and the CI results are authoritative.
+6. **Personal login name in a commit message**: the message of commit `57adbf2` contains an employee login name, and the file was corrected in `c9ea35e`; rewriting the commit message would need a force push and was not done.

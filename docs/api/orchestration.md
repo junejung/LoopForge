@@ -1,137 +1,137 @@
-# 编排、运行与调度 API
+# Orchestration, Runs, and Scheduling API
 
-认证和通用状态码见 [README](README.md)。
+For authentication and common status codes, see the [README](README.md).
 
-## LOOP（Workflow）
+## LOOPs (Workflow)
 
-`WorkflowDefinition` 主要字段：
+Main fields of a `WorkflowDefinition`:
 
 ```json
 {
   "id":"wf-dev",
-  "name":"研发 LOOP",
+  "name":"Development LOOP",
   "version":1,
   "revision":0,
   "status":"draft",
   "owner":"platform",
-  "tags":["研发"],
+  "tags":["development"],
   "description":"...",
   "sandboxProfileId":"sandbox-go",
-  "nodes":[{"id":"implement","name":"实现","type":"agent","agentId":"agent-dev","maxAttempts":2,"maxReworks":1,"position":{"x":0,"y":0}}],
+  "nodes":[{"id":"implement","name":"Implement","type":"agent","agentId":"agent-dev","maxAttempts":2,"maxReworks":1,"position":{"x":0,"y":0}}],
   "edges":[{"id":"e1","source":"implement","target":"review","when":"success"}]
 }
 ```
 
-节点类型为 `agent|script|approval`。脚本节点通过 `scriptLanguage`（`shell|python`）和 `script` 配置；Agent 节点只引用角色定义，任务说明写在角色的 `prompt`（一段自由文本）上；运行时引擎用角色名称、产物契约、门禁和重试策略把它包成节点任务书。节点可配置制品契约、失败/重试策略和画布位置。角色的 CLI 与 `GET /api/executors` 的内置目录一致。旧的 `command` 节点在保存时会迁移为 shell 脚本节点。
+Node types are `agent|script|approval`. A script node is configured with `scriptLanguage` (`shell|python`) and `script`. An Agent node only references a role definition; the task description lives in the role's `prompt` (free-form text), and at run time the engine wraps it into the node's task brief using the role name, artifact contract, gate, and retry policy. A node can carry an artifact contract, a failure/retry policy, and a canvas position. A role's CLI matches the built-in catalog from `GET /api/executors`. A legacy `command` node is migrated to a shell script node on save.
 
 ### `GET /api/workflows`
 
-返回全部 `WorkflowDefinition[]`，`200`，不分页。
+Returns all `WorkflowDefinition[]` with `200`, without pagination.
 
-返回值包含两类 LOOP：项目里存储的 LOOP，以及 `generic_templates` 表中的**通用模板**（payload 带 `generic: true`，`projectId` 为空）。通用模板与项目无关，所有项目都能看到；普通用户只读，复制到项目后才能编辑。运行时按和自定义 LOOP 相同的流程解析节点与角色。通用模板通过 `requirements` 声明运行依赖（例如 `gongfeng-git-token`、`gongfeng-mcp`、`tapd-mcp`），Studio 会在复制前做依赖预检。需要人工把关时可在复制后自行添加审批节点。
+The result contains two kinds of LOOPs: LOOPs stored in projects, and the **generic templates** from the `generic_templates` table (the payload has `generic: true` and `projectId` is empty). Generic templates are not tied to a project and are visible to every project; they are read-only for regular users and can be edited only after being copied into a project. At run time, nodes and roles are resolved through the same flow as custom LOOPs. A generic template declares its runtime dependencies in `requirements` (for example `gongfeng-git-token`, `gongfeng-mcp`, `tapd-mcp`), and Studio pre-checks them before copying. If you need a human checkpoint, add an approval node after copying.
 
 ### `PUT /api/workflows`
 
-按 `id` 保存。固定环境填写 `sandboxProfileId`。由 Agent 选择时填写 `autoSelectSandbox: true`，沙箱在每次运行启动时决定，实际 ID 保存在 `workflowSnapshot.sandboxProfileId`。`version=0` 时改为 `1`。成功 `200` 返回保存后的 LOOP；revision 冲突返回 `409`，其他校验/存储错误 `400`。`id` 命中通用模板时返回 `409`（通用模板只读）。
+Saves by `id`. For a fixed environment, set `sandboxProfileId`. To let the Agent choose, set `autoSelectSandbox: true`; the sandbox is decided when each run starts, and the actual ID is stored in `workflowSnapshot.sandboxProfileId`. `version=0` becomes `1`. Success returns `200` with the saved LOOP; a revision conflict returns `409`, and other validation/storage errors return `400`. An `id` that hits a generic template returns `409` (generic templates are read-only).
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X PUT \
   -H 'Content-Type: application/json' \
-  -d '{"id":"wf-dev","name":"研发 LOOP","version":1,"status":"draft","sandboxProfileId":"sandbox-go","nodes":[],"edges":[]}' \
+  -d '{"id":"wf-dev","name":"Development LOOP","version":1,"status":"draft","sandboxProfileId":"sandbox-go","nodes":[],"edges":[]}' \
   "$AGENTFLOW_URL/api/workflows"
 ```
 
 ### `GET /api/workflows/{id}`
 
-成功 `200` 返回完整 LOOP（含通用模板）；不存在 `404`。
+Success returns `200` with the full LOOP (generic templates included); a missing LOOP returns `404`.
 
 ### `DELETE /api/workflows/{id}`
 
-成功 `204`，无响应体。有 `running|waiting` run，或仍被未关闭 Issue 绑定时返回 `409`；不存在 `404`；其他删除错误 `400`。通用模板返回 `409`（只读）。
+Success returns `204` with no body. Returns `409` if there is a `running|waiting` run or an open Issue is still bound to it; `404` if it does not exist; other deletion errors return `400`. A generic template returns `409` (read-only).
 
-### revision
+### Revisions
 
-- `GET /api/workflows/{id}/revisions`：`200 DefinitionRevision[]`。
-- `GET /api/workflows/{id}/revisions/{revisionId}`：`200 DefinitionRevision`；revision 不存在或不属于该 LOOP 时 `404`。
-- `POST /api/workflows/{id}/revisions/{revisionId}/restore`：恢复并 `200` 返回 LOOP；失败通常 `400`。
+- `GET /api/workflows/{id}/revisions`: `200 DefinitionRevision[]`.
+- `GET /api/workflows/{id}/revisions/{revisionId}`: `200 DefinitionRevision`; `404` when the revision does not exist or does not belong to this LOOP.
+- `POST /api/workflows/{id}/revisions/{revisionId}/restore`: restores and returns the LOOP with `200`; failures are usually `400`.
 
-以上接口在 LOOP 本身不存在时先返回 `404`。
+All of the above return `404` first when the LOOP itself does not exist.
 
 ### `POST /api/workflows/{id}/publish`
 
-无请求体。设置 `status=published`，`version` 加一，成功 `200` 返回 LOOP；不存在 `404`；保存失败 `400`。
+No request body. Sets `status=published` and increments `version`; success returns `200` with the LOOP, a missing LOOP returns `404`, and a save failure returns `400`.
 
 ### `POST /api/workflows/{id}/clone`
 
-请求：
+Request:
 
 ```json
-{"id":"wf-dev-copy","name":"研发 LOOP 副本","owner":"u-1","projectId":"alpha"}
+{"id":"wf-dev-copy","name":"Development LOOP copy","owner":"u-1","projectId":"alpha"}
 ```
 
-`id`、`name` 必填。副本固定为 `draft`、`version=1`、`revision=0`，成功 `201`；字段/存储错误 `400`，源 LOOP 不存在 `404`。
+`id` and `name` are required. The copy is always `draft`, `version=1`, `revision=0`; success returns `201`, a field or storage error returns `400`, and a missing source LOOP returns `404`.
 
-可用 `sandboxProfileId` 为副本指定固定沙箱，或用 `autoSelectSandbox: true` 让 Agent 选择。省略两项时继承来源 LOOP 的设置。
+Use `sandboxProfileId` to give the copy a fixed sandbox, or `autoSelectSandbox: true` to let the Agent choose. If both are omitted, the source LOOP's setting is inherited.
 
-源 LOOP 是通用模板时，复制会同时把模板引用的角色创建到 `projectId` 指定的项目（已存在的同名角色直接复用），并把节点上的 `agentId` 重写到本项目角色，因此复制出的 LOOP 可直接运行；此时 `projectId` 必填，缺失返回 `400`。模板声明的 `requirements` 会保留在副本上，Studio 继续据此提示依赖（例如发起 MR 节点需要工蜂 Git Token / 工蜂 MCP）。
+When the source LOOP is a generic template, copying also creates the roles it references in the project named by `projectId` (roles that already exist with the same name are reused) and rewrites the `agentId` on its nodes to point at the project's roles, so the copied LOOP can run right away. In that case `projectId` is required, and a missing value returns `400`. The `requirements` declared by the template stay on the copy, and Studio keeps using them to flag dependencies (for example, a node that opens an MR needs a Gongfeng Git token / Gongfeng MCP).
 
-## 运行
+## Runs
 
-对话工作区使用 `kind=workspace`，仅作为沙箱与文件生命周期记录，不执行 LOOP 节点，不占用 LOOP 配额。环境取用户在高级设置中的选择，否则由 Main Bot 打开工作区时选择（默认 `generic-docker`），创建后冻结；详见 [对话工作区](../conversation-workspaces.md)。旧角色协作写入口已移除，历史记录可继续查看。
+A conversation workspace uses `kind=workspace`. It serves only as a record of the sandbox and file lifecycle, does not execute LOOP nodes, and does not use LOOP quota. The environment is the one the user chose in advanced settings; otherwise Main Bot chooses it when it opens the workspace (default `generic-docker`), and it is frozen once created. See [Conversation workspaces](../conversation-workspaces.md). The old role-collaboration write entry point has been removed, but historical records can still be viewed.
 
-run 状态通常为 `running|waiting|succeeded|failed|cancelled`。响应中的 `nodes` 是 node id 到 `NodeRun` 的映射；还包含 usage、toolCalls、artifact 元数据、时间和 revision。
+Run status is usually `running|waiting|succeeded|failed|cancelled`. `nodes` in the response maps node ids to `NodeRun`; the response also includes usage, toolCalls, artifact metadata, timestamps, and revision.
 
-`ownerInstanceId`、`leaseUntil`、`executionGeneration`、`workspaceHost`、`workspaceRoot`、`sandboxId` 是内部 lease/执行定位信息。客户端可忽略这些字段，不应据此实现实例接管或沙箱生命周期操作。
+`ownerInstanceId`, `leaseUntil`, `executionGeneration`, `workspaceHost`, `workspaceRoot`, and `sandboxId` are internal lease and execution-location data. Clients can ignore these fields and should not build instance takeover or sandbox lifecycle operations on them.
 
 ### `GET /api/runs`
 
-返回全部 run 摘要数组，`200`，不分页。摘要省略 artifacts 内容、遥测、日志、事件和 workflow snapshot，截断 input/错误，并省略已完成节点的大输出。
+Returns an array of all run summaries with `200`, without pagination. Summaries omit artifact contents, telemetry, logs, events, and the workflow snapshot, truncate input and errors, and omit large outputs of completed nodes.
 
-可传 `projectId` 限定项目，`responsible=me` 只返回当前登录用户负责执行或关联需求责任人为当前用户的任务；`responsible=me` 未登录时返回 `401`。两项筛选可以组合。
+Pass `projectId` to limit to a project. `responsible=me` returns only tasks that the signed-in user runs or whose linked requirement is owned by that user; `responsible=me` without a sign-in returns `401`. The two filters can be combined.
 
 ### `POST /api/runs`
 
-直接启动 LOOP：
+Starts a LOOP directly:
 
 ```json
-{"workflowId":"wf-dev","input":"实现审计日志","projectId":"platform"}
+{"workflowId":"wf-dev","input":"Implement audit logging","projectId":"platform"}
 ```
 
-`projectId` 可选，但给出时必须存在。成功 `201` 返回新 run；执行被禁用 `403`；工作流/参数/引擎错误通常 `400`。
+`projectId` is optional, but it must exist when given. Success returns `201` with the new run; execution disabled returns `403`; workflow, parameter, and engine errors are usually `400`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
   -H 'Content-Type: application/json' \
-  -d '{"workflowId":"wf-dev","input":"实现审计日志","projectId":"platform"}' \
+  -d '{"workflowId":"wf-dev","input":"Implement audit logging","projectId":"platform"}' \
   "$AGENTFLOW_URL/api/runs"
 ```
 
-该接口只启动长任务，不等待完成。保存为 Issue 的工作优先使用 Issue dispatch，以建立 task/issue 关联。
+This endpoint only starts the long-running task and does not wait for it to finish. For work saved as an Issue, prefer the Issue dispatch endpoint so the task/issue link is established.
 
 ### `GET /api/runs/{runId}`
 
-成功 `200` 返回 run 详情；不存在 `404`。详情：
+Success returns `200` with the run details; a missing run returns `404`. In the details:
 
-- artifact 只返回元数据，不返回 `content`；
-- telemetry/logs 不内嵌，应使用独立接口；
-- workflow snapshot 会移除节点 script（以及兼容字段 command）；
-- events 最多返回最近 80 条；部分输出文本会截断。
+- artifacts return metadata only, without `content`;
+- telemetry and logs are not embedded; use their separate endpoints;
+- the workflow snapshot strips node scripts (and the legacy `command` field);
+- events return at most the latest 80, and some output text is truncated.
 
 ### `DELETE /api/runs/{runId}`
 
-成功 `200 {"status":"deleted"}`；不存在或不能删除通常 `400`。当前处理器本身不额外检查运行状态，约束由存储层决定。
+Success returns `200 {"status":"deleted"}`; a missing run or one that cannot be deleted is usually `400`. The handler itself does no additional run-state check; the constraint comes from the storage layer.
 
 ### `GET /api/runs/{runId}/preview/download`
 
-下载已归档的完整静态站点，返回 `200 application/zip`，文件名为 `preview-{runId}.zip`。ZIP 根目录是构建产物目录的内容，保留 HTML、JS、CSS、图片等文件及其相对路径；不包含在线预览注入的会话脚本或后端地址。工作区清理后仍可下载，不会重新构建。
+Downloads the archived complete static site and returns `200 application/zip`, with the file name `preview-{runId}.zip`. The ZIP root is the content of the build output directory, preserving HTML, JS, CSS, images, and their relative paths; it does not include the session script or backend address injected for the online preview. It can still be downloaded after the workspace is cleaned up, and it is not rebuilt.
 
-沿用运行 API 的认证要求，无需预览会话。不存在的运行、预览或静态包返回 `404`，尚未就绪返回 `409`，已过期或删除返回 `410`。下载不延长预览保留期限，支持 HTTP Range 请求。
+It follows the run API's authentication requirements and does not need a preview session. A missing run, preview, or static bundle returns `404`, one that is not ready yet returns `409`, and one that has expired or been deleted returns `410`. Downloading does not extend the preview retention period, and HTTP Range requests are supported.
 
-## SSE 实时运行
+## Live runs over SSE
 
 ### `GET /api/runs/{runId}/stream?after={seq}&logsAfter={seq}`
 
-成功响应 `200 text/event-stream`。`after` 是已消费的遥测 sequence，`logsAfter` 是日志 sequence；无效/缺省按 `0`。每个更新事件：
+Success responds `200 text/event-stream`. `after` is the telemetry sequence already consumed and `logsAfter` is the log sequence; invalid or missing values are treated as `0`. Each update event looks like this:
 
 ```text
 id: 12
@@ -139,50 +139,50 @@ event: run
 data: {"run":{...},"telemetryDelta":[...],"logDelta":[...]}
 ```
 
-- `id` 为 run revision。
-- `run` 是实时详情，但不含 events、遥测/日志正文，input 和节点文本会截断。
-- 每次 `telemetryDelta`、`logDelta` 最多保留最新 80 条。
-- 空闲时每 15 秒发送注释心跳 `: heartbeat`。
-- run 不存在或订阅失败返回 `404`；服务器不支持 flush 返回 `500`。
-- 客户端断开即取消订阅；服务端关闭更新通道时流结束。当前不解析 `Last-Event-ID`，重连必须显式传 sequence。
+- `id` is the run revision.
+- `run` is the live detail view, but without events or telemetry/log bodies, and with input and node text truncated.
+- `telemetryDelta` and `logDelta` each keep at most the latest 80 entries.
+- While idle, a comment heartbeat `: heartbeat` is sent every 15 seconds.
+- A missing run or a failed subscription returns `404`; a server that does not support flushing returns `500`.
+- A client disconnect cancels the subscription; the stream ends when the server closes the update channel. `Last-Event-ID` is not parsed today, so a reconnect must pass the sequence explicitly.
 
 ```bash
 curl -N -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
   "$AGENTFLOW_URL/api/runs/run-1/stream?after=0&logsAfter=0"
 ```
 
-## 日志、遥测与下载
+## Logs, telemetry, and downloads
 
-### 游标分页
+### Cursor pagination
 
-`GET /api/runs/{runId}/logs` 和 `/telemetry` 共用 sequence 游标：
+`GET /api/runs/{runId}/logs` and `/telemetry` share a sequence cursor:
 
-- `limit`：默认 100，最大 200；小于等于 0 也按 100。
-- `after=N`：正向读取 `sequence>N`。
-- `before=N`：向前读取 `sequence<N`；未传 `after`/`before` 时返回最新一页。
-- 同时传入时 `after` 优先。
-- 返回始终按 sequence 升序。
-- `nextAfter` 是本页最后一条 sequence，适合增量刷新；`nextBefore` 是第一条，适合向前翻页；`hasMore` 表示当前方向还有数据；`sequence` 是 run 当前总序号。
+- `limit`: default 100, maximum 200; a value of 0 or less also means 100.
+- `after=N`: reads forward, `sequence>N`.
+- `before=N`: reads backward, `sequence<N`; with neither `after` nor `before`, returns the latest page.
+- If both are passed, `after` takes precedence.
+- Results are always in ascending sequence order.
+- `nextAfter` is the sequence of the last entry on the page and suits incremental refresh; `nextBefore` is the first entry and suits paging backward; `hasMore` says whether more data exists in the current direction; `sequence` is the run's current total sequence number.
 
 ### `GET /api/runs/{runId}/logs`
 
-参数：`nodeId`、`after`、`before`、`limit`。成功 `200`：
+Parameters: `nodeId`, `after`, `before`, `limit`. Success returns `200`:
 
 ```json
 {"runId":"run-1","sequence":321,"logs":[{"id":"log-1","sequence":201,"timestamp":"...","level":"info","stream":"stdout","body":"...","source":{},"context":{}}],"nextAfter":201,"nextBefore":201,"hasMore":false}
 ```
 
-响应中 log body 最长 2000 字节；不存在 `404`，查询错误通常 `400`。
+A log body in the response is at most 2000 bytes; a missing run returns `404`, and query errors are usually `400`.
 
 ### `GET /api/runs/{runId}/telemetry`
 
-参数：`nodeId`、`adapter`、`after`、`before`、`limit`。`adapter` 可为 `all`/空、`hooks`、`otel`、`live` 或具体 adapter 名。成功 `200`：
+Parameters: `nodeId`, `adapter`, `after`, `before`, `limit`. `adapter` can be `all`/empty, `hooks`, `otel`, `live`, or a specific adapter name. Success returns `200`:
 
 ```json
 {"runId":"run-1","sequence":120,"events":[{"id":"ev-1","sequence":101,"category":"tool","name":"tool.call","message":"...","source":{"adapter":"live","protocol":"..."}}],"nextAfter":101,"nextBefore":101,"hasMore":false}
 ```
 
-公共响应会裁剪 message，移除 attributes、metrics、tool/modelOperation 详情，并精简 source/context。不存在 `404`，查询错误通常 `400`。
+The public response trims message, removes attributes, metrics, and tool/modelOperation details, and slims down source/context. A missing run returns `404`, and query errors are usually `400`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
@@ -191,13 +191,13 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
 
 ### `GET /api/runs/{runId}/logs.txt?nodeId={nodeId}`
 
-下载 worker 日志，`200 text/plain; charset=utf-8`，响应头：
+Downloads the worker logs as `200 text/plain; charset=utf-8`, with this response header:
 
 ```text
 Content-Disposition: attachment; filename="run-1-worker-logs.txt"
 ```
 
-省略 `nodeId` 下载所有节点。最多导出 20,000 条，格式为头部注释以及时间、节点、stream、正文。run 不存在 `404`；导出失败通常 `400`。
+Omit `nodeId` to download all nodes. At most 20,000 entries are exported, in the format of a header comment followed by time, node, stream, and body. A missing run returns `404`; export failures are usually `400`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
@@ -206,16 +206,16 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
 
 ### `GET /api/runs/{runId}/artifacts/{artifactId}`
 
-返回制品原始文本内容，`200`。`Content-Type` 为记录的 media type 加 `charset=utf-8`，`Content-Disposition: inline`，并以 SHA-256 设置 `ETag`。`text/markdown`、`application/json` 分别使用 `.md`、`.json` 文件名，其他类型使用 `.txt`。制品不存在返回 `404`。
+Returns the artifact's raw text content with `200`. `Content-Type` is the recorded media type plus `charset=utf-8`, `Content-Disposition` is `inline`, and `ETag` is set from the SHA-256. `text/markdown` and `application/json` use `.md` and `.json` file names respectively, and other types use `.txt`. A missing artifact returns `404`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
   "$AGENTFLOW_URL/api/runs/run-1/artifacts/artifact-1"
 ```
 
-## 人工动作
+## Human actions
 
-以下接口成功均返回 `200 {"ok":true}`；run/node/状态错误通常 `400`。与 Issue 关联且执行被关闭/交付锁定的 run，在 approve、pass、reject、retry 时返回 `409`。
+All of the following return `200 {"ok":true}` on success; run, node, and state errors are usually `400`. For a run linked to an Issue whose execution is turned off or whose delivery is locked, approve, pass, reject, and retry return `409`.
 
 ### `POST /api/runs/{runId}/approve`
 
@@ -223,7 +223,7 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
 {"nodeId":"approval"}
 ```
 
-批准等待中的节点。
+Approves a waiting node.
 
 ### `POST /api/runs/{runId}/pass`
 
@@ -231,29 +231,29 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
 {"nodeId":"phpunit-full"}
 ```
 
-将已失败的**脚本**节点视为通过并继续下游，不重新执行该节点。用于 `onFailure=fail` 停下来之后，或打回返工到达最大轮次后，避免硬脚本一直卡住。Agent / AI 节点不能手动通过，应走 `/retry` 并附带补充上下文。
+Treats a failed **script** node as passed and continues downstream without re-running the node. Use it after `onFailure=fail` has stopped the run, or after rework sent back to a node has reached the maximum number of rounds, so a hard script does not block the run forever. Agent / AI nodes cannot be passed manually; use `/retry` with extra context instead.
 
 ### `POST /api/runs/{runId}/reject`
 
 ```json
-{"nodeId":"approval","targetId":"implement","reason":"缺少回归测试"}
+{"nodeId":"approval","targetId":"implement","reason":"Regression tests are missing"}
 ```
 
-拒绝并按 `targetId`/工作流策略回退。
+Rejects and rolls back according to `targetId` or the workflow policy.
 
 ### `POST /api/runs/{runId}/retry`
 
 ```json
-{"nodeId":"implement","reason":"修复失败测试"}
+{"nodeId":"implement","reason":"Fix the failing tests"}
 ```
 
-重试节点。网页调用时使用 `Prefer: respond-async`，把工作区恢复和节点重跑分开：
+Retries a node. When called from the web UI, use `Prefer: respond-async` to separate workspace restore from the node re-run:
 
-- 工作区需要恢复时，返回 `202 {"workspaceRestore":{"status":"restoring","startedAt":"..."},"retryAfterMs":1000}`。恢复在后台继续，页面断开不会释放恢复任务的租约；同一 Run 的其他请求复用该恢复任务。
-- 轮询 `GET /api/runs/{runId}/workspace/restore`，返回 `idle|restoring|ready|failed`，失败时包含 `error`。该接口仅项目成员可读。
-- `ready` 后重新提交原来的重跑请求；只有 `200 {"ok":true}` 表示重跑已启动。可携带 `expected:{"status":"succeeded","attempt":11,"reworkCount":0}`，避免恢复期间节点已变化时重跑过期尝试。
+- When the workspace needs restoring, returns `202 {"workspaceRestore":{"status":"restoring","startedAt":"..."},"retryAfterMs":1000}`. The restore continues in the background; closing the page does not release the restore task's lease, and other requests for the same run reuse that restore task.
+- Poll `GET /api/runs/{runId}/workspace/restore`, which returns `idle|restoring|ready|failed` and includes `error` on failure. This endpoint is readable by project members only.
+- Once `ready`, resubmit the original re-run request; only `200 {"ok":true}` means the re-run has started. You can pass `expected:{"status":"succeeded","attempt":11,"reworkCount":0}` to avoid re-running a stale attempt if the node changed during the restore.
 
-页面关闭后只继续已经受理的工作区恢复；再次进入页面可查看恢复状态，再明确发起节点重跑。`POST /api/runs/{runId}/resume` 和 `POST /api/runs/{runId}/workspace/restore` 同样支持 `Prefer: respond-async`。不带此请求头的调用保持同步语义。
+After the page is closed, only the workspace restore that was already accepted continues; when the user returns to the page they can check the restore status and then explicitly start the node re-run. `POST /api/runs/{runId}/resume` and `POST /api/runs/{runId}/workspace/restore` also support `Prefer: respond-async`. Calls without this header keep synchronous semantics.
 
 ### `POST /api/runs/{runId}/decline-retry`
 
@@ -261,11 +261,11 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -OJ \
 {"nodeId":"implement"}
 ```
 
-拒绝引擎建议的重试。
+Declines the retry the engine suggested.
 
 ### `POST /api/runs/{runId}/cancel`
 
-无需请求字段；可使用空 JSON `{}`。取消 run。
+No request fields are needed; an empty JSON `{}` works. Cancels the run.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
@@ -273,29 +273,29 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
   "$AGENTFLOW_URL/api/runs/run-1/approve"
 ```
 
-## Run 评测
+## Run evaluation
 
-只评测终态 run（`succeeded|failed|cancelled`）。手动触发，使用请求人的执行器凭据。
+Only runs in a terminal state (`succeeded|failed|cancelled`) are evaluated. Evaluation is triggered manually and uses the requester's executor credentials.
 
 ### `POST /api/runs/{runId}/eval`
 
-请求可选 `model`，例如 `{ "model": "codex:<model>" }`。省略或使用 `default` 时，从请求人的个人配置中选择默认执行器和模型。成功返回 `202` 与评测记录（`status=running`）。进行中的 run 返回 `409`。未登录返回 `401`。缺少所选执行器的凭据时返回 `400`。
+The request may include `model`, for example `{ "model": "codex:<model>" }`. When omitted or set to `default`, the default executor and model are chosen from the requester's personal settings. Success returns `202` with the evaluation record (`status=running`). A run still in progress returns `409`. Not signed in returns `401`. Missing credentials for the selected executor return `400`.
 
 ### `GET /api/runs/{runId}/eval`
 
-最新一次评测。尚无记录时 `200` 且 `status` 为空。
+The latest evaluation. When there is no record yet, returns `200` with an empty `status`.
 
 ### `GET /api/runs/{runId}/evals`
 
-最近最多 10 次评测。
+Up to the 10 most recent evaluations.
 
 ### `GET /api/runs/{runId}/eval/stream`
 
-SSE 的 `thought` 事件报告平台阶段，`stage` 依次为 `queued`、`collecting`、`evaluating`、`validating`，`text` 为阶段说明。评测完成后发送 `done`，失败时发送 `error`。
+The SSE `thought` event reports the platform stage; `stage` goes through `queued`, `collecting`, `evaluating`, `validating` in order, and `text` describes the stage. When the evaluation finishes, `done` is sent; on failure, `error` is sent.
 
 ### `POST /api/runs/{runId}/eval/apply`
 
-请求 `{ "evalId":"eval-1", "recommendationIds":["rec-1"] }`。把用户确认的建议合并进**当前** LOOP 或角色，不改这次 run 的冻结 snapshot。通用只读模板会先克隆到项目再改。
+Request `{ "evalId":"eval-1", "recommendationIds":["rec-1"] }`. Merges the recommendations the user confirmed into the **current** LOOP or role, without changing this run's frozen snapshot. A read-only generic template is first cloned into the project and then changed.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
@@ -303,23 +303,23 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
   "$AGENTFLOW_URL/api/runs/run-1/eval"
 ```
 
-## 指标与分析
+## Metrics and analytics
 
 ### `GET /api/workflow-metrics`
 
-返回全部 `WorkflowMetrics[]`，`200`。每项含运行数、各状态计数、闭环/成功/返工率、平均耗时、token/tool/artifact 汇总、最近运行和节点指标。
+Returns all `WorkflowMetrics[]` with `200`. Each entry has the run count, per-status counts, closed-loop/success/rework rates, average duration, token/tool/artifact totals, recent runs, and node metrics.
 
 ### `GET /api/analytics`
 
-查询参数：
+Query parameters:
 
-- `projectId`、`workflowId`：可选过滤；
-- `userId`、`issueSource`：按责任人或需求来源（`local`、`gongfeng`、`tapd`）过滤；
-- `scope=overview`：返回用量页所需的轻量聚合，跳过交付扫描；
-- `grain`：趋势粒度，可选 `day`、`week`、`month`、`all`（按月聚合全部历史）；
-- `from`、`to`：可选 RFC 3339 时间；无效值返回 `400`。
+- `projectId`, `workflowId`: optional filters;
+- `userId`, `issueSource`: filter by owner or requirement source (`local`, `gongfeng`, `tapd`);
+- `scope=overview`: returns the lightweight aggregate the usage page needs and skips the delivery scan;
+- `grain`: trend granularity, one of `day`, `week`, `month`, `all` (aggregates all history by month);
+- `from`, `to`: optional RFC 3339 times; an invalid value returns `400`.
 
-成功 `200` 返回 `AnalyticsSnapshot`：`filter`、`summary`、`trend`、按 workflow/agent/executor/model/node 的 breakdown、`failures`、`coverage`、`deliveries` 和 `delivery`。`demo` 提供平均 Token、工具成功率、平均人工干预和自动完成率；`runTraces` 提供 `TAPD/Issue → workflow_task_id → run_id → trace_id` 的下钻索引，原始事件继续通过 Run telemetry 分页接口读取。
+Success returns `200` with an `AnalyticsSnapshot`: `filter`, `summary`, `trend`, breakdowns by workflow/agent/executor/model/node, `failures`, `coverage`, `deliveries`, and `delivery`. `demo` provides average tokens, tool success rate, average human interventions, and the auto-completion rate; `runTraces` provides a drill-down index of `TAPD/Issue → workflow_task_id → run_id → trace_id`, and raw events are still read through the run telemetry paging endpoint.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
@@ -328,57 +328,57 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
 
 ### `GET /api/observability/spec`
 
-返回运行时支持的公共观测规范说明对象，`200`。这是能力描述，不是数据摄取端点；内部 `/api/otel/v1/traces` 不属于公共 API。
+Returns the object describing the public observability spec the runtime supports, with `200`. This is a capability description, not a data ingestion endpoint; the internal `/api/otel/v1/traces` is not part of the public API.
 
-## 定时任务
+## Scheduled tasks
 
-`ScheduleJob` 分两类，由 `skipDispatch` 区分，不能写在同一条任务里。
+A `ScheduleJob` comes in two kinds, told apart by `skipDispatch`; they cannot be combined in one job.
 
-触发任务（`skipDispatch=false`）字段包括 `id`、`name`、`enabled`、`projectId`、`workflowId` / `useIssueWorkflow`、`intervalSec` 或 `cron`、最近执行结果和时间戳。到点扫描本项目未运行需求，做基线门禁再派发 LOOP；仓库集成分支冲突会把任务标成 `waiting` 并带上 `blockers`，暂停自动派发；对齐 Agent 会自动解决冲突并合入基线。
+A trigger job (`skipDispatch=false`) has the fields `id`, `name`, `enabled`, `projectId`, `workflowId` / `useIssueWorkflow`, `intervalSec` or `cron`, the latest execution result, and timestamps. When due, it scans the project for requirements that have not run, applies the baseline gate, and then dispatches a LOOP. A repository integration-branch conflict marks the job `waiting` with `blockers` and pauses automatic dispatch; the alignment Agent resolves conflicts automatically and merges into the baseline.
 
-触发任务可选 `maxDispatch`，配置每次最多成功触发的需求数，取值为 1–10；不配置（或为 0）时默认为 10，旧任务同样适用。自动执行和「立即运行」共用此上限；已有任务、基线阻塞或派发时被跳过的需求不占用名额，其余需求留待后续执行。`lastPulled` 仍记录所有匹配候选数，`lastDispatched` 记录本次实际成功触发数。AI 定时任务不使用此配置。
+A trigger job can set `maxDispatch`, the maximum number of requirements it triggers successfully per run, from 1 to 10. When not set (or 0), it defaults to 10, which also applies to existing jobs. Automatic runs and "Run now" share this cap. Requirements that already have a task, are blocked by the baseline, or are skipped at dispatch time do not use up a slot, and the rest wait for a later run. `lastPulled` still records the number of all matching candidates, and `lastDispatched` records the number actually triggered this time. AI scheduled tasks do not use this setting.
 
-AI 定时任务（`skipDispatch=true`）字段包括 `id`、`name`、`enabled`、`projectId`、`assistantPrompt`、`assistantModel`、`ownerUserId` 以及 `intervalSec` 或 `cron`。触发后以保存人的身份开启一轮完全权限对话，使用任务的提示词。模型目录通过 `GET /api/assistant/models?schedule=1` 读取。
+An AI scheduled task (`skipDispatch=true`) has the fields `id`, `name`, `enabled`, `projectId`, `assistantPrompt`, `assistantModel`, `ownerUserId`, and `intervalSec` or `cron`. When triggered, it opens one Full access conversation round as the user who saved it, using the task's prompt. The model catalog is read through `GET /api/assistant/models?schedule=1`.
 
-AI 定时任务固定使用自动执行模式，不受 Studio 对话审批模式影响，平台写入无需逐次人工确认。
+AI scheduled tasks always use auto-execute mode and are unaffected by the Studio chat approval mode, so platform writes need no per-action human confirmation.
 
-AI 定时任务没有单独的时长上限：这一轮和普通对话一样，在 CLI 结束或有人从会话页停止时结束；工具网关跟这一轮一起结束。本实例已有定时任务运行时，到点的 cron 会被跳过，不排队、不在当前任务结束后补跑；等待下一个 cron 时间。手动运行仍返回 `409`。
+An AI scheduled task has no separate time cap: like an ordinary conversation, the round ends when the CLI finishes or someone stops it from the conversation page, and the tool gateway ends along with the round. While a scheduled task is already running on this instance, a cron that comes due is skipped: it is not queued and not made up after the current task finishes; it waits for the next cron time. A manual run still returns `409`.
 
 ### `GET /api/schedule-jobs`
 
-返回全部 `ScheduleJob[]`，`200`，不分页。
+Returns all `ScheduleJob[]` with `200`, without pagination.
 
 ### `POST|PUT /api/schedule-jobs`
 
-新建或按 `id` 更新，两种方法语义相同。`name` 必填。调度为 `intervalSec`（常用间隔）或 5 段 `cron`（东八区）。AI 定时任务需要 `assistantPrompt` 或共享任务版本。触发任务需要 `workflowId`，可选 `useIssueWorkflow`。更新时若请求未带 `blockers`，沿用触发任务的基线暂停状态。
+Creates or updates by `id`; both methods behave identically. `name` is required. The schedule is either `intervalSec` (a common interval) or a 5-field `cron` (UTC+8). An AI scheduled task needs `assistantPrompt` or a shared task version. A trigger job needs `workflowId` and optionally `useIssueWorkflow`. On update, when the request has no `blockers`, the trigger job's baseline pause state is kept.
 
-服务端把 `runAsUserId` 绑定到本次保存的登录用户。Codex 和 Claude Code 优先使用该用户默认个人执行机器上的「账号登录」，需要 Runner 0.10.2 或以上及已启用的 CLI。默认机器离线或未启用账号登录时，以该用户的个人 API Key 在云端执行任务指定的 CLI 和模型。Key 缺失或执行失败时，任务记录具体原因。CodeBuddy 缺少个人 Key 时使用平台共享 Key，只能选择管理员允许的模型。模型为空或 `default` 时取共享 Key 的默认模型。没有执行身份的旧任务依次尝试项目 Owner、独立任务记录的 Owner 的个人凭据，最后尝试平台共享 Key。
+The server binds `runAsUserId` to the signed-in user of this save. Codex and Claude Code prefer the "Account login" on that user's default personal runner, which needs Runner 0.10.2 or later and an enabled CLI. When the default machine is offline or account login is not enabled, the task runs in the cloud with the CLI and model it specifies, using that user's personal API key. When the key is missing or execution fails, the task records the specific reason. When CodeBuddy has no personal key, the platform shared key is used, and only models the admin allows can be selected. When the model is empty or `default`, the shared key's default model is used. Older tasks with no run-as identity try the personal credentials of the project Owner, then the Owner of the standalone task record, and finally the platform shared key.
 
-缺少凭据的保存返回 `400`。没有凭据的项目成员也可以停用执行配置未变的任务，服务端在行锁内重新核对项目和执行配置，然后仅将 `enabled` 改为 false。若并发修改使核对失败，返回 `409`。
+Saving without credentials returns `400`. A project member without credentials can still disable a task whose execution configuration is unchanged; the server re-verifies the project and execution configuration under a row lock and then changes only `enabled` to false. If a concurrent modification makes that verification fail, it returns `409`.
 
-AI 定时任务的 `sessionMode` 为空时每次执行新开一个会话，`fixed` 时始终在同一个会话里继续；每次新开时用 `sessionKeep` 设置保留最近多少个会话（`10` / `50` / `100`，`-1` 不限，不传默认 `50`，其他值 `400`），每次执行结束后删除更早的会话，执行记录不受影响。
+For an AI scheduled task, an empty `sessionMode` opens a new conversation on every execution, while `fixed` always continues in the same conversation. When a new conversation is opened each time, `sessionKeep` sets how many recent conversations to keep (`10` / `50` / `100`, `-1` for unlimited; the default is `50` when omitted, and any other value returns `400`); older conversations are deleted after each execution, and execution records are unaffected.
 
-`id` 为空时生成；`projectId` 默认 `platform`；`intervalSec<30` 时重置为 `300`。更新若不提供 `lastRunAt` 会保留已有最近运行字段。成功 `200` 返回 job；校验/存储错误 `400`。
+An empty `id` is generated; `projectId` defaults to `platform`; `intervalSec<30` is reset to `300`. On update, if `lastRunAt` is not provided, the existing latest-run fields are kept. Success returns `200` with the job; validation and storage errors return `400`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
   -H 'Content-Type: application/json' \
-  -d '{"name":"自动修线上单","enabled":true,"projectId":"platform","workflowId":"wf-dev","useIssueWorkflow":true,"intervalSec":3600}' \
+  -d '{"name":"Auto-fix production tickets","enabled":true,"projectId":"platform","workflowId":"wf-dev","useIssueWorkflow":true,"intervalSec":3600}' \
   "$AGENTFLOW_URL/api/schedule-jobs"
 ```
 
 ### `DELETE /api/schedule-jobs/{id}`
 
-成功 `200 {"ok":true}`；不存在/删除失败通常 `400`。
+Success returns `200 {"ok":true}`; a missing job or a failed deletion is usually `400`.
 
 ### `POST /api/schedule-jobs/{id}/run`
 
-在服务端启动一次 job，`202` 返回 `lastStatus=running` 的 `ScheduleJob`。这次 HTTP 调用不等待扫描、AI 提示词或派发完成；关闭浏览器或断开 MCP 客户端都不会取消。用 `GET /api/schedule-jobs` 轮询，直到 `lastStatus` 变为 `success` / `failed` / `waiting`。被派发的 LOOP 仍作为独立长任务运行。
+Starts one job run on the server and returns `202` with a `ScheduleJob` whose `lastStatus=running`. This HTTP call does not wait for the scan, the AI prompt, or dispatch to finish; closing the browser or disconnecting the MCP client does not cancel it. Poll `GET /api/schedule-jobs` until `lastStatus` becomes `success` / `failed` / `waiting`. Dispatched LOOPs still run as independent long-running tasks.
 
-- 当前实例 `AGENTFLOW_SCHEDULER_ENABLED=false` 时返回 `409`。
-- 已有定时任务正在本实例运行时返回 `409`。
-- job 不存在时通常 `400`。
-- 启动后的失败写在 job 的 `lastStatus` / `lastError`，不通过这次 POST 的 HTTP 状态码返回。
+- Returns `409` when `AGENTFLOW_SCHEDULER_ENABLED=false` on this instance.
+- Returns `409` when a scheduled task is already running on this instance.
+- A missing job is usually `400`.
+- Failures after the start are written to the job's `lastStatus` / `lastError` and are not returned through this POST's HTTP status code.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
@@ -387,7 +387,7 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
 
 ### `POST /api/schedule-jobs/{id}/enabled`
 
-启用或停用 job 的定时调度，请求体 `{"enabled": true|false}`，`200` 返回更新后的 `ScheduleJob`。只改 `enabled`：提示词、执行身份（`runAsUserId`）和会话模式保持不变；正在运行的那次执行不会被中断。需要该项目的写权限（只读成员 `403`），job 不存在 `404`，缺少 `enabled` 时 `400`。
+Enables or disables the job's scheduling. The request body is `{"enabled": true|false}`, and `200` returns the updated `ScheduleJob`. It changes only `enabled`: the prompt, run-as identity (`runAsUserId`), and session mode stay unchanged, and an execution that is currently running is not interrupted. It requires write access to the project (a read-only member gets `403`), a missing job returns `404`, and a missing `enabled` returns `400`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST -H 'Content-Type: application/json' \
@@ -396,11 +396,11 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST -H 'Content-Type: application/
 
 ### `GET /api/schedule-job-executions`
 
-返回执行记录 `ScheduleJobExecution[]`，按开始时间倒序。每次运行（定时触发或手动运行）对应一条记录，包含 `status`（running / success / failed / waiting）、`error`、`durationMs`、候选与派发数、AI 回复摘要，以及派发出的 `runs[]`（`issueId`、`runId`）。每个 job 保留最近 200 条，删除 job 时一并删除。AI 执行带 `sessionId`。执行记录比会话保留得久（会话按 `sessionKeep` 和保留期限清理，也可能被手动删除），因此列表在每次读取时检查会话是否还在：已不存在时返回 `sessionGone: true`。这个字段只在读取时计算，不会写入记录；进行中的执行不做标记。
+Returns execution records `ScheduleJobExecution[]`, newest start first. Each run (scheduled trigger or manual run) has one record, with `status` (running / success / failed / waiting), `error`, `durationMs`, the candidate and dispatch counts, an AI reply summary, and the dispatched `runs[]` (`issueId`, `runId`). Each job keeps its latest 200 records, and they are deleted together with the job. AI executions carry a `sessionId`. Execution records outlive conversations (conversations are cleaned up by `sessionKeep` and the retention period and can also be deleted manually), so the list checks on every read whether the conversation still exists and returns `sessionGone: true` when it does not. This field is computed only at read time and is never written to the record; executions in progress are not marked.
 
-每次执行认领时生成 32 位十六进制 `traceId`，同时写入 job 的 `lastTraceId` 和这次执行的所有调度日志（`schedule job <id> trace=<traceId>: …`），可以按它在服务端日志里检索失败原因。平台工具 `schedule_job_executions_list`（`/mcp` 与 Studio 助手均可用）对应这个接口，把复制的 Trace ID 贴给助手时，助手会按 `query.traceId` 查询这次执行。服务重启时，重启前仍为 running 的执行记为 failed（「上次运行中断（服务重启）」）。
+When an execution is claimed, a 32-character hexadecimal `traceId` is generated and written to the job's `lastTraceId` and to every scheduler log line for that execution (`schedule job <id> trace=<traceId>: …`), so you can search the server logs for the cause of a failure by it. The platform tool `schedule_job_executions_list` (available through `/mcp` and the Studio assistant) maps to this endpoint; when you paste a copied trace ID to the assistant, it looks up that execution by `query.traceId`. When the service restarts, an execution that was still running before the restart is recorded as failed (with the reason that the previous run was interrupted by a service restart).
 
-查询参数：`projectId`、`jobId`、`status`、`traceId`、`limit`（默认 100，最大 500）。只返回调用方可读的 job 的记录；`jobId` 指向无权读取的 job 时返回 `403`。
+Query parameters: `projectId`, `jobId`, `status`, `traceId`, `limit` (default 100, maximum 500). Only records of jobs the caller can read are returned; a `jobId` that points to a job the caller cannot read returns `403`.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
@@ -409,20 +409,20 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
 
 ### `GET /api/schedule-job-executions/dashboard`
 
-执行记录看板的一页，筛选、计数、分页都在服务端完成。参数：`projectId`（必填）、`jobId`、`status`、`since`（RFC 3339，只看此后开始的执行）、`q`（不区分大小写，匹配任务名、任务 ID、Trace ID、错误、AI 回复和派发的运行）、`offset`、`limit`（默认 20，最多 100）。返回：
+One page of the execution-record dashboard; filtering, counting, and pagination all happen on the server. Parameters: `projectId` (required), `jobId`, `status`, `since` (RFC 3339; only executions started after it), `q` (case-insensitive; matches job name, job ID, trace ID, error, AI reply, and dispatched runs), `offset`, `limit` (default 20, maximum 100). Returns:
 
-- `items`：当前页的执行记录，按开始时间倒序，字段同上（含 `sessionGone`）；
-- `total`：符合筛选条件的记录数；
-- `overview.current` / `overview.previous`：最近 7×24 小时（含当前小时）与再往前 7×24 小时的 `total`、`finished`、`success`、`failed`、`running`、`avgMs`，只随 `jobId` 变化。已结束的执行来自按小时累计的统计表 `schedule_job_execution_stats`（保留 30 天，删除任务时一并删除），不受每个任务只保留 200 条记录的影响；进行中的执行从记录里数；
-- `records`：该项目保留的记录总数；`recentFailed`：该项目最近 7 天的失败次数（标签角标用）。
+- `items`: the execution records on the current page, newest start first, with the same fields as above (including `sessionGone`);
+- `total`: the number of records matching the filters;
+- `overview.current` / `overview.previous`: `total`, `finished`, `success`, `failed`, `running`, and `avgMs` for the last 7×24 hours (including the current hour) and the 7×24 hours before that; it varies only with `jobId`. Finished executions come from the hourly cumulative statistics table `schedule_job_execution_stats` (kept for 30 days and deleted together with the job), which is not affected by each job keeping only 200 records; executions in progress are counted from the records;
+- `records`: the total number of records kept for the project; `recentFailed`: the project's failure count over the last 7 days (for the tab badge).
 
-缺 `projectId` 或 `since` 格式不对返回 400；`jobId` 属于无权访问的项目返回 403。统计表从部署后开始累计。升级时可备份并停止平台后，手动执行 `migrations/039_schedule_execution_legacy_stats.sql`，将仍保留的旧执行补入缺失的小时桶；脚本不覆盖已有桶，发现部分重叠时拒绝回补，不重建已清理的记录，也不推算旧 Token。
+A missing `projectId` or a malformed `since` returns 400; a `jobId` that belongs to a project the caller cannot access returns 403. The statistics table starts accumulating after deployment. When upgrading, after backing up and stopping the platform, you can run `migrations/039_schedule_execution_legacy_stats.sql` by hand to backfill still-retained old executions into the missing hourly buckets; the script does not overwrite existing buckets, refuses to backfill when it finds a partial overlap, does not rebuild records that were already cleaned up, and does not infer old tokens.
 
-AI 执行记录的可选 `model`、`usage`、`costCny` 保存本次 generation 的消耗与费用估计，包含重试及失败前已上报的调用，不含同一固定会话的前次执行或下游 LOOP。`usage` 缺失表示未上报。`overview.current` / `overview.previous` 另外返回 `metered`、`tokens`（`total`、`input`、`output`、`cacheRead`、`cacheWrite`）、`avgTokens`、`priced`、`costCny`。`tokens.total` 优先使用模型上报总量，否则为输入加输出；缓存明细不再相加。`avgTokens` 仅对已上报执行取平均，`priced` 仅计入可估价执行。
+The optional `model`, `usage`, and `costCny` on an AI execution record hold this generation's consumption and cost estimate, including retries and calls reported before a failure, but not earlier executions of the same fixed conversation or downstream LOOPs. A missing `usage` means nothing was reported. `overview.current` / `overview.previous` additionally return `metered`, `tokens` (`total`, `input`, `output`, `cacheRead`, `cacheWrite`), `avgTokens`, `priced`, and `costCny`. `tokens.total` prefers the total the model reported, and otherwise is input plus output; the cache breakdown is not added in again. `avgTokens` averages only executions that reported usage, and `priced` counts only executions whose cost can be estimated.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
   "$AGENTFLOW_URL/api/schedule-job-executions/dashboard?projectId=platform&status=failed&offset=0&limit=20"
 ```
 
-定时派发会冻结集成分支上下文，并避免同一需求重复执行。需求是否澄清过不影响派发。Worker signals、实例 lease 和沙箱回收属于内部机制，不是调度公共 API。
+Scheduled dispatch freezes the integration-branch context and avoids running the same requirement twice. Whether a requirement was clarified does not affect dispatch. Worker signals, instance leases, and sandbox reclamation are internal mechanisms and are not part of the public scheduling API.

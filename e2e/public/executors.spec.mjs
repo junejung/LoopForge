@@ -3,8 +3,8 @@ import {signInUnconfigured, switchProject, chat, openHome, fitsFrame, openSettin
 
 test.use({trace:'off',screenshot:'off'});
 
-// The published image labels the picker 执行器. The source build labels it CLI.
-const executorButton = (frame) => frame.getByRole('button', { name: /^(执行器|CLI)$/ });
+// The published image labels the picker "执行器" (i18n:zh-compat). The source build labels it CLI.
+const executorButton = (frame) => frame.getByRole('button', { name: /^(执行器|Executor|CLI)$/i });
 const testKey='e2e-inert-executor-key-for-menu-tests';
 const putCredentials=async(page,path,data)=>expect((await page.request.put(path,{data})).ok()).toBe(true);
 
@@ -39,13 +39,13 @@ for(const viewport of [{width:1280,height:400},{width:390,height:600}]){
       await expect(cliMenu).toBeHidden();
       await cli.click();
       await cliMenu.getByRole('menuitemradio',{name:'Codex',exact:true}).click();
-      const model=frame.getByRole('button',{name:'选择模型',exact:true}),modelMenu=frame.locator('.grasp-model-menu');
+      const model=frame.locator('button.grasp-model-picker'),modelMenu=frame.locator('.grasp-model-menu');
       await model.click();
       await fits(modelMenu);
       await page.keyboard.press('Escape');
       await expect(modelMenu).toBeHidden();
       await model.click();
-      const search=modelMenu.locator('input[aria-label="搜索模型"]');
+      const search=modelMenu.locator('input[type="text"]');
       await expect(search).toBeVisible();
       const first=(await modelMenu.locator('[role^="menuitem"]').first().innerText()).split('\n')[0].trim();
       await search.fill('zz-no-such-model');

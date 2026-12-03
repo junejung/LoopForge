@@ -1,52 +1,52 @@
-# 将 Skill 集成到工作流
+# Integrate the skill into a workflow
 
-## 外部 Agent 工作流
+## External Agent workflows
 
-将整个 `report-workflow-usage` 文件夹放入宿主的 Skill 目录，按宿主已有机制将其挂载到收尾 Agent。工作流配置中给该步骤提供：
+Put the whole `report-workflow-usage` folder into the host's skill directory and mount it on the wrap-up Agent through whatever mechanism the host already has. In the workflow configuration, give that step:
 
-| 输入 | 来源 |
+| Input | Source |
 |---|---|
-| `AGENTFLOW_URL` | 目标平台地址 |
-| `AGENTFLOW_INSIGHT_TOKEN` | CI / 执行器的密钥配置，不放到节点提示词 |
-| `AGENTFLOW_USAGE_FILE` | 该执行的终态汇总文件绝对路径 |
+| `AGENTFLOW_URL` | Address of the target platform |
+| `AGENTFLOW_INSIGHT_TOKEN` | The CI / executor secret configuration; never put it in the node prompt |
+| `AGENTFLOW_USAGE_FILE` | Absolute path of the final summary file for this execution |
 
-可直接使用的收尾节点指令：
+Instruction you can use as is for the wrap-up node:
 
-> 使用 $report-workflow-usage，将 AGENTFLOW_USAGE_FILE 指定的外部执行汇总上报至已配置的数据源。先校验，只使用宿主真实用量；保留原始状态和幂等 ID。返回接收回执；如果失败，保留文件并标记待补报，不修改主任务结果。
+> Use $report-workflow-usage to report the external execution summary named by AGENTFLOW_USAGE_FILE to the configured data source. Validate first and use only the host's real usage; keep the original status and the idempotency ID. Return the receipt; on failure, keep the file, mark it as waiting for a back-fill report, and leave the main task result unchanged.
 
-安排在业务执行已结束且最终用量已落盘后。成功、失败、取消都应进入宿主的 finalizer / finally / always-run 步骤。单纯连一条“成功时进入下一节点”的边无法保证失败执行上报；宿主被强制终止时只能依赖后续补报。
+Schedule it after the business execution has ended and the final usage has been written to disk. Success, failure and cancellation must all reach the host's finalizer / finally / always-run step. A plain "on success, go to the next node" edge cannot guarantee that a failed execution is reported; if the host is killed, only a later back-fill report can cover it.
 
-如果最后一个 Agent 的用量必须纳入总额，由宿主在它退出后直接调用脚本。这也适用于没有 Agent 的 CI 工作流：
+If the last Agent's usage has to be included in the total, the host calls the script directly after that Agent exits. This also applies to CI workflows that have no Agent:
 
 ```sh
 python3 "$USAGE_SKILL_ROOT/scripts/report_usage.py" --check
 python3 "$USAGE_SKILL_ROOT/scripts/report_usage.py"
 ```
 
-`USAGE_SKILL_ROOT` 是解压后的 Skill 绝对路径。JSON 由宿主按 `contract.md` 生成，不依赖预设的 CI 厂商变量。执行工作目录与 Skill 目录可以不同。
+`USAGE_SKILL_ROOT` is the absolute path of the unpacked skill. The host generates the JSON according to `contract.md` and does not rely on any particular CI vendor's variables. The working directory of the execution and the skill directory may differ.
 
-宿主集成建议（伪代码，按自己的执行器适配）：
+Suggested host integration (pseudocode; adapt it to your own executor):
 
 ```text
-运行主工作流并保留其成功/失败/取消状态
-等待执行器落盘最终 usage
-保存稳定的完整汇总 JSON（记录 ID、执行 ID、完成时间均固定）
-在收尾步骤调用 Skill 或脚本
-  accepted/duplicate -> 记录回执
-  失败 -> 保留文件，安排补报；主任务结果保持不变
+run the main workflow and keep its succeeded/failed/cancelled status
+wait for the executor to write the final usage to disk
+save a stable, complete summary JSON (record ID, execution ID and finish time all fixed)
+in the wrap-up step, call the skill or the script
+  accepted/duplicate -> record the receipt
+  failure -> keep the file and schedule a back-fill report; the main task result stays unchanged
 ```
 
-Skill 上下文本身不会自动传递进程环境变量：须确认执行 Skill 的脚本进程能获得上述环境变量。凭据只能在可信执行环境由宿主注入，避免日志中输出。
+The skill context does not pass process environment variables on by itself: make sure the script process that runs the skill can see the variables above. Credentials may only be injected by the host in a trusted execution environment, and must not be printed in logs.
 
-## 在 AgentFlow 中挂载
+## Mount it in AgentFlow
 
-平台现有继承链路是：**工作流节点 → 角色定义 → Skills → 执行环境内的 Skill 文件**。
+The platform's existing inheritance chain is: **workflow node → role definition → Skills → the skill files inside the execution environment**.
 
-1. 「技能管理」新建技能，建议 ID 使用 `report-workflow-usage`。
-2. 保存后上传整个 Skill 文件夹或 ZIP；保留 `SKILL.md`、`scripts/`、`references/` 和 `agents/` 的相对结构。
-3. 在收尾节点对应的「角色定义」中勾选该技能；将该角色绑定到工作流节点。
-4. 为运行它的执行器/Runner 配置环境变量，并把**外部执行的汇总文件**交给节点。选择技能不会自动创建凭据或采集最终 Token。
+1. Create a skill under "Skills"; the recommended ID is `report-workflow-usage`.
+2. After saving, upload the whole skill folder or a ZIP; keep the relative structure of `SKILL.md`, `scripts/`, `references/` and `agents/`.
+3. In the "Roles" entry used by the wrap-up node, select this skill, and bind that role to the workflow node.
+4. Configure the environment variables on the executor/Runner that runs it, and hand the node the **summary file of the external execution**. Selecting the skill does not create credentials or collect final tokens automatically.
 
-没有引入新的工作流级 `skills` 字段或自动安装逻辑；无需迁移工作流 schema，也无需在启动时 seed 数据。
+No new workflow-level `skills` field or automatic install logic was introduced; there is no need to migrate the workflow schema or seed data at startup.
 
-AgentFlow 自己执行的 Run 已原生计入分析。只在节点负责收集、转发另一外部系统的执行事实时使用本 Skill，不能再次上报该平台 Run。不要把该 Skill 挂到每个业务节点重复上报同一份总量。
+Runs that AgentFlow executes itself are already counted natively in analytics. Use this skill only when the node is responsible for collecting and forwarding the execution facts of another external system, and never report a Run of this platform again. Do not mount the skill on every business node, which would report the same total repeatedly.

@@ -35,9 +35,10 @@ function load({ workflows = [], projectId = 'p1', elements = {}, groups = [], ag
     state: { workflow: null, data: { workflows, agents: [], executors: [], projects: [], sandboxes: [] }, projectFilter: projectId },
     $: () => null, $$: () => [],
     toast: m => toasts.push(m),
-    // flow-palette.js renders its empty state through the page's lfT i18n
-    // helper (window.lfT in the browser); stub it with the default Chinese
-    // text the assertions below expect.
+    // flow-palette.js and flows.js render copy through the page's lfT i18n
+    // helper (window.lfT in the browser). The harness runs the app in Chinese
+    // mode: the stub returns the zh half, which the assertions below expect.
+    lfT: zh => zh,
     window: { lfT: zh => zh },
     uid: p => `${p}-${Math.random().toString(36).slice(2, 8)}`,
     clone: v => JSON.parse(JSON.stringify(v)),
@@ -87,7 +88,8 @@ test('setRejectTo sets one reject route with onFailure=reject and clears back to
   // target is refused with a toast instead of being wired up.
   assert.equal(run("setRejectTo('b','c')"), false, 'a downstream target is refused');
   assert.deepEqual([b.rejectTo, b.onFailure], ['a', 'reject']);
-  assert.equal(toasts.includes('失败只能打回到上游节点'), true);
+  // i18n:zh-compat — the toast is Chinese in the harness; the English alternative covers a translated source.
+  assert.equal(toasts.some(t => /上游节点|upstream/i.test(t)), true);
   assert.equal(run("setRejectTo('c','b')"), true);
   assert.deepEqual([c.rejectTo, c.onFailure], ['b', 'reject']);
   assert.equal(run("setRejectTo('c','a')"), true, 'a second drag replaces the single reject target');
@@ -137,7 +139,7 @@ test('duplicateNode copies config without edges or reject route', () => {
   const { ctx, run, json } = withWorkflow();
   const copy = json("duplicateNode('c')");
   assert.notEqual(copy.id, 'c');
-  assert.equal(copy.name, 'c 副本');
+  assert.match(copy.name, /^c (副本|copy)$/); // i18n:zh-compat
   assert.deepEqual(copy.position, { x: 40, y: 40 });
   assert.deepEqual([copy.rejectTo, copy.onFailure], ['', 'fail']);
   assert.equal(ctx.state.workflow.edges.some(e => e.source === copy.id || e.target === copy.id), false);
@@ -151,7 +153,7 @@ test('read-only workflows reject graph edits', () => {
   assert.equal(run("removeNode('a')"), false);
   assert.equal(run("duplicateNode('a')"), null);
   assert.equal(wf.nodes.length, 3);
-  assert.ok(toasts.some(t => t.includes('共享')));
+  assert.ok(toasts.some(t => t.includes('共享') || /shared/i.test(t))); // i18n:zh-compat
 });
 
 test('flowHistory caps at 50, merges bursts by key and resets per workflow', () => {
@@ -188,20 +190,24 @@ test('toWorld converts client points through pan and zoom', () => {
 
 test('the LOOP switcher groups own, shared and generic workflows and keeps an unsaved draft', () => {
   const workflows = [
-    { id: 'own', name: '本项目流程', projectId: 'p1', nodes: [] },
-    { id: 'shared', name: '共享流程', projectId: 'p2', nodes: [] },
-    { id: 'tpl', name: '模板', generic: true, nodes: [] },
+    { id: 'own', name: 'Own project flow', projectId: 'p1', nodes: [] },
+    { id: 'shared', name: 'Shared flow', projectId: 'p2', nodes: [] },
+    { id: 'tpl', name: 'Template', generic: true, nodes: [] },
   ];
   const { ctx, json } = load({ workflows });
-  ctx.state.workflow = { id: 'draft', name: 'AI 草稿', projectId: 'p1', nodes: [] };
-  const groups = json('flowPalette.switcherGroups()').map(g => [g.title, g.items.map(w => w.id)]);
-  assert.deepEqual(groups, [['本项目', ['draft', 'own']], ['共享给本项目', ['shared']], ['通用模板 · 只读', ['tpl']]]);
+  ctx.state.workflow = { id: 'draft', name: 'AI draft', projectId: 'p1', nodes: [] };
+  const groups = json('flowPalette.switcherGroups()');
+  assert.deepEqual(groups.map(g => g.items.map(w => w.id)), [['draft', 'own'], ['shared'], ['tpl']]);
+  // i18n:zh-compat — group titles are Chinese in the harness; English covers a translated source.
+  assert.match(groups[0].title, /^(本项目|This project)$/);
+  assert.match(groups[1].title, /^(共享给本项目|Shared with this project)$/);
+  assert.match(groups[2].title, /^(通用模板 · 只读|General template · Read-only)$/);
 });
 
 test('the node library search filters roles and built-in items and shows an empty state', () => {
   const item = text => fakeEl({ textContent: text });
-  const control = [item('脚本 Shell / Python 命令'), item('子 LOOP 跑完另一条流程再继续'), item('预览构建 构建静态站点并归档')];
-  const collab = [item('人工门禁 停下等待人工确认')];
+  const control = [item('Script Shell / Python command'), item('Child LOOP run another flow, then continue'), item('Preview build build a static site and archive')];
+  const collab = [item('Manual gate stop and wait for human confirmation')];
   const groups = [
     fakeEl({ dataset: { palGroup: 'role' } }),
     fakeEl({ dataset: { palGroup: 'control' }, querySelectorAll: () => control }),
@@ -209,11 +215,11 @@ test('the node library search filters roles and built-in items and shows an empt
   ];
   const q = fakeEl(), roles = fakeEl(), empty = fakeEl({ hidden: true }), count = fakeEl();
   const elements = { flowPaletteQ: q, flowPaletteRoles: roles, flowPaletteEmpty: empty, flowPaletteRoleCount: count, flowPalette: fakeEl() };
-  const agents = [{ id: 'dev', name: '开发工程师', projectId: 'p1' }, { id: 'qa', name: '测试工程师', projectId: 'p1' }];
+  const agents = [{ id: 'dev', name: 'Developer', projectId: 'p1' }, { id: 'qa', name: 'Tester', projectId: 'p1' }];
   const { ctx, run } = load({ elements, groups, agents });
   ctx.state.workflow = graph();
 
-  q.value = '测试';
+  q.value = 'tester';
   run('flowPalette.render()');
   assert.match(roles.innerHTML, /data-agent-id="qa"/);
   assert.doesNotMatch(roles.innerHTML, /data-agent-id="dev"/);
@@ -222,17 +228,17 @@ test('the node library search filters roles and built-in items and shows an empt
   assert.equal(groups[1].hidden, true, 'a group without matches is hidden');
   assert.equal(empty.hidden, true);
 
-  q.value = '脚本';
+  q.value = 'script';
   run('flowPalette.render()');
   assert.equal(roles.innerHTML, '');
   assert.equal(groups[0].hidden, true);
   assert.deepEqual(control.map(i => i.hidden), [false, true, true]);
   assert.equal(groups[2].hidden, true);
 
-  q.value = '不存在的节点';
+  q.value = 'no such node';
   run('flowPalette.render()');
   assert.equal(empty.hidden, false);
-  assert.match(empty.textContent, /没有匹配「不存在的节点」/);
+  assert.match(empty.textContent, /没有匹配「no such node」|No nodes match .no such node./); // i18n:zh-compat
 
   q.value = '';
   run('flowPalette.render()');
@@ -244,9 +250,9 @@ test('the node library search filters roles and built-in items and shows an empt
 
 test('the LOOP switcher query filters by name or id and reports no match', () => {
   const workflows = [
-    { id: 'wf-build', name: '构建发布', projectId: 'p1', nodes: [] },
-    { id: 'wf-review', name: '代码评审', projectId: 'p2', nodes: [] },
-    { id: 'tpl', name: '通用发布模板', generic: true, nodes: [] },
+    { id: 'wf-build', name: 'Build and release', projectId: 'p1', nodes: [] },
+    { id: 'wf-review', name: 'Code review', projectId: 'p2', nodes: [] },
+    { id: 'tpl', name: 'General release template', generic: true, nodes: [] },
   ];
   const q = fakeEl(), list = fakeEl();
   const { ctx, run } = load({ workflows, elements: { flowSwitchQ: q, flowSwitchList: list } });
@@ -255,17 +261,17 @@ test('the LOOP switcher query filters by name or id and reports no match', () =>
 
   run('flowPalette.renderSwitcher()');
   assert.deepEqual(ids(), ['wf-build', 'wf-review', 'tpl']);
-  q.value = '发布';
+  q.value = 'release';
   run('flowPalette.renderSwitcher()');
   assert.deepEqual(ids(), ['wf-build', 'tpl']);
-  assert.doesNotMatch(list.innerHTML, /共享给本项目/, 'empty groups drop their heading');
+  assert.doesNotMatch(list.innerHTML, /共享给本项目|Shared with this project/, 'empty groups drop their heading'); // i18n:zh-compat
   q.value = 'WF-REVIEW';
   run('flowPalette.renderSwitcher()');
   assert.deepEqual(ids(), ['wf-review']);
   q.value = 'zzz';
   run('flowPalette.renderSwitcher()');
   assert.deepEqual(ids(), []);
-  assert.match(list.innerHTML, /没有匹配的 LOOP/);
+  assert.match(list.innerHTML, /没有匹配的 LOOP|No matching LOOPs/); // i18n:zh-compat
 });
 
 test('flowHistory.current changes on every later edit so a stale toast undo is refused', () => {

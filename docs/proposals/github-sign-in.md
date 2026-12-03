@@ -1,67 +1,67 @@
-# GitHub 登录与仓库授权统一方案
+# Unified GitHub sign-in and repository authorization
 
-状态：设计建议，尚未修改登录和账号创建逻辑。
+Status: design proposal. The sign-in and account creation logic has not been changed yet.
 
-## 用户流程
+## User flow
 
-登录页提供「使用 GitHub 继续」作为推荐入口，账号密码作为其他登录方式保留。首次 GitHub 登录时，在部署允许注册的前提下自动建立平台账号；已有绑定的用户直接进入工作台。用户无需单独填写用户名、密码和确认密码。
+The sign-in page offers "Continue with GitHub" as the recommended entry point, and keeps username and password as an alternative. On a user's first GitHub sign-in, a platform account is created automatically, provided the deployment allows registration. A user who already has a linked account goes straight to the workbench. Users never have to fill in a username, password, and password confirmation separately.
 
-登录完成后可以立即体验不需要代码仓库的功能。用户添加仓库时，再按需连接 GitHub 仓库并选择仓库。不要为了进入平台，强制要求用户授予私有仓库读写权限。
+After signing in, users can try everything that does not need a code repository right away. When a user adds a repository, we then connect GitHub on demand and let them pick the repository. Never require private-repository read and write access just to enter the platform.
 
-已有密码账号的用户先通过原方式登录，再明确选择「绑定 GitHub 登录」。绑定后仍保留原有项目、历史运行、权限和凭据。
+Users with an existing password account first sign in the usual way, then explicitly choose "Link GitHub sign-in". After linking, their projects, run history, permissions, and credentials are all kept.
 
-## 登录与代码访问的边界
+## Boundary between sign-in and code access
 
-| 用途 | 结果 | 凭据处理 |
+| Purpose | Result | Credential handling |
 | --- | --- | --- |
-| 登录平台 | 解析 GitHub 用户身份，建立或查找平台账号，签发平台自己的会话 Cookie | 不把仅用于登录的令牌写入 GitToken，不覆盖已有仓库凭据 |
-| 绑定登录方式 | 在当前已登录且重新验证过的用户与 GitHub 身份间建立关联 | 必须显式确认，不能通过同名或相同邮箱自动合并 |
-| 连接仓库 | 在当前用户明确同意后取得代码访问能力，列出可访问仓库 | 仓库令牌保留在用户凭据域，按实际返回的权限判断可用能力 |
+| Sign in to the platform | Resolve the GitHub user identity, create or look up the platform account, and issue the platform's own session cookie | A token used only for sign-in is never written to GitToken and never overwrites existing repository credentials |
+| Link a sign-in method | Associate the currently signed-in, freshly re-verified user with a GitHub identity | Requires explicit confirmation; accounts are never merged automatically by matching username or email |
+| Connect a repository | After the user explicitly consents, obtain code access and list the repositories they can reach | The repository token stays in the user's credential scope, and available capabilities follow the permissions GitHub actually returns |
 
-这两类用途可以使用同一个 GitHub OAuth App，并共享授权客户端、设备码、错误处理等基础设施；账号关联、平台会话、授权目的与令牌存储需要分别处理。不能把「取消仓库授权」解释为删除平台账号，取消平台登录绑定也不应隐式删除仓库凭据。
+Both purposes can use the same GitHub OAuth App and share the authorization client, device code, and error-handling infrastructure. Account linking, platform sessions, authorization purpose, and token storage must still be handled separately. Revoking repository authorization must not be treated as deleting the platform account, and unlinking the platform sign-in must not implicitly delete repository credentials.
 
-## OAuth 网页跳转与 PIN 的选择
+## Web OAuth redirect versus PIN
 
-- 固定域名的平台优先使用网页 OAuth：点击按钮、在 GitHub 同意、回到平台。注册无需另一个表单。服务端配置 Client ID、Client Secret、受信任回调地址，并校验 state、PKCE、浏览器发起状态和授权用途。
-- 自部署实例可提供 PIN 登录：无需为任意用户域名配置网页回调，也无需分发 Client Secret；复用当前设备码授权能力。
-- PIN 需要显示、复制和输入设备码，不等于免输码的一键网页登录。文案应明确「使用设备码登录」，避免承诺与实际操作不一致。
-- 同一个固定网页回调不能直接覆盖所有自部署域名。若未来提供统一登录中转服务，需要单独设计实例注册、受信任跳转和会话交付，不在当前本地授权方案中隐含引入。
-- 当前仓库连接已内置维护方注册的 LoopForge 应用公开 Client ID，不要求用户自行创建应用；这不代表本文提议的 GitHub 注册和登录已经实现。不得借用其他工具的 Client ID 或让用户填写 PAT 作为登录前置条件。
+- Platforms with a fixed domain should prefer web OAuth: click the button, approve on GitHub, and return to the platform, with no separate registration form. The server is configured with the Client ID, Client Secret, and trusted callback URL, and validates state, PKCE, the browser-initiated state, and the authorization purpose.
+- Self-hosted instances can offer PIN sign-in. It needs no web callback configured for arbitrary user domains and no distributed Client Secret, and it reuses the existing device-code authorization.
+- A PIN flow requires the user to see, copy, and enter a device code, so it is not a one-click web sign-in that skips code entry. The label should say "Sign in with a device code" so it does not promise more than the flow delivers.
+- A single fixed web callback cannot cover every self-hosted domain. If we later offer a unified sign-in relay service, it needs its own design for instance registration, trusted redirects, and session handoff; the current local authorization design does not implicitly introduce it.
+- Repository connection already ships with the public Client ID of the LoopForge app registered by the maintainers, so users do not have to create their own app. That does not mean the GitHub registration and sign-in proposed here are implemented. Never borrow another tool's Client ID, and never require users to enter a PAT before signing in.
 
-## 当前代码需要调整的地方
+## Code changes needed
 
-1. `internal/httpapi/github_auth.go` 当前要求已登录，并将授权结果直接保存到该用户的 GitToken。该流程是仓库连接，不能直接当成注册入口。
-2. 现有待授权记录以平台 user ID 为键。匿名登录必须绑定独立、短期、不可预测的浏览器发起状态，不能让所有匿名用户共用 user ID 0，也不能只凭浏览器提交的 GitHub 用户名或 flow ID 建立平台会话。
-3. `internal/httpapi/auth_tokens.go` 需要明确放行 GitHub 登录能力查询、登录开始和回调/轮询端点；这些端点自行验证来源、会话状态和授权目的。仓库连接仍要求已登录，不能整体放开认证相关 API。
-4. 在 UsersRepo 增加持久化外部身份映射，以 provider 与 GitHub 返回的数字 user ID 标识身份，并建立唯一约束。GitHub login、显示名和邮箱都不能作为自动关联已有账号的依据。Github 改名后也不能生成重复平台账号。
-5. `authSetup` 和 `authRegister` 目前只看 `LocalAccountCount()`。直接新增 GitHub 注册会导致已有 GitHub 账号时仍被判断为首次部署，后续密码注册可能错误取得管理员。应统一初始化状态和首位管理员判定，并保证跨登录方式、跨 API 实例并发时只产生一名初始化管理员。
-6. GitHub 自动建号必须服从现有注册开关。关闭注册时，已绑定账号仍可登录；未知身份不能自动加入实例。GitHub 身份验证成功不等于获得该部署的访问权限。
-7. 沿用平台现有用户 ID、项目归属、权限与签名 Cookie。后续 GitHub 登录不重新创建账号，不重置角色，不覆盖其他执行器凭据。用户名冲突应明确处理，不能静默接管同名本地账号。
-8. 登录授权与仓库令牌刷新分别处理。仓库令牌撤销或过期时显示「重新连接仓库」，不应让平台账号和本地密码一起失效。解除最后一种可用登录方式前要求设置替代登录方式。
+1. `internal/httpapi/github_auth.go` currently requires a signed-in user and saves the authorization result directly to that user's GitToken. That flow is repository connection and cannot be used as a registration entry point as is.
+2. Pending authorization records are currently keyed by platform user ID. Anonymous sign-in must be bound to a separate, short-lived, unpredictable browser-initiated state. All anonymous users must not share user ID 0, and a platform session must never be established from a GitHub username or flow ID submitted by the browser alone.
+3. `internal/httpapi/auth_tokens.go` needs to explicitly allow the GitHub sign-in capability query, sign-in start, and callback and polling endpoints. These endpoints verify the origin, session state, and authorization purpose themselves. Repository connection still requires a signed-in user, so the auth-related APIs must not be opened up wholesale.
+4. Add a persistent external-identity mapping to UsersRepo that identifies the identity by provider and the numeric user ID GitHub returns, with a unique constraint. The GitHub login, display name, and email must never be used to link an existing account automatically. Renaming the GitHub account must not create a duplicate platform account.
+5. `authSetup` and `authRegister` currently look only at `LocalAccountCount()`. Adding GitHub registration directly would make a deployment that already has a GitHub account still look like a first-time deployment, so a later password registration could wrongly become admin. Unify the initialization state and first-admin check, and guarantee that only one initial admin is created even when different sign-in methods and API instances race.
+6. Automatic GitHub account creation must respect the existing registration switch. With registration closed, already linked accounts can still sign in, but unknown identities cannot join the instance automatically. A successful GitHub identity check does not grant access to the deployment.
+7. Reuse the platform's existing user IDs, project ownership, permissions, and signed cookies. Later GitHub sign-ins must not recreate the account, reset its role, or overwrite other executor credentials. Username conflicts must be handled explicitly, and a same-named local account must never be taken over silently.
+8. Handle sign-in authorization and repository token refresh separately. When a repository token is revoked or expires, show "Reconnect repository" rather than invalidating the platform account and local password with it. Before the last usable sign-in method is removed, require the user to set up a replacement.
 
-新增模型遵循 UsersRepo 领域归属；只使用现有增量建表机制或显式 SQL，不增加启动时的数据迁移和 seed。
+New models follow the UsersRepo domain ownership. Use only the existing incremental table creation or explicit SQL, and add no startup-time data migration or seeding.
 
-## 界面安排
+## UI
 
-- 登录页：有可用 GitHub 配置时显示推荐按钮；未配置时保留密码入口，明确说明管理员尚未启用 GitHub 登录。不要出现点击后才报 503 的主按钮。
-- 配置具备网页回调时使用网页 OAuth；只有设备码配置时展示设备码流程和清楚的操作说明。
-- 首次登录：不强制配置模型 Key 或仓库，先给出免 Key 示例和可选的下一步。
-- 个人配置：分别显示「GitHub 登录已绑定」与「GitHub 仓库已连接」，说明切换/解绑影响。
-- 仓库选择：未连接时提供授权入口；已具备所需仓库权限时直接选择仓库，避免无意义的重复授权。GitHub 仓库选择只决定项目绑定，不代表缩小 OAuth repo 授权范围。
+- Sign-in page: show the recommended button when a GitHub configuration is available. When it is not configured, keep the password entry and state clearly that the administrator has not enabled GitHub sign-in. Never show a primary button that returns a 503 after the click.
+- When a web callback is configured, use web OAuth. When only a device code is configured, show the device-code flow with clear instructions.
+- First sign-in: do not force a model key or repository setup. Offer a key-free example and optional next steps first.
+- Personal settings: show "GitHub sign-in linked" and "GitHub repository connected" separately, and explain what switching or unlinking affects.
+- Repository picker: offer an authorization entry point when not connected. When the required repository permissions are already granted, go straight to choosing a repository and avoid pointless re-authorization. Choosing a GitHub repository only determines the project binding; it does not narrow the OAuth repo authorization scope.
 
-## 验收重点
+## Acceptance criteria
 
-- 全新 GitHub 身份完成注册和登录；同一身份重复登录仍是同一用户；GitHub 改名不改变平台用户 ID。
-- 同名本地账号不会被合并或接管；从本地账号绑定已归属其他用户的 GitHub 身份时明确拒绝。
-- 登录授权不会把低权限令牌写入 GitToken 或覆盖现有仓库授权。
-- 多个匿名浏览器、多个标签页、回调重放、用户拒绝、超时和服务重启均有确定结果。
-- 关闭注册后未知 GitHub 身份无法自动注册；已有绑定用户正常登录。
-- 密码注册与 GitHub 注册同时发生时，首次管理员判定正确；Github-only 部署不再显示首次密码初始化。
-- 网页 OAuth 与设备码使用同一身份映射；仓库授权使用明确不同的授权目的。
-- 真实 Client ID 配置后，分别验证真实网页登录、真实 PIN 登录和真实仓库选择；未配置时不声称已完成真实验收。
+- A brand-new GitHub identity can register and sign in; signing in again with the same identity yields the same user; renaming the GitHub account does not change the platform user ID.
+- A same-named local account is neither merged nor taken over; linking from a local account a GitHub identity that already belongs to another user is explicitly rejected.
+- Sign-in authorization never writes a low-privilege token to GitToken or overwrites existing repository authorization.
+- Multiple anonymous browsers, multiple tabs, callback replay, user denial, timeout, and a service restart all have a deterministic outcome.
+- With registration closed, an unknown GitHub identity cannot self-register, while already linked users sign in normally.
+- When password registration and GitHub registration happen concurrently, the first admin is determined correctly, and a GitHub-only deployment no longer shows the first-time password setup.
+- Web OAuth and the device code use the same identity mapping, and repository authorization uses a clearly different authorization purpose.
+- Once a real Client ID is configured, verify real web sign-in, real PIN sign-in, and real repository selection separately. When it is not configured, do not claim real acceptance is complete.
 
-## 官方参考
+## Official references
 
-- [GitHub OAuth 网页与设备码授权](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
-- [同一 OAuth App 可为登录和私有仓库访问使用不同权限的令牌](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#creating-multiple-tokens-for-oauth-apps)
-- [OAuth 权限范围](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+- [GitHub OAuth web and device-code authorization](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
+- [One OAuth App can use tokens with different permissions for sign-in and private-repository access](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#creating-multiple-tokens-for-oauth-apps)
+- [OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)

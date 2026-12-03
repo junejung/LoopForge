@@ -1,83 +1,83 @@
-# R2 验收记录：钉钉私聊闭环
+# R2 Acceptance Record: DingTalk Direct-Message Round Trip
 
-对应方案 `docs/proposals/enterprise-im.md` 的阶段 F，以及操作手册 `docs/im-channels.md` 第 4A 节。状态取值：通过、失败、未运行、阻塞。时间均为北京时间。
+Corresponds to Stage F of the proposal `docs/proposals/enterprise-im.md` and section 4A of the operations guide `docs/im-channels.md`. Status values: Passed, Failed, Not run, Blocked. All times are Beijing time.
 
-## 1. 固定验收提交
+## 1. Pinned acceptance commit
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 分支 | `feature/enterprise-im` |
-| 验收提交 | `f9c94e07b87c4de8aaaa19e421cd8fd30f62b86e` |
-| 构建 | `bash scripts/build-chatbot.sh && go build -o bin/agentflow ./cmd/agentflow`（Go 1.26.11，Node 22）；Compose 部署按原方式 |
-| 升级 | 从 R1 版本升级时没有新的数据库迁移：新增的 `tenantExpected` 保存在配置 payload 中，会话回复地址使用已有的 `reply_route` 列，直接替换版本即可 |
+| Branch | `feature/enterprise-im` |
+| Acceptance commit | `f9c94e07b87c4de8aaaa19e421cd8fd30f62b86e` |
+| Build | `bash scripts/build-chatbot.sh && go build -o bin/agentflow ./cmd/agentflow` (Go 1.26.11, Node 22); Compose deployments as usual |
+| Upgrade | Upgrading from the R1 version needs no new database migration: the new `tenantExpected` is stored in the configuration payload and the conversation reply address uses the existing `reply_route` column, so you can simply replace the version |
 
-该提交之后只追加文档提交。若验收中需要修复代码，会产生新的验收提交，并在本表追加一行。
+Only documentation commits were added after this commit. If acceptance requires a code fix, a new acceptance commit is produced and a row is added to this table.
 
-| 修复验收提交 | 原因 |
+| Fix acceptance commit | Reason |
 | --- | --- |
-| `64e1619` | 真实钉钉中绑定链接打不开：飞书、钉钉是纯文本消息，Markdown 链接的右括号被识别进 URL。改为链接单独一行，绑定页容错提取令牌 |
+| `64e1619` | In real DingTalk the binding link could not be opened: Feishu and DingTalk messages are plain text, and the closing parenthesis of a Markdown link was taken as part of the URL. The link now goes on its own line, and the binding page extracts the token tolerantly |
 
-## 2. 自动化结果（2026-11-18）
+## 2. Automated results (2026-11-18)
 
-| 范围 | 环境 | 结果 |
+| Scope | Environment | Result |
 | --- | --- | --- |
-| 钉钉适配器单元测试：事件映射、凭据校验、ping/回执/入库超时、`disconnect`、心跳超时与迟到帧、关闭期间的帧、取消、回复分类、禁止重定向 | 本机，`-race` 连跑 3 轮 | 通过 |
-| 服务层闭环：企业自动确认、跨企业丢弃、路由加密与回复后清除、结果未知不自动重发、会话回复过期 | 本机 | 通过 |
-| Repo：预期企业锁定、冲突保持、更正 CorpId、锁定后不可改、路由密文绑定交互 | 本机 | 通过 |
-| HTTP：缺少 CorpId、凭据校验失败不保存、禁止自动执行、锁定后改 CorpId 被拒 | 本机 | 通过 |
-| 全量 `go test ./...` | 本机 | 只剩与基线相同的环境性失败（`cmd/agentflow` 的 Unix 套接字路径、`internal/runtime` 的 Docker） |
-| `internal/repo` MySQL 集成用例 | MySQL 8.4.13 | 362 个通过；`TestMySQLReadsObserveExternalChangesWithoutReload` 在基线上同样失败 |
-| 飞书故障测试 F1–F6 | MySQL 8.4.13 | 通过，路由清除改动没有影响飞书 |
-| 钉钉故障测试 D1–D5 | MySQL 8.4.13 | 连续 2 次通过，见第 3 节 |
-| 前端 `webtest` | Node 22.23.5 | 209 个通过，覆盖率 87.61%（门槛 85%） |
-| `go vet`、`check-public.py`、依赖许可证清单（92 个模块）、govulncheck | 本机 | 通过；新增的钉钉 SDK 没有漏洞 |
+| DingTalk adapter unit tests: event mapping, credential validation, ping/acknowledgement/store timeout, `disconnect`, heartbeat timeout and late frames, frames during shutdown, cancellation, reply classification, redirect refusal | Local machine, `-race` for 3 consecutive rounds | Passed |
+| Service-layer round trip: automatic organization confirmation, cross-organization drop, route encryption and clearing after reply, no automatic resend on unknown result, conversation reply expiry | Local machine | Passed |
+| Repo: expected-organization locking, conflict retention, correcting the CorpId, not changeable after locking, route ciphertext bound to the interaction | Local machine | Passed |
+| HTTP: missing CorpId, failed credential validation not saved, auto-run forbidden, changing the CorpId after locking rejected | Local machine | Passed |
+| Full `go test ./...` | Local machine | Only the environmental failures that are the same as the baseline remain (the Unix socket path in `cmd/agentflow`, Docker in `internal/runtime`) |
+| `internal/repo` MySQL integration cases | MySQL 8.4.13 | 362 pass; `TestMySQLReadsObserveExternalChangesWithoutReload` fails on the baseline too |
+| Feishu fault tests F1-F6 | MySQL 8.4.13 | Passed; the route-clearing change did not affect Feishu |
+| DingTalk fault tests D1-D5 | MySQL 8.4.13 | Passed twice in a row; see section 3 |
+| Frontend `webtest` | Node 22.23.5 | 209 pass, 87.61% coverage (threshold 85%) |
+| `go vet`, `check-public.py`, dependency license list (92 modules), govulncheck | Local machine | Passed; the newly added DingTalk SDK has no vulnerabilities |
 
-## 3. 故障测试（模拟钉钉网关 + 真实 MySQL 8.4 + 真实接收进程）
+## 3. Fault tests (simulated DingTalk gateway + real MySQL 8.4 + real receiving process)
 
-`internal/botinteraction/dingtalk_fault_mysql_test.go`。父进程模拟钉钉的接入点、Stream 帧和会话 Webhook，同时模拟模型。接收端是运行生产代码的子进程，用 SIGKILL 模拟崩溃。
+`internal/botinteraction/dingtalk_fault_mysql_test.go`. The parent process simulates DingTalk's access point, Stream frames, and the conversation webhook, and also simulates the model. The receiver is a child process running production code, killed with SIGKILL to simulate a crash.
 
-| 编号 | 场景 | 结果 | 模型运行 | Webhook 调用 |
+| ID | Scenario | Result | Model runs | Webhook calls |
 | --- | --- | --- | --- | --- |
-| D1 | 模型运行期间，同一消息以 3 个帧 ID 投递；这也是第一条消息 | replied；3 次回执都是 200；企业自动确认，`config_version` 加一 | 1 | 1 |
-| D2 | 数据库写入被锁 4 秒 | 2.507 秒回执 500；重投后正常处理 | 1 | 1 |
-| D3 | 模型运行期间网关停止回 pong，3 秒后在旧连接上推迟到帧（SDK 会崩溃的场景） | 接收进程没有退出，自动重连；回复正常发出，重连后新消息也正常处理 | 1 | 1 |
-| D4 | 回复请求已发出、响应没回来时接收进程崩溃 | 新进程接管后记为 `reply_unknown`，不自动重发；人工再次发送后为第 2 代并发出 | 1 | 2（第二次是人工补发） |
-| D5 | 回复生成前，会话 Webhook 剩余有效期已不足 10 秒 | `reply_failed / route_expired`，回复内容保留，路由已清除，没有调用 Webhook | 1 | 0 |
+| D1 | While the model runs, the same message is delivered with 3 frame IDs; this is also the first message | replied; all 3 acknowledged with 200; the organization is confirmed automatically and `config_version` increases by one | 1 | 1 |
+| D2 | Database writes locked for 4 seconds | Acknowledged 500 at 2.507 seconds; handled normally after the redelivery | 1 | 1 |
+| D3 | While the model runs, the gateway stops answering with pong, and 3 seconds later a frame arrives late on the old connection (the scenario that would crash the SDK) | The receiving process did not exit and reconnected automatically; the reply went out normally, and new messages after the reconnect were also handled normally | 1 | 1 |
+| D4 | The receiving process crashes after the reply request was sent but before the response came back | After the new process takes over, it is recorded as `reply_unknown` and not resent automatically; after a manual resend it is generation 2 and goes out | 1 | 2 (the second is the manual resend) |
+| D5 | Before the reply is generated, the conversation webhook has less than 10 seconds of validity left | `reply_failed / route_expired`, the reply content is kept, the route is cleared, and the webhook is not called | 1 | 0 |
 
-## 4. R2 真实环境验收（逐项）
+## 4. R2 live-environment acceptance (item by item)
 
-真实环境指真实钉钉企业和试点账号。2026-11-19 验收负责人在预发实例部署 `64e1619` 后完成了下列通过项；其余项未在真实环境单独执行。“已有证据”是自动化或模拟环境的结果，不能代替真实验收。
+The live environment means a real DingTalk organization and pilot accounts. On 2026-11-19, the acceptance owner deployed `64e1619` on the staging instance and completed the passing items below; the other items were not run individually in the live environment. "Existing evidence" is results from automated or simulated environments and cannot substitute for live acceptance.
 
-| 编号 | 场景 | 步骤与通过标准 | 状态 | 已有证据 |
+| ID | Scenario | Steps and pass criteria | Status | Existing evidence |
 | --- | --- | --- | --- | --- |
-| R2-01 | 凭据校验 | 填错 Client Secret 保存，提示 `credential_invalid` 且不保存；填对后保存成功，状态为“企业待确认” | 通过（正确路径） | HTTP 测试 |
-| R2-02 | 企业自动确认 | 填写正确 CorpId，试点成员发第一条单聊消息：企业自动确认，**这条消息正常得到回复**，连接不中断 | 通过 | D1、服务层测试 |
-| R2-03 | 企业冲突 | 故意填错 CorpId 后发消息：状态为“企业冲突”，只收到“正在完成企业确认”的提示；改正 CorpId 后再发消息，恢复正常 | 未运行 | Repo 测试 |
-| R2-04 | 两阶段绑定 | 与 R1-03 相同：成员 B 发送 A 的确认码失败，A 自己发送成功 | 通过（单人路径，`64e1619` 之后） | 绑定测试（与飞书共用） |
-| R2-05 | 只读查询 | 查询项目状态、LOOP 进度、本人待办，都在原会话收到回复 | 未运行 | 只读策略测试 |
-| R2-06 | 写请求 | 要求创建需求：提示到平台页面操作，平台没有新增数据 | 未运行 | 只读策略测试，R1-05 已在飞书真实环境通过 |
-| R2-07 | 重复投递 | 测试库 `FLUSH TABLES WITH READ LOCK` 4 秒期间发消息：只收到一条回复，只产生一条交互 | 未运行 | D1、D2 |
-| R2-08 | 重启恢复 | 模型处理期间重启容器：收到一条“上一轮处理已中断”的回复；Stream 自动重连 | 未运行 | D3、D4 |
-| R2-09 | 会话回复过期 | 记录真实的 `sessionWebhookExpiredTime` 长度；过期后结果在记录页显示“会话回复授权已过期”，不能再次发送 | 未运行 | D5 |
-| R2-10 | 非文本与群聊 | 发图片收到“只支持文字”的提示；群里 @ 机器人没有回复，连接上的群消息计数增加 | 未运行 | 服务层测试 |
-| R2-11 | 撤权与解绑 | 与 R1-08 相同 | 未运行 | 撤权测试 |
-| R2-12 | 回归 | 飞书和企微 Bot 在同一版本上正常收发 | 未运行 | F1–F6，全量回归 |
+| R2-01 | Credential validation | Save with a wrong Client Secret and see `credential_invalid` without saving; save with the correct one and it succeeds, with the status "Organization pending confirmation" | Passed (correct path) | HTTP tests |
+| R2-02 | Automatic organization confirmation | Enter the correct CorpId and have a pilot member send the first direct message: the organization is confirmed automatically, **this message gets a normal reply**, and the connection is not interrupted | Passed | D1, service-layer tests |
+| R2-03 | Organization conflict | Enter a wrong CorpId on purpose and send a message: the status is "Organization conflict" and only the "completing organization confirmation" notice is received; after correcting the CorpId and sending again, it returns to normal | Not run | Repo tests |
+| R2-04 | Two-stage binding | Same as R1-03: member B sending A's confirmation code fails, and A sending it succeeds | Passed (single-person path, after `64e1619`) | Binding tests (shared with Feishu) |
+| R2-05 | Read-only query | Query project status, LOOP progress, and own to-dos; all get a reply in the original conversation | Not run | Read-only policy tests |
+| R2-06 | Write request | Ask to create a requirement: told to use the platform pages, and the platform gains no data | Not run | Read-only policy tests; R1-05 passed in the Feishu live environment |
+| R2-07 | Duplicate delivery | Send a message during the 4 seconds of `FLUSH TABLES WITH READ LOCK` on the test database: only one reply and only one interaction | Not run | D1, D2 |
+| R2-08 | Restart recovery | Restart the container while the model is handling: receive one "The previous run was interrupted" reply; Stream reconnects automatically | Not run | D3, D4 |
+| R2-09 | Conversation reply expiry | Record the real length of `sessionWebhookExpiredTime`; after it expires, the result on the records page shows "Conversation reply authorization expired" and cannot be resent | Not run | D5 |
+| R2-10 | Non-text and group chat | Send an image and get a "Text only" notice; @-mentioning the bot in a group gets no reply and the group message counter on the connection increases | Not run | Service-layer tests |
+| R2-11 | Permission revocation and unbinding | Same as R1-08 | Not run | Permission revocation tests |
+| R2-12 | Regression | Feishu and WeCom bots send and receive normally on the same version | Not run | F1-F6, full regression |
 
-### 验收结论
+### Acceptance conclusion
 
-2026-11-19 20:06，验收负责人确认 R2 没有问题，继续阶段 G，部署版本 `feature/enterprise-im@64e1619`。
+At 20:06 on 2026-11-19, the acceptance owner confirmed that R2 has no problems and proceeded to Stage G, for deployed version `feature/enterprise-im@64e1619`.
 
-- 真实环境通过：R2-01（正确路径）、R2-02、R2-04（单人绑定）。
-- 其余各项未在真实环境单独执行，由验收负责人豁免；证据见上表和第 3 节故障测试。试点中补测的结果追加在本表，不改变本结论。
-- 真实环境事实：首条单聊消息自动确认了企业，说明 `chatbotCorpId` 与后台 CorpId 一致；回复正常送达，说明 sessionWebhook 在允许列表内（`oapi.dingtalk.com/robot/sendBySession`）；`robotCode` 是否等于 Client ID 未记录，阶段 G 的主动单聊按 Client ID 发送，试发失败时会显示钉钉的错误码。
+- Passed in the live environment: R2-01 (correct path), R2-02, R2-04 (single-person binding).
+- The remaining items were not run individually in the live environment and were waived by the acceptance owner; the evidence is in the table above and the fault tests in section 3. Results of later pilot testing are added to this table and do not change the conclusion.
+- Facts from the live environment: the first direct message confirmed the organization automatically, which shows that `chatbotCorpId` agrees with the console CorpId; the reply was delivered normally, which shows that the sessionWebhook is within the allow list (`oapi.dingtalk.com/robot/sendBySession`); whether `robotCode` equals the Client ID was not recorded, and Stage G's proactive direct messages send with the Client ID, so a failed test send shows DingTalk's error code.
 
-**真实环境中需要记录的事实**：
-- `chatbotCorpId` 的格式是否与后台显示的 CorpId 完全一致，决定 R2-02 能否自动确认；
-- 原始事件里有没有 `robotCode`，以及它是否等于 Client ID；
-- sessionWebhook 的域名和路径。如果不是 `oapi.dingtalk.com/robot/sendBySession`，消息会被记为 `untrusted_webhook` 丢弃，需要回报给我调整允许列表。
+**Facts to record in the live environment**:
+- Whether the format of `chatbotCorpId` exactly matches the CorpId shown in the console determines whether R2-02 can confirm automatically;
+- Whether the raw event has a `robotCode`, and whether it equals the Client ID;
+- The domain and path of the sessionWebhook. If it is not `oapi.dingtalk.com/robot/sendBySession`, the message is recorded as `untrusted_webhook` and dropped; report it so the allow list can be adjusted.
 
-## 5. 真实验收的前置条件
+## 5. Prerequisites for live acceptance
 
-1. **钉钉企业内部应用**：开通机器人能力，消息接收模式选 Stream，发布给试点成员。提供 Client ID、Client Secret 和企业 CorpId，配置方法见手册第 4A.1 节。
-2. **部署**：部署验收提交 `f9c94e0` 或之后的文档提交；机器要能访问 `api.dingtalk.com` 和 `oapi.dingtalk.com`。Stream 是向外发起的连接，不需要开放入站端口。
-3. **试点账号**：两名普通项目成员，各自配置个人模型凭据。
+1. **DingTalk internal enterprise app**: enable the bot capability, choose Stream as the message receiving mode, and publish it to the pilot members. Provide the Client ID, Client Secret, and the organization CorpId; for the setup, see section 4A.1 of the handbook.
+2. **Deployment**: deploy acceptance commit `f9c94e0` or a later documentation commit; the machine must be able to reach `api.dingtalk.com` and `oapi.dingtalk.com`. Stream is an outbound connection and needs no inbound port.
+3. **Pilot accounts**: two ordinary project members, each with personal model credentials configured.

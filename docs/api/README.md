@@ -1,38 +1,38 @@
 # LoopForge HTTP API
 
-本文档以 `internal/httpapi/server.go`、`dispatch.go`、`schedule.go` 的当前实现为准。接口按领域拆分：
+This document reflects the current implementation in `internal/httpapi/server.go`, `dispatch.go`, and `schedule.go`. The API is split by domain:
 
-- [协作与需求](collaboration.md)：项目、仓库、Issue、评论、澄清和任务
-- [能力注册表](registry.md)：Agent、规则、Skill、MCP、执行器、环境与沙箱配置
-- [资产进化](evolution.md)：问题诊断、候选回放、项目内灰度、版本与回滚
-- [编排与运行](orchestration.md)：LOOP、运行、审批、日志、制品、分析和定时任务
-- [共享 AI 定时任务与订阅](shared-schedules.md)：发布版本、业务参数、独立执行与手动升级
-- [外部同步](sync.md)：工蜂/TAPD 同步
+- [Collaboration and requirements](collaboration.md): projects, repositories, issues, comments, clarification, and tasks
+- [Capability registry](registry.md): agents, rules, skills, MCP, executors, environments, and sandbox configuration
+- [Asset evolution](evolution.md): problem diagnosis, candidate replay, in-project canary rollout, versions, and rollback
+- [Orchestration and runs](orchestration.md): LOOPs, runs, approvals, logs, artifacts, analytics, and scheduled tasks
+- [Shared AI scheduled tasks and subscriptions](shared-schedules.md): published versions, business parameters, independent execution, and manual upgrades
+- [External sync](sync.md): Gongfeng and TAPD sync
 
-## 基础约定
+## Basics
 
-- 基础 URL 示例：`http://127.0.0.1:8090`。
-- 除下载和 SSE 外，请求与响应均为 UTF-8 JSON。写请求使用 `Content-Type: application/json`。
-- JSON 请求体上限为 2 MiB。
-- 时间使用 RFC 3339，例如 `2026-09-02T12:00:00Z`。
-- 服务可能对普通响应启用 gzip；客户端可发送 `Accept-Encoding: gzip`。SSE、OTLP 和显式请求 `text/event-stream` 的响应不压缩。
-- 列表接口除运行日志/遥测外均为完整数组，没有通用分页。
-- 浏览器跨域仅允许与 API 相同的 host；异源请求返回 `403`。预检 `OPTIONS` 返回 `204`。
+- Example base URL: `http://127.0.0.1:8090`.
+- Except for downloads and SSE, requests and responses are UTF-8 JSON. Write requests use `Content-Type: application/json`.
+- JSON request bodies are limited to 2 MiB.
+- Timestamps use RFC 3339, for example `2026-09-02T12:00:00Z`.
+- The server may gzip ordinary responses; clients can send `Accept-Encoding: gzip`. SSE, OTLP, and responses to requests that explicitly ask for `text/event-stream` are not compressed.
+- Except for run logs and telemetry, list endpoints return the full array; there is no general pagination.
+- Browser cross-origin requests are allowed only from the same host as the API; cross-origin requests return `403`. Preflight `OPTIONS` requests return `204`.
 
-### 认证
+### Authentication
 
-生产环境设置 `AGENTFLOW_AUTH_REQUIRED=true` 后：
+With `AGENTFLOW_AUTH_REQUIRED=true` set in production:
 
-- Studio 使用 `/login.html` 密码登录后签发的 HttpOnly Cookie；`POST /api/auth/password` 需要同源 Origin 和 JSON `{login,password}`。
-- 登录用户在「接入方式 → 我的 Token」申请个人 Token；REST API 与 MCP 使用
-  `Authorization: Bearer afp_<token>`。
-- Token 明文只展示一次，支持有效期、最近使用时间和即时撤销。
-- `GET/POST /api/auth/tokens`、`DELETE /api/auth/tokens/{id}` 只接受登录 Cookie，
-  不允许 Bearer Token 自行创建更多 Token。
-- 缺失、过期或已撤销的凭据返回 `401`，并带
-  `WWW-Authenticate: Bearer realm="AgentFlow"`。
-- `-basic-user` / `-basic-pass` 是兼容旧部署的外围 Basic Auth。
-- 文档示例统一使用环境变量，避免把凭据写入历史：
+- Studio uses the HttpOnly cookie issued after password sign-in at `/login.html`; `POST /api/auth/password` requires a same-origin Origin header and the JSON body `{login,password}`.
+- A signed-in user requests a personal token under Setup → My Tokens; the REST API and MCP use
+  `Authorization: Bearer afp_<token>`.
+- The token plaintext is shown only once. Tokens support an expiry, a last-used time, and immediate revocation.
+- `GET/POST /api/auth/tokens` and `DELETE /api/auth/tokens/{id}` accept only the sign-in cookie;
+  a bearer token cannot be used to create more tokens.
+- Missing, expired, or revoked credentials return `401` with
+  `WWW-Authenticate: Bearer realm="AgentFlow"`.
+- `-basic-user` / `-basic-pass` configure an outer Basic Auth layer kept for legacy deployments.
+- Examples in these docs use environment variables so credentials stay out of shell history:
 
 ```bash
 export AGENTFLOW_URL=http://127.0.0.1:8090
@@ -40,42 +40,42 @@ export AGENTFLOW_TOKEN='afp_xxx'
 curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 ```
 
-### 通用响应和状态码
+### Common responses and status codes
 
-错误通常为：
+Errors usually look like this:
 
 ```json
-{"error":"错误说明"}
+{"error":"error message"}
 ```
 
-- `200 OK`：读取、更新、动作成功；部分写接口返回 `{"ok":true}`。
-- `201 Created`：创建运行、派发任务或克隆 LOOP 成功。
-- `204 No Content`：删除 LOOP 或 CORS 预检成功。
-- `400 Bad Request`：JSON 无效、字段缺失、引用无效或业务参数错误。
-- `401 Unauthorized`：Basic Auth 失败。
-- `403 Forbidden`：异源请求被拒绝或当前实例禁用执行。
-- `404 Not Found`：资源或子路径不存在。
-- `405 Method Not Allowed`：路径存在但方法不支持。
-- `409 Conflict`：版本冲突、状态不允许、重复派发、运行中资源阻止删除或调度器关闭。
-- `500 Internal Server Error`：流式输出不受支持或澄清执行器失败。
-- `504 Gateway Timeout`：AI 澄清超过 10 分钟。
+- `200 OK`: a read, update, or action succeeded; some write endpoints return `{"ok":true}`.
+- `201 Created`: a run was created, a task was dispatched, or a LOOP was cloned.
+- `204 No Content`: a LOOP was deleted or a CORS preflight succeeded.
+- `400 Bad Request`: invalid JSON, a missing field, an invalid reference, or a bad business parameter.
+- `401 Unauthorized`: Basic Auth failed.
+- `403 Forbidden`: a cross-origin request was rejected, or execution is disabled on this instance.
+- `404 Not Found`: the resource or sub-path does not exist.
+- `405 Method Not Allowed`: the path exists but does not support the method.
+- `409 Conflict`: a version conflict, a disallowed state, a duplicate dispatch, a running resource blocking deletion, or the scheduler being shut down.
+- `500 Internal Server Error`: streaming output is unsupported, or the clarification executor failed.
+- `504 Gateway Timeout`: AI clarification ran longer than 10 minutes.
 
-注意：底层存储/引擎的大多数错误当前映射为 `400`，不是 `500`。部分 `PUT` 注册接口要求 `id`，缺失时当前实现可能返回空的 `200`；调用方仍应将 `id` 视为必填。
+Note: most errors from the underlying store and engine currently map to `400`, not `500`. Some `PUT` registry endpoints require `id`; when it is missing, the current implementation may return an empty `200`. Callers should still treat `id` as required.
 
-## API 索引
+## API index
 
-### 通用
+### General
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/health` | 健康检查，返回 `{"status":"ok","role":"api"}` |
-| `GET` | `/api/capabilities` | 列出公共 HTTP/MCP 操作清单 |
-| `GET` | `/api/bootstrap` | 一次获取 Studio 初始化目录和存储信息 |
-| `POST`, `DELETE` | `/mcp` | 无状态 MCP Streamable HTTP 入口 |
+| `GET` | `/api/health` | Health check; returns `{"status":"ok","role":"api"}` |
+| `GET` | `/api/capabilities` | Lists the public HTTP/MCP operation manifest |
+| `GET` | `/api/bootstrap` | Fetches the Studio bootstrap catalog and storage info in one call |
+| `POST`, `DELETE` | `/mcp` | Stateless MCP Streamable HTTP endpoint |
 
-### 协作与需求
+### Collaboration and requirements
 
-| 方法 | 路径 |
+| Method | Path |
 |---|---|
 | `GET`, `POST`, `PUT` | `/api/projects` |
 | `GET` | `/api/projects/{id}` |
@@ -93,9 +93,9 @@ curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 | `GET` | `/api/tasks` |
 | `GET` | `/api/tasks/{id}` |
 
-### 能力注册表
+### Capability registry
 
-| 方法 | 路径 |
+| Method | Path |
 |---|---|
 | `GET`, `PUT` | `/api/agents` |
 | `GET` | `/api/agents/{id}` |
@@ -110,9 +110,9 @@ curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 | `GET` | `/api/executors` |
 | `GET`, `PUT`, `DELETE` | `/api/sandboxes` |
 
-### 编排、运行与观测
+### Orchestration, runs, and observability
 
-| 方法 | 路径 |
+| Method | Path |
 |---|---|
 | `GET`, `PUT` | `/api/workflows` |
 | `GET`, `DELETE` | `/api/workflows/{id}` |
@@ -145,9 +145,9 @@ curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 | `POST` | `/api/schedule-jobs/{id}/enabled` |
 | `GET` | `/api/schedule-job-executions` |
 
-### 同步
+### Sync
 
-| 方法 | 路径 |
+| Method | Path |
 |---|---|
 | `GET`, `POST`, `PUT` | `/api/sync/config` |
 | `POST` | `/api/sync/now` |
@@ -155,11 +155,13 @@ curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 | `GET` | `/api/sync/status` |
 | `POST` | `/api/sync/create` |
 
-## 公共能力发现与 MCP
+<a id="公共能力发现与-mcp"></a> <!-- i18n:zh-compat: keeps the old anchor used by docs/local/usage.zh-CN.md -->
+
+## Public capability discovery and MCP
 
 ### `GET /api/capabilities`
 
-返回 `200`：
+Returns `200`:
 
 ```json
 {
@@ -170,7 +172,7 @@ curl -H "Authorization: Bearer $AGENTFLOW_TOKEN" "$AGENTFLOW_URL/api/health"
 }
 ```
 
-`operations` 是同时供 HTTP 和 MCP 使用的能力清单。它明确排除了 signals、OTLP、lease 和沙箱维护。
+`operations` is the capability manifest shared by HTTP and MCP. It explicitly excludes signals, OTLP, leases, and sandbox maintenance.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
@@ -179,20 +181,20 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" \
 
 ### `POST /mcp`
 
-无状态 JSON-RPC 2.0 MCP 入口，请求体最大 4 MiB，支持协议版本 `2024-11-05`、`2025-03-26`、`2025-06-18`，其他版本回落到 `2025-06-18`。支持：
+A stateless JSON-RPC 2.0 MCP endpoint. The request body is limited to 4 MiB. Supported protocol versions are `2024-11-05`, `2025-03-26`, and `2025-06-18`; any other version falls back to `2025-06-18`. Supported methods:
 
 - `initialize`、`ping`
 - `tools/list`、`tools/call`
 - `resources/list`、`resources/templates/list`、`resources/read`
-- `notifications/*`（返回 HTTP `202`，无 JSON-RPC 响应）
+- `notifications/*` (returns HTTP `202` with no JSON-RPC response)
 
-`tools/list` 由 `/api/capabilities` 的 operation manifest 生成。`tools/call` 参数格式为：
+`tools/list` is generated from the operation manifest of `/api/capabilities`. The `tools/call` parameters look like this:
 
 ```json
 {"name":"issues_dispatch","arguments":{"path":{"id":"issue-1"},"query":{},"body":{"rerun":true}}}
 ```
 
-底层 HTTP 2xx/非 2xx 分别映射为 tool result 的 `isError:false/true`；JSON 响应还放在 `structuredContent.data`，原 HTTP 状态在 `structuredContent.status`。制品和日志还可通过 `agentflow://runs/{runId}/artifacts/{artifactId}`、`agentflow://runs/{runId}/logs` 资源模板读取。
+The underlying HTTP 2xx and non-2xx statuses map to `isError:false` and `isError:true` in the tool result. JSON responses are also placed in `structuredContent.data`, and the original HTTP status in `structuredContent.status`. Artifacts and logs can also be read through the `agentflow://runs/{runId}/artifacts/{artifactId}` and `agentflow://runs/{runId}/logs` resource templates.
 
 ```bash
 curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
@@ -201,15 +203,15 @@ curl -u "$AGENTFLOW_USER:$AGENTFLOW_PASS" -X POST \
   "$AGENTFLOW_URL/mcp"
 ```
 
-JSON-RPC 有响应时 HTTP 为 `200`，JSON 解析失败为 `400`；`GET /mcp` 和其他不支持的方法为 `405`。`DELETE /mcp` 返回 `204`，由于服务无状态，仅用于协议兼容，不会销毁会话。MCP 与公共 API 使用相同的部署级 Basic Auth。
+When there is a JSON-RPC response, HTTP is `200`; a JSON parse failure returns `400`; `GET /mcp` and other unsupported methods return `405`. `DELETE /mcp` returns `204`; because the service is stateless, it exists only for protocol compatibility and does not tear down a session. MCP uses the same deployment-level Basic Auth as the public API.
 
-## 明确不属于公共 API 的接口
+## Endpoints that are explicitly not part of the public API
 
-以下实现细节不应被外部客户端当作稳定能力：
+External clients should not treat the following implementation details as stable capabilities:
 
-- `POST /api/runs/{runId}/signals`：Worker 向控制面上报 envelope 的内部入口。
-- `POST /api/otel/v1/traces`：仅 loopback 可用的内部 OTLP 接收入口；即使启用了 Basic Auth，本机调用也可绕过 Basic Auth。
-- run 中的 `ownerInstanceId`、`leaseUntil`、`executionGeneration`、`workspaceHost`、`workspaceRoot` 以及节点/运行的 `sandboxId`：实例 lease 和执行定位元数据，仅作不透明诊断字段。
-- 沙箱回收、清理和生命周期操作：当前没有公共 HTTP 接口。`/api/sandboxes` 只管理沙箱配置模板，不执行回收。
+- `POST /api/runs/{runId}/signals`: internal entry point where a worker reports envelopes to the control plane.
+- `POST /api/otel/v1/traces`: internal OTLP receiver available only on loopback; even with Basic Auth enabled, local calls can bypass it.
+- `ownerInstanceId`, `leaseUntil`, `executionGeneration`, `workspaceHost`, `workspaceRoot`, and the node and run `sandboxId` fields in a run: instance lease and execution-location metadata, to be treated as opaque diagnostic fields only.
+- Sandbox reclamation, cleanup, and lifecycle operations: there is currently no public HTTP endpoint. `/api/sandboxes` manages only sandbox configuration templates and does not reclaim anything.
 
-因此，本套文档不提供 Worker signals、OTLP、lease 管理或沙箱回收的调用示例。
+For that reason, these docs provide no call examples for worker signals, OTLP, lease management, or sandbox reclamation.

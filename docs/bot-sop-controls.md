@@ -1,18 +1,18 @@
-# Main Bot 流程交接与交付验收
+# Main Bot Flow Handoff and Delivery Acceptance
 
-> 历史设计记录：旧角色群协作、群清单、自动跟进及切回 LOOP 写入口已移除，不再按本文启动或操作。当前实现与环境选择见 [对话工作区](conversation-workspaces.md)。
+> Historical design record: the old role-group collaboration, group checklists, automatic follow-up, and the write entry point for switching back to a LOOP have been removed, and this document is no longer used to start or operate anything. For the current implementation and environment selection, see [Conversation workspaces](conversation-workspaces.md).
 
-自由协作的 `waiting` 表示等待后续指令，不代表存在人工审批门禁。节点执行结束、验证结果和用户验收是三个独立事实。
+In free-form collaboration, `waiting` means waiting for further instructions; it does not imply a human approval gate. Node execution finishing, the verification result, and user acceptance are three independent facts.
 
-- `runs_control_get` 返回当前模式、等待原因、可用动作、原 LOOP 可继续的节点和验收凭据。
-- `runs_group_sop` 接受 `{nodeId}`，归档最新群聊交接，从指定的原 LOOP 节点继续；已有文件不会回退。
-- `runs_group_complete` 接受 `{reason}`，依据用户明确验收接受协作交付，不重跑 LOOP。保留实际节点执行、测试未运行/失败及群成员执行历史，并在同一事务完成 run、task、issue 与操作任务。
-- `runs_group_sop_status` 查询后台操作；`runs_group_sop_retry` 重试已失败的操作。
+- `runs_control_get` returns the current mode, the wait reason, the available actions, the nodes of the original LOOP that can be continued, and the acceptance evidence.
+- `runs_group_sop` takes `{nodeId}`, archives the latest group-chat handoff, and continues from the given node of the original LOOP; existing files are not rolled back.
+- `runs_group_complete` takes `{reason}` and accepts the collaborative delivery based on the user's explicit acceptance, without re-running the LOOP. It keeps the actual node executions, tests that did not run or failed, and the group members' execution history, and completes the run, task, issue, and operation task in a single transaction.
+- `runs_group_sop_status` queries a background operation; `runs_group_sop_retry` retries a failed operation.
 
-操作返回 job 仅表示受理。Bot 应提交简短回复后结束本轮，后台在回复和工作区保存结束后执行。不要在同一轮等待该 job 完成。当前用户消息、发起人和 generation 由会话网关绑定，模型不能通过参数伪造。取消、替换或未完成的回复不能推进流程；显式重试绑定新的用户消息。无人值守定时任务不能调用这三个控制写工具。
+An operation that returns a job only means it was accepted. The bot should submit a short reply and end the round; the background work runs after the reply and the workspace save finish. Do not wait for the job in the same round. The current user message, the initiator, and the generation are bound by the conversation gateway and cannot be forged by the model through parameters. A canceled, replaced, or unfinished reply cannot advance the flow; an explicit retry binds to a new user message. An unattended scheduled task cannot call these three control write tools.
 
-验收凭据保存在 run 的 `workflowSnapshot.groupCompletion`，包含发起人、依据、来源会话/generation/消息序号和时间；需求操作历史也记录发起人及依据。验收不会将未运行的测试改成通过，也不表示已合并 MR。
+The acceptance evidence is stored in the run's `workflowSnapshot.groupCompletion`, including the initiator, the basis, the source conversation/generation/message sequence, and the time; the requirement's operation history also records the initiator and the basis. Acceptance does not turn tests that never ran into passes, and it does not mean the MR has been merged.
 
-部署前可手动执行 `migrations/017_bot_sop_controls.sql`，为原交接任务表添加操作类型和消息来源字段。脚本不创建任务、不改历史数据；已由 AutoMigrate 补齐列的环境不必重复执行。
+Before deploying, you can run `migrations/017_bot_sop_controls.sql` by hand to add the operation-type and message-source fields to the original handoff task table. The script creates no tasks and changes no historical data; environments whose columns AutoMigrate has already added do not need to run it again.
 
-回归测试默认使用内存测试库；设置 `AGENTFLOW_BOT_SOP_TEST_MYSQL_DSN` 可在专用本地 Docker MySQL 上验证完整工具调用、事务闭环、重复请求、取消后的显式重试和交接时序。该测试只接受 `127.0.0.1` 和 `agentflow_handoff_jobs_test_` 前缀的临时数据库，不需要生产凭据或模型调用。
+Regression tests use an in-memory test database by default. Setting `AGENTFLOW_BOT_SOP_TEST_MYSQL_DSN` lets them verify the full tool call, the transactional loop, duplicate requests, an explicit retry after cancellation, and the handoff timing on a dedicated local Docker MySQL. That test accepts only `127.0.0.1` and temporary databases with the `agentflow_handoff_jobs_test_` prefix, and needs no production credentials or model calls.

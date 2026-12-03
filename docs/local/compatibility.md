@@ -1,49 +1,49 @@
 # Agent Compatibility and Verification
 
-> **计划下线（仅限 Local 版）。** LoopForge Local（`loopforge-cli`）已计划下线，后续不再维护；自主部署的 **LoopForge 平台版** 不受影响。详见 [LoopForge Local 使用指南](usage.zh-CN.md)。
+> **Deprecated: planned sunset (Local only).** LoopForge Local (`loopforge-cli`) is planned to be sunset and is no longer maintained; the self-hosted **LoopForge platform** is unaffected. See the [LoopForge Local usage guide](usage.md).
 
-本文针对 LoopForge Local；源码路径和开发命令均以 `local/` 为起点。
+This document is about LoopForge Local; source paths and development commands all start from `local/`.
 
-## 支持面
+## Supported surface
 
-| 宿主 | Classic | Portable |
+| Host | Classic | Portable |
 | --- | --- | --- |
-| CodeBuddy | `.codebuddy/` 完整包 | `.codebuddy/skills/devflow` + Team adapter |
+| CodeBuddy | Full `.codebuddy/` bundle | `.codebuddy/skills/devflow` + Team adapter |
 | Codex | `.codex/` + `.agents/skills` | `.agents/skills/devflow` |
-| Cursor | `.cursor/` 完整包 | `.cursor/skills` + 两个执行器 |
-| Claude Code | `.claude/` 完整包 | `.claude/skills` + 两个执行器 |
-| Pi | 无（Portable only） | `.pi/skills` + `subagent` adapter（需 `npm:pi-subagents`） |
-| DeepSeek Harness | 无（Portable only） | `.dsh/skills` + `subagent` adapter（DSH base 默认提供） |
-| Hermes Agent | 无（Portable only） | `.hermes/skills` + `delegate_task` adapter；首次使用需 `hermes skills trust .`；可选 `hermes-plugin/` 提供 `/loopforge` 控制命令 |
+| Cursor | Full `.cursor/` bundle | `.cursor/skills` + two executors |
+| Claude Code | Full `.claude/` bundle | `.claude/skills` + two executors |
+| Pi | None (Portable only) | `.pi/skills` + `subagent` adapter (needs `npm:pi-subagents`) |
+| DeepSeek Harness | None (Portable only) | `.dsh/skills` + `subagent` adapter (provided by the DSH base by default) |
+| Hermes Agent | None (Portable only) | `.hermes/skills` + `delegate_task` adapter; first use needs `hermes skills trust .`; the optional `hermes-plugin/` provides the `/loopforge` control command |
 
-Classic 的 Cursor/Claude 目录是生成产物；Portable 的事实只保存在 `skills/`。
-两者只共享显式行为合同和测试，不共享宿主运行文件。
+The Cursor/Claude directories of Classic are generated output; the source of truth for Portable lives only in `skills/`.
+The two share only the explicit behavior contracts and tests, not host runtime files.
 
-## 验证分层
+## Verification layers
 
-1. **结构门禁**：校验 JSON/YAML、Skill frontmatter、manifest 引用和链接。
-2. **漂移门禁**：`build-classic-hosts.py --check` 逐字比较 Classic 生成包。
-3. **安装门禁**：统一 CLI 覆盖 7 宿主 × 2 edition（Pi、DSH 和 Hermes 仅 Portable），并验证重复安装、更新、卸载、
-   mixed-edition 拒绝和用户文件保护。
-4. **流程回归**：标准库单测和 CLI E2E 验证状态机、门禁、产物与恢复协议。
-5. **真实宿主 canary**：发布前或宿主大版本升级后，在隔离 fixture 仓库用真实
-   Cursor/Claude/Codex/CodeBuddy CLI 各跑一次 small 和一次 medium 流程，保存宿主
-   版本、调用轨迹、最终状态和 diff。此层需要各宿主凭据和运行环境，不应伪装成
-   无凭据的普通单测。
+1. **Structure gate**: validates JSON/YAML, Skill frontmatter, manifest references, and links.
+2. **Drift gate**: `build-classic-hosts.py --check` compares the generated Classic bundles byte for byte.
+3. **Install gate**: the unified CLI covers 7 hosts × 2 editions (Pi, DSH, and Hermes are Portable only), and verifies repeated installs, updates, uninstalls,
+   rejection of mixed editions, and protection of user files.
+4. **Flow regression**: standard-library unit tests and CLI E2E verify the state machine, gates, artifacts, and the recovery protocol.
+5. **Real host canary**: before a release or after a major host upgrade, run one small and one medium flow with each real
+   Cursor/Claude/Codex/CodeBuddy CLI against an isolated fixture repository, and save the host
+   version, the invocation trace, the final state, and the diff. This layer needs each host's credentials and runtime environment, and should not be disguised as an
+   ordinary unit test that needs no credentials.
 
-Hermes 与 DSH 不绑定私有版本号：当前稳定版及后续版本必须提供清单中列出的公开能力。
-能力缺失时，Hermes 不得伪造 isolated 执行器，DSH/Hermes 均须记录原因并按适配器合同降级到
-`single-context`；这条能力策略就是版本边界。
+Hermes and DSH are not tied to private version numbers: the current stable release and later ones must provide the public capabilities listed in the manifest.
+When a capability is missing, Hermes must not fake an isolated executor, and both DSH and Hermes must record the reason and degrade to
+`single-context` per the adapter contract; this capability policy is the version boundary.
 
-前四层在普通 PR CI 中运行。第五层建议使用受保护的手动或定时流水线；任何宿主
-变更应先更新 manifest 的核对信息，再运行 canary。宿主 canary 失败时不能只更新
-快照，应先判断是字段协议变化、工具缺失、权限变化还是模型行为回归。
+The first four layers run in ordinary PR CI. For the fifth layer, a protected manual or scheduled pipeline is recommended; any host
+change should first update the verification info in the manifest and then run the canary. When a host canary fails, do not just update the
+snapshot; first decide whether it is a field protocol change, a missing tool, a permission change, or a model behavior regression.
 
-## 更新步骤
+## Update steps
 
-1. 先判断变更属于 Classic、Portable 或共享行为合同。
-2. Classic 变更运行 `python3 scripts/build-classic-hosts.py --write`；Portable 只修改 `skills/`。
-3. 运行 `bash scripts/validate.sh`、`bash scripts/smoke-install.sh` 和 secret scan。
-4. 若改动涉及宿主字段、调度或生命周期，核对官方文档并执行真实宿主 canary。
-5. PR 中列出每个宿主的 `passed`、`failed`、`blocked` 或 `not-run`，不要用一个
-   宿主的通过结果代表全部宿主。
+1. First decide whether the change belongs to Classic, Portable, or the shared behavior contract.
+2. For a Classic change, run `python3 scripts/build-classic-hosts.py --write`; for Portable, edit only `skills/`.
+3. Run `bash scripts/validate.sh`, `bash scripts/smoke-install.sh`, and the secret scan.
+4. If the change touches host fields, scheduling, or lifecycle, check the official documentation and run the real host canary.
+5. In the PR, list `passed`, `failed`, `blocked`, or `not-run` for each host; do not let one
+   host's pass stand for all hosts.

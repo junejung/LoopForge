@@ -18,7 +18,8 @@ test('GitHub authorization has a separate manual token path',async({page},info)=
   await expect(page.locator('#personalSettingsContent > .personal-settings-card')).toHaveCount(0);
   const panel=page.locator('#credentialPanel');
   await expect(panel).toBeVisible();
-  const add=panel.getByRole('button',{name:'新增 Git 配置',exact:true});
+  // i18n:zh-compat — the pinned published release labels the control in Chinese.
+  const add=panel.getByRole('button',{name:/^(新增 Git 配置|Add Git (credential|configuration))$/i});
   const chooser=await add.isVisible();
   const row=panel.locator('[data-credential-row="gitToken"]');
   if(chooser)await expect(row).toHaveCount(0);
@@ -26,7 +27,7 @@ test('GitHub authorization has a separate manual token path',async({page},info)=
   await page.screenshot({path:info.outputPath('github-settings.png'),fullPage:true});
   if(chooser){
     await add.click();
-    await page.getByRole('listbox',{name:'新增 Git 配置',exact:true}).getByRole('option',{name:'GitHub',exact:true}).click();
+    await page.getByRole('listbox',{name:/^(新增 Git 配置|Add Git (credential|configuration))$/i}).getByRole('option',{name:'GitHub',exact:true}).click(); // i18n:zh-compat
   }else await row.locator('[data-credential-act="setup"]').click();
   const wizard=page.locator('#credentialWizard');
   if(capability.enabled){
@@ -34,13 +35,13 @@ test('GitHub authorization has a separate manual token path',async({page},info)=
     await expect(wizard.locator('[data-github-start]')).toBeEnabled();
   }else{
     await expect(wizard.locator('[data-github-start]')).toBeHidden();
-    await expect(wizard).toContainText('已停用');
+    await expect(wizard).toContainText(/已停用|disabled/i); // i18n:zh-compat
   }
   await expect(wizard.locator('input[name="secret"]')).toHaveCount(0);
   await expect(wizard.locator('.github-admin,[data-github-client]')).toHaveCount(0);
   await expect(wizard).not.toContainText('Client ID');
   await page.screenshot({path:info.outputPath('github-authorization.png'),fullPage:true});
-  await wizard.getByRole('tab',{name:'访问令牌'}).click();
+  await wizard.locator('[role="tab"][data-github-method="manual"]').click();
   await expect(wizard.locator('input[name="secret"]')).toBeVisible();
   await expect(wizard.locator('[data-github-connect]')).toHaveCount(0);
   await page.screenshot({path:info.outputPath('github-manual.png'),fullPage:true});

@@ -88,7 +88,8 @@ for (const [path, check] of readOnly) {
 
 test('GET /api/knowledge/sources answers 503 with a reason when the knowledge base is not connected', async () => {
   const res = await api('GET', '/api/knowledge/sources', undefined, { expect: [200, 503], raw: true });
-  if (res.status === 503) assert.match(res.data.error, /知识库/);
+  // i18n:zh-compat — servers predating the English messages answer in Chinese.
+  if (res.status === 503) assert.match(res.data.error, /knowledge base|知识库/i);
   else assert.ok(res.data);
 });
 

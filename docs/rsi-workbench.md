@@ -1,213 +1,213 @@
-# LoopForge RSI 工作台使用与架构说明
+# LoopForge RSI Workbench: Usage and Architecture
 
-> RSI（Recursive Self-Improvement，自进化）工作台以 **SOP（工作流）** 为核心维度，自动追踪每一次业务运行的成本、效率与质量指标，按用户设定的 **优化优先级（P1 > P2 > …）** 和 **汇总周期** 自动沉淀角色 Prompt / 规则的改进稿，经隔离历史回放与小流量灰度验证后安全发布，并支持随时一键回滚到任意历史版本。
+> The RSI (Recursive Self-Improvement) workbench takes the **LOOP (workflow)** as its core dimension. It automatically tracks the cost, efficiency, and quality metrics of every business run and, according to the user's **optimization priorities (P1 > P2 > …)** and **batch interval**, produces improved drafts of role prompts and rules. After isolated historical replay and a small-traffic canary, they are released safely, and you can roll back to any historical version with one click at any time.
 
 ---
 
-## 一、核心理念与三阶段闭环
+## 1. Core idea and the three-stage loop
 
-RSI 工作台将每个 SOP 的自进化过程收敛为清晰的 **三阶段闭环**：
+The RSI workbench boils the self-improvement of each LOOP down to a clear **three-stage loop**:
 
 ```mermaid
 flowchart LR
-    A["1. 监测中 (monitor)<br/>持续采集运行指标与轨迹异常"] -->|"累计运行达到周期 N 次<br/>或点击「立即发起优化」"| B["2. 优化中 (optimize)<br/>按 P1>P2 优先级生成修改稿<br/>+ 隔离历史回放验证"]
-    B -->|"回放通过，人工确认「开始灰度」"| C["3. 灰度中 (gray)<br/>50% 流量对照新旧版本<br/>持续对比真实业务指标"]
-    C -->|"确认「发布 v(N+1)」"| A
-    C -->|"效果不佳「停止灰度」"| A
-    B -->|"回放未通过 / 失败<br/>展示具体原因并支持重试"| A
+    A["1. Monitoring (monitor)<br/>Continuously collect run metrics and trajectory anomalies"] -->|"Accumulated runs reach the batch size N<br/>or click 'Start optimization now'"| B["2. Optimizing (optimize)<br/>Generate a draft by P1>P2 priority<br/>+ isolated historical replay validation"]
+    B -->|"Replay passes, human confirms 'Start canary'"| C["3. Canary (gray)<br/>50% of traffic compares old and new versions<br/>Keep comparing real business metrics"]
+    C -->|"Confirm 'Release v(N+1)'"| A
+    C -->|"Poor result, 'Stop canary'"| A
+    B -->|"Replay fails / errors<br/>Show the specific reason and allow a retry"| A
 ```
 
-- **按 SOP 显式启停、独立配置**：每个 SOP 默认关闭自动进化（避免升级后未配置 SOP 意外消耗 Token），按需打开开关即可生效；优先级、汇总周期、分析模型全部按 SOP 单独管理；右上角设置入口仍保留角色/规则 L0–L3 自治级别与固定验证样本配置。
-- **所有改动可对比、可验证、可回滚**：不仅追踪 RSI 自动生成的优化提案，也会把通过 **Chatbot 对话修改**、**手动编辑资产** 和 **版本回滚** 产生的变更统一纳入 SOP 版本趋势与 Diff 视图。
+- **Explicit on/off and independent configuration per LOOP**: automatic evolution is off by default for every LOOP (so an unconfigured LOOP cannot burn tokens unexpectedly after an upgrade), and you turn on the switch as needed. Priorities, batch interval, and analysis model are all managed per LOOP; the settings entry in the top right still keeps the L0-L3 autonomy levels for roles/rules and the pinned validation samples.
+- **Every change is comparable, verifiable, and reversible**: besides the optimization proposals RSI generates automatically, changes made through **Chatbot conversation edits**, **manual asset edits**, and **version rollbacks** are also brought into the LOOP version trend and the Diff view.
 
 ---
 
-## 二、界面与功能详解
+## 2. UI and features in detail
 
-### 1. 首页：SOP 进化列表（`#/evolution`）
+### 1. Home: the LOOP evolution list (`#/evolution`)
 
-打开「RSI 工作台」直接进入 SOP 维度列表，顶部仅保留简洁的刷新按钮、状态筛选（`全部 / 监测中 / 优化中 / 灰度中`）与名称搜索。每行展示一个 SOP 的核心状态：
+Opening the "RSI Workbench" goes straight to the LOOP-level list. The top keeps just a refresh button, a status filter (`All / Monitoring / Optimizing / Canary`), and a name search. Each row shows the core state of one LOOP:
 
-| 列 | 说明 |
+| Column | Description |
 | --- | --- |
-| **SOP 与最近分析** | SOP 名称、当前生效版本号（`vN`），以及最近 1 次运行的分析摘要（若有轨迹异常、Chatbot 刚修改或上次优化失败原因，会直接在此行提示）。 |
-| **优化优先级 · 周期** | 以 `›` 展示当前优化顺序与触发周期（例如 `省 Token › 省工具 · 每 5 次`）；悬停可看完整 `P1 > P2 > ...` 链路，点击直接打开设置弹窗。 |
-| **近批指标** | 最近一个统计批次的均值：**平均 Token**、**平均工具调用次数**、**SOP 综合评分**。 |
-| **状态** | 当前所处阶段徽标：`监测中` / `优化中` / `灰度中` / `休眠中`（连续 3 次无收益自动休眠，可随时手动唤醒）。 |
-| **自动进化开关** | 按 SOP 独立启停自动进化；暂停后仍继续统计指标，但不会自动发起新的优化提案。 |
+| **LOOP and latest analysis** | The LOOP name, the version currently in effect (`vN`), and a summary of the latest run's analysis (trajectory anomalies, a recent Chatbot change, or the reason the last optimization failed are called out directly on this row). |
+| **Optimization priority · interval** | Shows the current optimization order and trigger interval with `›` (for example, `Save tokens › Fewer tool calls · every 5 runs`); hover to see the full `P1 > P2 > ...` chain, and click to open the settings dialog directly. |
+| **Recent batch metrics** | Averages of the most recent statistics batch: **average tokens**, **average tool calls**, and the **LOOP composite score**. |
+| **Status** | A badge for the current stage: `Monitoring` / `Optimizing` / `Canary` / `Sleeping` (3 consecutive no-gain runs put it to sleep automatically, and you can wake it manually at any time). |
+| **Auto-evolution switch** | Starts and stops automatic evolution per LOOP; once paused it keeps collecting metrics but no longer starts new optimization proposals automatically. |
 
 ---
 
-### 2. 优化优先级、汇总周期与独立模型设置
+### 2. Optimization priority, batch interval, and a separate model
 
-点击首页任意 SOP 的偏好胶囊，或详情页顶部的 `偏好 · P1 ...` 按钮，即可打开配置弹窗：
+Click the preference pill of any LOOP on the home page, or the `Preferences · P1 ...` button at the top of the detail page, to open the settings dialog:
 
-1. **优化优先级（`P1 主目标 > P2 > P3 > P4`）**
-   - 可选四个核心优化维度：
-     - **减少 Token（省 Token）**：压缩冗余上下文、重复调研与无效输出；
-     - **减少工具调用（省工具）**：减少同一工具高频重复调用与报错重试；
-     - **缩短执行耗时（提速度）**：减少节点串行返工与等待耗时；
-     - **提高一次成功率（一次成功）**：降低失败与打回返工，提升一次通过率。
-   - **快捷预设**：内置 `省成本（省 Token › 省工具）`、`提速度（提速度 › 省工具）`、`求稳定（一次成功 › 省 Token）` 一键排好顺序。
-   - **排序与冲突裁决**：已选项按优先级置顶，第一项高亮标记为 **`P1 主目标`**；支持 **拖拽句柄（`⋮⋮`）** 或 **`↑` / `↓` 按钮** 实时调整顺序。未选项排在下方，勾选后追加至末尾。
-2. **每轮汇总运行次数（1–100，默认 10）**
-   - 提供 `每 5 / 10 / 15 / 20 / 30 次` 快捷按钮与自定义输入。
-   - 当本轮累计的新增终态业务运行达到该阈值时，后台自动触发优化判断与提案生成。
-3. **分析与优化模型**
-   - 支持 **跟随默认**（使用策略保存人或项目默认模型；后台自动任务默认**不使用**平台共享 CodeBuddy Key，避免无人值守任务消耗共享配额）；
-   - 或切换 **单独指定**，为单个 SOP 自由选择执行器（CodeBuddy / Codex / Claude Code 等）及具体模型。
+1. **Optimization priority (`P1 primary goal > P2 > P3 > P4`)**
+   - Four core optimization dimensions to choose from:
+     - **Reduce tokens (Save tokens)**: trim redundant context, repeated research, and useless output;
+     - **Reduce tool calls (Fewer tool calls)**: reduce frequent repeated calls to the same tool and error retries;
+     - **Shorten execution time (Faster runs)**: reduce serial rework between nodes and waiting time;
+     - **Raise first-pass success (First-pass success)**: reduce failures and send-backs for rework, and raise the first-pass rate.
+   - **Quick presets**: built-in `Save cost (Save tokens › Fewer tool calls)`, `Faster (Faster runs › Fewer tool calls)`, and `Stable (First-pass success › Save tokens)` set the order in one click.
+   - **Ordering and conflict resolution**: selected items are pinned to the top by priority, with the first highlighted as **`P1 primary goal`**; you can adjust the order live with the **drag handle (`⋮⋮`)** or the **`↑` / `↓` buttons**. Unselected items sit below and are appended to the end when ticked.
+2. **Runs per batch (1-100, default 10)**
+   - Quick buttons `every 5 / 10 / 15 / 20 / 30 runs` and a custom input are provided.
+   - When the new terminal business runs accumulated in the current batch reach this threshold, the background automatically triggers an optimization decision and proposal generation.
+3. **Analysis and optimization model**
+   - **Follow default** (uses the model of the person who saved the policy or the project default; background automatic jobs **do not use** the platform's shared CodeBuddy key by default, so unattended jobs cannot consume the shared quota);
+   - or switch to **Custom**, and freely choose an executor (CodeBuddy / Codex / Claude Code, and so on) and a specific model for a single LOOP.
 
 ---
 
-### 3. SOP 详情页（`#/evolution/sops/:workflowId`）
+### 3. LOOP detail page (`#/evolution/sops/:workflowId`)
 
-点击任意 SOP 进入详情页，页面从上到下分为四部分：
+Click any LOOP to open its detail page, which has four parts from top to bottom:
 
-#### （1）头部操作栏与实时状态横幅
-- **操作栏**：`偏好 · P1 ...`、`版本与回滚 · vN`、`立即发起优化`（监测中可用）、`查看完整提案`（优化中/灰度中可用）。
-- **状态横幅（透明展示所有关键状态，不静默卡死）**：
-  - **优化中**：展示正在生成修改稿，或历史样本回放进度（已完成 `x/y` 条）；验证通过后直接提示「优化完成，是否开始灰度？」并提供一键 `开始灰度` 按钮。
-  - **灰度中**：展示分流比例（默认 50%）、对照组与候选组已收集样本数及判定结论，提供 `停止灰度` 与 `发布 v(N+1)` 按钮。
-  - **上次优化未通过**：若异步回放校验、静态检查或模型调用失败，顶部会直接标出具体报错原因，并提供 `查看失败详情` 与 `重试优化`。
-  - **达阈值 / 待积累提示**：若已满足 `pending >= batchSize` 或历史提案刚结束正在积累新运行，横幅会清晰给出当前计数。
+#### (1) Header action bar and live status banner
+- **Action bar**: `Preferences · P1 ...`, `Versions & rollback · vN`, `Start optimization now` (available while monitoring), and `View full proposal` (available while optimizing or in canary).
+- **Status banner (all key states are shown openly; nothing stalls silently)**:
+  - **Optimizing**: shows that a draft is being generated, or the progress of historical sample replay (`x/y` completed); once validation passes, it directly prompts "Optimization complete. Start the canary?" with a one-click `Start canary` button.
+  - **Canary**: shows the traffic split (50% by default), the sample counts collected by the control and candidate groups and the verdict, with `Stop canary` and `Release v(N+1)` buttons.
+  - **Last optimization did not pass**: if the asynchronous replay validation, a static check, or a model call fails, the specific error is called out at the top, with `View failure details` and `Retry optimization`.
+  - **Threshold reached / still accumulating**: when `pending >= batchSize` is met, or a historical proposal just ended and new runs are accumulating, the banner shows the current count clearly.
 
-#### （2）5 大核心指标卡
-一屏展示当前生效版本的 5 个核心指标（并与上一版本对比增减幅度，绿色代表改善、红色代表变差），同时在对应指标卡片上标出 **`P1 主目标`** 徽标：
+#### (2) Five core metric cards
+One screen shows 5 core metrics for the version in effect (compared with the previous version as an increase or decrease; green means improved and red means worse), and the **`P1 primary goal`** badge is marked on the matching metric card:
 
-| 指标 | 计算口径 |
+| Metric | How it is calculated |
 | --- | --- |
-| **SOP 评分（0–100）** | 若该批次存在自动评测结果（`RunEval`），直接取评测均分；暂无评测时按连续公式加权：一次成功为**结果稳定性 65 分** + **连续效率 35 分**（Token 15 + 工具 10 + 耗时 10）；返工成功按 0.6 倍计入效率分；失败运行不计效率分（8–18 分），确保 `失败 < 返工成功 < 一次成功`。 |
-| **平均 Token** | 本批终态业务运行总 Token ÷ 运行数。 |
-| **平均工具调用** | 本批累计工具调用次数 ÷ 运行数。 |
-| **平均执行耗时** | 本批有效执行耗时均值。 |
-| **一次成功率** | 无返工一次成功次数 ÷ 本批运行数。 |
+| **LOOP score (0-100)** | If the batch has automatic evaluation results (`RunEval`), the average evaluation score is used directly; with no evaluation yet, a continuous weighted formula applies: a first-pass success is **65 points of outcome stability** + **35 points of continuous efficiency** (tokens 15 + tools 10 + duration 10); a success after rework counts efficiency at 0.6x; a failed run earns no efficiency points (8-18 points), which guarantees `failed < succeeded after rework < first-pass success`. |
+| **Average tokens** | Total tokens of the batch's terminal business runs ÷ run count. |
+| **Average tool calls** | Total tool calls in the batch ÷ run count. |
+| **Average execution time** | Mean effective execution time in the batch. |
+| **First-pass success rate** | First-pass successes without rework ÷ the batch's run count. |
 
-#### （3）Tab 1：历史版本趋势 & 近几次灰度数据
-- **历史正式版本**：
-  - 支持在 5 项指标之间切换 Canvas 折线趋势图（自动适配明暗主题）。
-  - 下方版本表列出每个正式版本的运行数、评分、Token、工具调用、耗时与一次成功率。
-  - 若在工作流版本号未递增的情况下通过 **Chatbot**、**手动编辑** 或 **回滚** 修改了关联角色/规则，系统会自动按修改时间将当前版本拆分为「修改前」与「修改后（如 `v2 · Chatbot` / `v2 · 回滚`）」两个点，直观对比改动效果。
-  - 每行右侧提供 **`回滚到 vN`** 或 **`版本历史 / 选择版本回滚`** 快捷操作。
-- **近几次灰度数据**：
-  - 展示每轮灰度的 `旧版 → 候选版` 状态与各项指标对比，点击 `明细` 可展开查看每次灰度运行被分流到「旧版对照」还是「候选版」以及单次消耗数据。
+#### (3) Tab 1: version history trend and recent canary data
+- **Official version history**:
+  - Switch among the 5 metrics for a Canvas line trend chart (adapts to light and dark themes automatically).
+  - The version table below lists each official version's run count, score, tokens, tool calls, duration, and first-pass success rate.
+  - If, with the workflow version number unchanged, an associated role/rule was changed through **Chatbot**, **manual edit**, or **rollback**, the system splits the current version into "before the change" and "after the change (such as `v2 · Chatbot` / `v2 · Rollback`)" points by change time, so the effect of the change can be compared at a glance.
+  - Each row has a **`Roll back to vN`** or **`Version history / Choose a version to roll back to`** shortcut on the right.
+- **Recent canary data**:
+  - Shows the `old version → candidate` status of each canary round with a metric-by-metric comparison; click `Details` to expand and see whether each canary run was routed to the "old-version control" or the "candidate", along with its individual consumption.
 
-#### （4）Tab 2：本次修改与问题
-- **本批统计证据条**：汇总本批样本量、总 Token、总工具调用、平均耗时与一次成功率。
-- **本轮发现的问题**：按 SOP 优化优先级（`P1 · ...`、`P2 · ...`）排序展示问题卡片、命中次数与对应优化方向。
-- **本次修改的文件（左右对比 Diff）**：
-  - 默认以 **左右对比（Split Diff）** 展示「修改前（原版）」与「修改后（候选版）」，并支持一键切换为「行内视图」。
-  - 多文件修改时支持标签页切换；当没有进行中的 RSI 提案时，也会直接展示最近的 **Chatbot / 手动修改 Diff**。
-
----
-
-### 4. 版本时间线与一键回滚到指定 `vN`
-
-任意角色 Prompt 和规则的每次发布、Chatbot 修改、手动编辑与回滚都会保存为不可变版本（`asset_versions`）：
-
-1. **入口一（顶部按钮）**：点击 SOP 详情页右上角 **`版本与回滚 · vN`** 打开版本时间线抽屉；若 SOP 关联多个角色或规则，抽屉顶部可直接切换不同资产。
-2. **入口二（历史版本表）**：在「历史版本趋势」表格右侧直接点击 **`回滚到 vN`** 或 **`选择版本回滚`**。
-3. **对比与回滚行为**：
-   - 在抽屉内点任意历史版本的 `对比`，可先查看 `vN → 当前正文` 的完整 Diff；
-   - 点击 `回滚到此版` 并确认后，后端将 `vN` 正文写回线上资产，并**追加**一条 `source = rollback` 的新版本记录（不覆盖、不删除任何历史版本），已完成的运行记录不受影响，页面趋势与指标自动刷新。
+#### (4) Tab 2: this change and its problems
+- **Batch statistics evidence bar**: summarizes the batch's sample size, total tokens, total tool calls, average duration, and first-pass success rate.
+- **Problems found this round**: problem cards, hit counts, and the matching optimization direction, ordered by the LOOP's optimization priority (`P1 · ...`, `P2 · ...`).
+- **Files changed (side-by-side Diff)**:
+  - By default it shows "before (original)" and "after (candidate)" in a **side-by-side (split) diff**, and you can switch to the "inline view" with one click.
+  - With multiple changed files you can switch between tabs; when there is no RSI proposal in progress, the latest **Chatbot / manual change Diff** is also shown directly.
 
 ---
 
-## 三、后台自动化机制
+### 4. Version timeline and one-click rollback to a specific `vN`
+
+Every release, Chatbot edit, manual edit, and rollback of any role prompt or rule is saved as an immutable version (`asset_versions`):
+
+1. **Entry 1 (top button)**: click **`Versions & rollback · vN`** in the top right of the LOOP detail page to open the version timeline drawer; if the LOOP is linked to several roles or rules, you can switch between assets at the top of the drawer.
+2. **Entry 2 (version history table)**: click **`Roll back to vN`** or **`Choose a version to roll back to`** directly on the right of the "version history trend" table.
+3. **Compare and rollback behavior**:
+   - In the drawer, click `Compare` on any historical version to first see the full Diff of `vN → current body`;
+   - After you click `Roll back to this version` and confirm, the backend writes the body of `vN` back to the live asset and **appends** a new version record with `source = rollback` (no historical version is overwritten or deleted); completed run records are unaffected, and the page's trends and metrics refresh automatically.
+
+---
+
+## 3. Background automation
 
 ```mermaid
 sequenceDiagram
-    participant Run as 业务运行 (终态)
-    participant Det as 自动轨迹检测<br/>(sweepSOPDetections)
-    participant Batch as 批次自动触发<br/>(sweepSOPBatches)
-    participant Imp as 优先级改进器<br/>(runProposalJob)
-    participant Rep as 隔离历史回放<br/>(StartEvolutionReplay)
+    participant Run as Business run (terminal)
+    participant Det as Automatic trajectory detection<br/>(sweepSOPDetections)
+    participant Batch as Automatic batch trigger<br/>(sweepSOPBatches)
+    participant Imp as Priority improver<br/>(runProposalJob)
+    participant Rep as Isolated historical replay<br/>(StartEvolutionReplay)
 
-    Run->>Det: 每 10s 扫描已启用 SOP 的新运行
-    Det-->>Det: 检查重复步骤 / 工具反复调用 / 调用失败
-    Run->>Batch: 启动即扫 / 每 30s 扫描 / 打开工作台或保存策略触发
-    Batch->>Batch: 统计本轮 pendingRuns >= batchSize<br/>解析执行身份 (含平台共享 Key 兜底)
-    Batch->>Imp: 构建分层优先级 Prompt (P1 > P2 > ...)<br/>按 P1→P2 挑选瓶颈角色与代表样本
-    Imp->>Imp: 生成候选正文 + StaticCheck 静态护栏校验
-    Imp->>Rep: 剥离业务凭据与 MCP，隔离回放历史样本
-    Rep-->>Batch: 回放完成 → 进入「待确认灰度」或暴露具体失败原因
+    Run->>Det: Every 10s scan new runs of enabled LOOPs
+    Det-->>Det: Check repeated steps / repeated tool calls / call failures
+    Run->>Batch: Scan at startup / every 30s / on opening the workbench or saving a policy
+    Batch->>Batch: Count this round's pendingRuns >= batchSize<br/>Resolve the execution identity (with the platform shared key as a fallback)
+    Batch->>Imp: Build the layered priority prompt (P1 > P2 > ...)<br/>Pick the bottleneck role and representative samples by P1→P2
+    Imp->>Imp: Generate candidate body + StaticCheck static guardrail validation
+    Imp->>Rep: Strip business credentials and MCP, replay historical samples in isolation
+    Rep-->>Batch: Replay done → enters "awaiting canary confirmation" or exposes the specific failure reason
 ```
 
-### 1. 自动轨迹检测
-- 后台 `monitorSOPDetection` 定期扫描所有已启用的 SOP 策略对应的新完成运行，无需旧版项目级总开关。
-- 检测模型优先采用该 SOP 单独配置的模型，未配置时回退至默认模型。
+### 1. Automatic trajectory detection
+- The background `monitorSOPDetection` periodically scans new completed runs for every enabled LOOP policy, with no need for the old project-level master switch.
+- The detection model is the one configured specifically for that LOOP, falling back to the default model when none is configured.
 
-### 2. 周期达标自动发起优化
-- **触发时机**：服务启动时立即扫描一次；后台每 30 秒定时扫描；修改 SOP 策略后立即检查（`GET /api/evolution/overview` 保持严格只读，无写副作用）。
-- **按 SOP 显式启用**：仅扫描显式开启自动进化开关（`Enabled = true`）的 SOP；未配置或已关闭开关的 SOP 不会后台触发自动优化或消耗 Token。
-- **失败防抖不丢样本**：若某次提案失败（`failed`），不会清零当前批次已积累的运行次数；系统在 10 分钟冷却后自动重试（若有新运行完成或人工点击「重试优化」则立即执行）。
-- **项目级 Token 预算预检**：支持按项目配置每日与每月 RSI Token 预算（`PUT /api/evolution/budget`），自动批次触发、自动轨迹检测与自动反思修正前均先预检预算，超限后自动暂停后台触发。
-- **连续无收益指数休眠与人工唤醒**：同一 SOP 连续 3 次优化未产生有效收益（失败、回放/灰度未达标或被打回）后自动进入 **`休眠中 (sleeping)`** 状态，休眠间隔按 **1 天 → 3 天 → 7 天 → 最长 14 天** 逐步拉长；用户可随时在列表或详情页点击「重新开启自动进化」手动唤醒并清零退避计数。
-- **严格身份与凭据隔离**：后台自动检测、自动批次优化与自动反思修正严格仅使用显式开启/保存该 SOP 策略的写权限成员身份（`policy.UpdatedBy`），绝不借用只读成员（`viewer`）或其他成员的个人 Key，且**默认不允许自动任务回退到平台共享 CodeBuddy Key**（仅当运维显式开启 `AGENTFLOW_EVOLUTION_AUTO_ALLOW_SHARED_KEY=true` 时允许）。
+### 2. Automatically start optimization when the batch interval is reached
+- **When it triggers**: one scan right when the service starts; a scheduled scan every 30 seconds in the background; an immediate check after a LOOP policy is changed (`GET /api/evolution/overview` stays strictly read-only, with no write side effects).
+- **Explicit enablement per LOOP**: only LOOPs whose automatic-evolution switch is explicitly on (`Enabled = true`) are scanned; a LOOP that is unconfigured or has the switch off never triggers automatic optimization in the background or consumes tokens.
+- **Failure debounce without losing samples**: if a proposal fails (`failed`), the run count accumulated in the current batch is not reset; after a 10-minute cooldown the system retries automatically (immediately if a new run completes or someone clicks "Retry optimization").
+- **Project-level token budget pre-check**: a daily and a monthly RSI token budget can be set per project (`PUT /api/evolution/budget`); automatic batch triggers, automatic trajectory detection, and automatic reflective fixes all pre-check the budget first and automatically pause background triggers once it is exceeded.
+- **Exponential sleep after consecutive no-gain runs, with manual wake-up**: after 3 consecutive optimizations of the same LOOP produce no meaningful gain (failure, replay/canary not meeting the bar, or being sent back), it automatically enters the **`Sleeping (sleeping)`** state, with the sleep interval growing step by step: **1 day → 3 days → 7 days → 14 days at most**; a user can click "Turn auto-evolution back on" in the list or on the detail page at any time to wake it and reset the backoff counter.
+- **Strict identity and credential isolation**: background automatic detection, automatic batch optimization, and automatic reflective fixes use strictly only the identity of the write-access member who explicitly turned on or saved that LOOP's policy (`policy.UpdatedBy`), never borrowing the personal key of a read-only member (`viewer`) or any other member, and **by default do not allow automatic jobs to fall back to the platform's shared CodeBuddy key** (allowed only when operations explicitly sets `AGENTFLOW_EVOLUTION_AUTO_ALLOW_SHARED_KEY=true`).
 
-### 3. 优先级如何真正影响优化结果
-1. **Prompt 冲突裁决**：`SOPPreferencePromptGuidance` 将用户排序转为显式分层指令——优先保障 **P1 主目标** 获得实质收益，次要目标仅在不损害更高优先级的前提下顺带优化，且严禁破坏产物正确性与验收门禁。
-2. **瓶颈角色选择**：当 SOP 包含多个私有角色时，按 `P1 → P2 → …` 顺位比较各节点消耗（Token / 工具调用 / 执行耗时 / 失败与返工次数），自动锁定最关键的优化角色。
-3. **样本与问题排序**：`BuildSOPPreferenceFinding` 按 `P1 → P2 → …` 多级排序挑出最具代表性的历史样本喂给改进器；详情页问题列表亦按优先级顺位排序。
-
----
-
-## 四、安全边界与回放隔离
-
-为防止历史回放对真实业务环境造成副作用，引擎在回放阶段执行严格的隔离与准入校验：
-
-| 项目 | 隔离/校验策略 | 说明 |
-| --- | --- | --- |
-| **资产修改范围** | 仅允许修改当前项目的**私有角色 Prompt 与私有规则正文** | 共享或平台级资产不可直接修改，避免跨项目污染。 |
-| **凭据与工具隔离** | 回放自动剥离 Git 凭据、部署凭据、项目 MCP、平台 MCP、知识库与业务通知 | 仅保留模型推理凭据，在独立临时工作区执行。 |
-| **命令验收门禁（`mode: "command"`）** | **仅在云端非特权 Docker 沙箱中允许回放，且门禁命令强制 `--network none` 断网执行** | 回放时 Agent 容器可正常调用模型 API（已剥离业务凭据与 MCP），但命令门禁会单独在临时 `--network none`（`--cap-drop=ALL`）断网容器内执行，仅挂载回放工作区；`native`、特权容器与远程 Runner 一律拒绝。 |
-| **MR 验证门禁** | **拒绝回放** | 避免回放阶段检查或操作真实 MR。 |
-| **绑定代码仓库（Git / MR）** | **拒绝回放** | 首版不支持带仓库的 Git / MR 流程历史回放。 |
-| **脚本 / 命令 / 子 SOP 节点** | **拒绝回放** | 仅允许由 Agent 节点和审批节点构成的流程。 |
-| **角色生命周期脚本（Hooks）** | **拒绝回放** | 防止 Hook 脚本执行外部写操作。 |
-| **节点外部凭据（`CredentialEnv`）** | **拒绝回放** | 防止回放访问外部生产或测试系统。 |
-| **静态检查护栏（`StaticCheck`）** | 强制校验 | 拒绝空正文、无改动正文、超长正文、正文缩水超过 2/3、或丢失 `{{input}}` 等关键占位符的候选稿。 |
+### 3. How priorities actually shape the optimization result
+1. **Prompt conflict resolution**: `SOPPreferencePromptGuidance` turns the user's ordering into explicit layered instructions: first make sure the **P1 primary goal** gets a real gain, optimize secondary goals only as a side effect and only if they do not harm a higher priority, and never break artifact correctness or acceptance gates.
+2. **Bottleneck role selection**: when a LOOP contains several private roles, it compares each node's consumption (tokens / tool calls / execution time / failures and rework count) in `P1 → P2 → …` order and automatically locks onto the most critical role to optimize.
+3. **Sample and problem ordering**: `BuildSOPPreferenceFinding` sorts by `P1 → P2 → …` across several levels to pick the most representative historical samples to feed the improver; the problem list on the detail page is likewise ordered by priority.
 
 ---
 
-## 五、核心 API 与代码结构速查
+## 4. Security boundaries and replay isolation
 
-### 1. SOP 维度核心 API
+To keep historical replay from causing side effects in the real business environment, the engine applies strict isolation and admission checks during the replay stage:
 
-| 方法 | 路径 | 用途 |
+| Item | Isolation / check policy | Notes |
 | --- | --- | --- |
-| `GET` | `/api/evolution/overview?projectId=…&days=14` | 获取项目 RSI 概览与 SOP 列表（含状态、优先级、近批指标），达标 SOP 自动触发后台检查 |
-| `GET` | `/api/evolution/sops?projectId=…&days=14` | 获取项目 SOP 汇总列表 |
-| `GET` | `/api/evolution/sops/{workflowId}?projectId=…&days=14` | 获取 SOP 详情（5 项核心指标、版本趋势、灰度轮次、问题列表、左右 Diff、外部修改记录、关联资产与版本数） |
-| `PUT` | `/api/evolution/sops/{workflowId}/policy` | 保存单个 SOP 的启停开关、有序优先级 `preferences`、汇总周期 `batchSize` 与专属 `model` |
-| `POST` | `/api/evolution/sops/{workflowId}/optimize` | 立即为该 SOP 发起一次偏好驱动的优化提案 |
-| `GET` | `/api/evolution/assets/{kind}/{id}/versions` | 获取角色/规则的完整版本历史与当前正文 |
-| `POST` | `/api/evolution/assets/{kind}/{id}/rollback` | 将角色/规则回滚到指定历史版本 `version` |
-| `POST` | `/api/evolution/proposals/{id}/approve` | 启动灰度（`mode: "canary"`）或全量发布（`mode: "release"`） |
-| `POST` | `/api/evolution/proposals/{id}/reject` | 驳回提案或停止灰度 |
-
-更多底层提案、排队、回放对比与样本接口详见 [docs/api/evolution.md](api/evolution.md)。
-
-### 2. 前后端模块分布
-
-| 模块 | 主要文件 | 职责 |
-| --- | --- | --- |
-| **领域模型** | `internal/domain/evolution.go` | SOP 策略、指标、版本趋势点、灰度轮次、外部编辑、资产引用与提案结构 |
-| **指标与算法** | `internal/evolution/sop_metrics.go`<br/>`internal/evolution/improver.go`<br/>`internal/evolution/replay.go` | SOP 评分算法、版本趋势与外部编辑拆分、优先级 Prompt 生成、样本多级排序、紧凑 Diff 与回放判定 |
-| **存储层** | `internal/repo/evolution.go` | `EvolutionRepo`（SOP 策略、提案、回放、资产不可变版本、运行 Pin、外部编辑版本记录） |
-| **接口与调度** | `internal/httpapi/evolution_sop.go`<br/>`internal/httpapi/evolution_jobs.go`<br/>`internal/httpapi/evolution_detection.go`<br/>`internal/httpapi/evolution.go` | SOP 列表/详情/策略/优化端点、自动批次扫描、自动轨迹检测、异步提案生成与回放监控 |
-| **引擎回放隔离** | `internal/engine/evolution_replay.go` | 回放准入安全校验、凭据/MCP 剥离、未受影响上游节点产出复用 |
-| **前端工作台** | `web/app/evolution-sop.js`<br/>`web/app/evolution-sop.css`<br/>`web/evolution.js` | SOP 列表、优先级排序弹窗、详情页指标/趋势/灰度/左右 Diff、版本时间线抽屉与一键回滚 |
+| **Asset change scope** | Only the current project's **private role prompts and private rule bodies** may be changed | Shared or platform-level assets cannot be changed directly, to avoid cross-project contamination. |
+| **Credential and tool isolation** | Replay automatically strips Git credentials, deployment credentials, project MCP, platform MCP, knowledge bases, and business notifications | Only model inference credentials are kept, and it runs in a separate temporary workspace. |
+| **Command acceptance gate (`mode: "command"`)** | **Replay is allowed only in a cloud, unprivileged Docker sandbox, and the gate command is forced to run with `--network none`** | During replay the Agent container can still call the model API (business credentials and MCP have been stripped), but the command gate runs separately inside a temporary `--network none` (`--cap-drop=ALL`) container with only the replay workspace mounted; `native`, privileged containers, and remote Runners are always rejected. |
+| **MR verification gate** | **Replay rejected** | Avoids checking or operating on a real MR during replay. |
+| **Bound code repository (Git / MR)** | **Replay rejected** | The first release does not support historical replay of flows with a repository (Git / MR). |
+| **Script / command / sub-LOOP nodes** | **Replay rejected** | Only flows made up of Agent nodes and approval nodes are allowed. |
+| **Role lifecycle scripts (Hooks)** | **Replay rejected** | Prevents hook scripts from performing external writes. |
+| **Per-node external credentials (`CredentialEnv`)** | **Replay rejected** | Prevents replay from reaching external production or test systems. |
+| **Static check guardrail (`StaticCheck`)** | Enforced | Rejects candidates with an empty body, an unchanged body, an overlong body, a body that shrinks by more than 2/3, or that loses key placeholders such as `{{input}}`. |
 
 ---
 
-## 六、常见问题排查
+## 5. Core API and code structure at a glance
 
-1. **SOP 运行已满 N 次，为什么还没进入「优化中」？**
-   - 直接打开该 SOP 详情页查看顶部横幅，或看首页列表行下方摘要：
-     - **提示「上次优化未通过：…」**：说明自动优化已触发但被具体条件拦住（如绑定了代码仓库、包含 MR 验证或脚本节点、缺少可用模型凭据、角色为共享资产等），按提示处理后点击「重试优化」即可。
-     - **提示「本轮待积累新运行（x/N）」**：说明此前已有结束的提案消费了旧运行，新运行累计满 `N` 次后会自动触发，也可直接点「立即发起优化」。
-     - **开关已关闭**：打开首页右侧的「自动进化」开关即可恢复。
-2. **通过 Chatbot 或手动改了角色 Prompt，RSI 会感知吗？**
-   - 会。保存时后端会自动写入 `asset_versions`（标记为 `Chatbot 修改` 或 `手动修改`），SOP 详情页的「历史版本趋势」会自动拆分改动前后指标对比，并在「本次修改与问题」中展示左右 Diff。
-3. **发布或改完后效果变差，怎么恢复到之前的 `vN`？**
-   - 在 SOP 详情页点击右上角 **`版本与回滚`**，或在「历史版本趋势」表格右侧点 **`回滚到 vN`**，确认后即可无损恢复旧版正文并记一条回滚版本。
+### 1. Core LOOP-level API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/evolution/overview?projectId=…&days=14` | Get the project's RSI overview and LOOP list (with status, priority, and recent batch metrics); a LOOP that has reached its threshold triggers the background check automatically |
+| `GET` | `/api/evolution/sops?projectId=…&days=14` | Get the project's LOOP summary list |
+| `GET` | `/api/evolution/sops/{workflowId}?projectId=…&days=14` | Get the LOOP detail (5 core metrics, version trend, canary rounds, problem list, side-by-side Diff, external change records, linked assets and version count) |
+| `PUT` | `/api/evolution/sops/{workflowId}/policy` | Save a single LOOP's on/off switch, the ordered priority list `preferences`, the batch interval `batchSize`, and its dedicated `model` |
+| `POST` | `/api/evolution/sops/{workflowId}/optimize` | Start a preference-driven optimization proposal for this LOOP right away |
+| `GET` | `/api/evolution/assets/{kind}/{id}/versions` | Get the full version history and current body of a role/rule |
+| `POST` | `/api/evolution/assets/{kind}/{id}/rollback` | Roll a role/rule back to the given historical `version` |
+| `POST` | `/api/evolution/proposals/{id}/approve` | Start a canary (`mode: "canary"`) or a full release (`mode: "release"`) |
+| `POST` | `/api/evolution/proposals/{id}/reject` | Reject a proposal or stop a canary |
+
+For the lower-level proposal, queue, replay comparison, and sample endpoints, see [docs/api/evolution.md](api/evolution.md).
+
+### 2. Frontend and backend modules
+
+| Module | Main files | Responsibility |
+| --- | --- | --- |
+| **Domain model** | `internal/domain/evolution.go` | LOOP policy, metrics, version trend points, canary rounds, external edits, asset references, and proposal structures |
+| **Metrics and algorithms** | `internal/evolution/sop_metrics.go`<br/>`internal/evolution/improver.go`<br/>`internal/evolution/replay.go` | LOOP scoring algorithm, version trend and external-edit splitting, priority prompt generation, multi-level sample ordering, compact Diff, and replay verdict |
+| **Storage layer** | `internal/repo/evolution.go` | `EvolutionRepo` (LOOP policy, proposals, replays, immutable asset versions, run pins, external-edit version records) |
+| **API and scheduling** | `internal/httpapi/evolution_sop.go`<br/>`internal/httpapi/evolution_jobs.go`<br/>`internal/httpapi/evolution_detection.go`<br/>`internal/httpapi/evolution.go` | LOOP list/detail/policy/optimize endpoints, automatic batch scanning, automatic trajectory detection, asynchronous proposal generation, and replay monitoring |
+| **Engine replay isolation** | `internal/engine/evolution_replay.go` | Replay admission safety checks, credential/MCP stripping, and reuse of upstream node outputs that are unaffected |
+| **Frontend workbench** | `web/app/evolution-sop.js`<br/>`web/app/evolution-sop.css`<br/>`web/evolution.js` | LOOP list, priority sorting dialog, detail page metrics/trend/canary/side-by-side Diff, version timeline drawer, and one-click rollback |
+
+---
+
+## 6. Troubleshooting
+
+1. **A LOOP has run N times. Why has it not entered "Optimizing" yet?**
+   - Open the LOOP's detail page and look at the top banner, or at the summary under its row on the home list:
+     - **It says "Last optimization did not pass: …"**: automatic optimization was triggered but a specific condition blocked it (such as a bound code repository, an MR verification or script node, no usable model credentials, or a shared-asset role). Fix what it says and click "Retry optimization".
+     - **It says "New runs still accumulating this round (x/N)"**: an already finished proposal consumed the older runs, and it triggers automatically once new runs reach `N`; you can also click "Start optimization now".
+     - **The switch is off**: turn on the "Auto-evolution" switch on the right of the home page to resume.
+2. **If I change a role prompt through Chatbot or by hand, will RSI notice?**
+   - Yes. On save, the backend writes `asset_versions` automatically (marked `Chatbot edit` or `Manual edit`), the "version history trend" on the LOOP detail page automatically splits the metrics before and after the change, and the side-by-side Diff appears under "This change and its problems".
+3. **After a release or an edit things got worse. How do I return to an earlier `vN`?**
+   - On the LOOP detail page, click **`Versions & rollback`** in the top right, or click **`Roll back to vN`** on the right of the "version history trend" table; after you confirm, the old body is restored losslessly and a rollback version is recorded.

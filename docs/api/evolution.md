@@ -1,62 +1,62 @@
-# 资产进化 API
+# Asset Evolution API
 
-进化中心按项目查看运行问题，生成角色 Prompt／规则正文的候选，通过历史回放、人工确认的灰度和发布后观察迭代资产。默认自治级别为 L2。
+The Evolution Center reviews run problems per project, generates candidates for role prompts and rule bodies, and iterates assets through historical replay, human-approved canary rollout, and post-release observation. The default autonomy level is L2.
 
-## 首版范围与权限
+## Initial scope and permissions
 
-- 项目成员可读；诊断、生成、队列处理及发布需要项目写权限。
-- 仅当前项目的私有角色和规则允许生成、试用和发布。共享／平台资产可以诊断；需要修改时先复制为项目私有资产。已有共享资产提案仍可取消，历史版本仍可按原权限人工回滚。
-- 回放只接受未绑定仓库、由角色和审批节点组成的流程。脚本、命令、子 SOP、角色生命周期脚本、MR 验证、节点外部凭据映射均拒绝。**命令验收门禁（`mode: "command"`）仅允许在云端非特权 Docker 沙箱（如 `generic-docker`）中参与回放**，且回放执行该门禁时会自动启动临时 **`--network none`** 断网容器（`--cap-drop=ALL`、`--security-opt no-new-privileges`、仅挂载回放工作区、不注入业务凭据），既保证门禁命令完全断网隔离，又不影响 Agent 节点本身调用大模型 API；`native`、特权 Docker 或远程执行机器一律拒绝。会检查当前工作流定义，不能用旧快照绕过。
-- 不支持的样本在调用改进器前使提案失败，不会静默丢弃该样本后宣称验证通过。候选生成期间的资产变化仍按原有 CAS／基线检查处理。
-- 回放仅解析模型凭据，清除 Git、部署扩展凭据、所有 MCP 及其配置文件；关闭自动浏览器 MCP。执行机器必须使用个人模型 Key，不能使用本机登录凭据。业务运行与真实灰度保留原有能力。
-- 自动后台进化任务（周期批次触发、自动轨迹检测、自动反思修正）**默认不使用平台共享 CodeBuddy Key**（仅在显式配置 `AGENTFLOW_EVOLUTION_AUTO_ALLOW_SHARED_KEY=true` 时允许），避免无人值守任务消耗共享配额；按项目支持设置每日与每月 RSI Token 预算（`PUT /api/evolution/budget`），自动触发前先预检。
-- 单个 SOP 连续 3 次优化未产生有效收益后自动进入 `sleeping`（休眠中）状态，休眠间隔按 **1 天 → 3 天 → 7 天 → 最长 14 天** 逐步拉长；用户可随时通过 `POST /api/evolution/sops/{workflowId}/wake` 或重新开启开关手动唤醒并清零退避计数。
-- 以上限制关闭平台已知的外部写入通道；未启用网络隔离沙箱时，不提供任意 CLI 命令的网络出口隔离，需要 Git／MR 回放的任务仍不在首版范围内。
+- Project members can read. Diagnosing, generating, handling the queue, and releasing require project write access.
+- Only the current project's private roles and rules may be generated, trialed, and released. Shared or platform assets can be diagnosed; to change one, copy it into a project-private asset first. Existing proposals for shared assets can still be canceled, and historical versions can still be rolled back manually under their original permissions.
+- Replay accepts only flows that are made of roles and approval nodes and are not bound to a repository. Scripts, commands, sub-LOOPs, role lifecycle scripts, MR verification, and per-node external credential mappings are all rejected. **A command acceptance gate (`mode: "command"`) may take part in replay only in a cloud, unprivileged Docker sandbox (such as `generic-docker`)**, and when replay runs such a gate it automatically starts a temporary **`--network none`** container (`--cap-drop=ALL`, `--security-opt no-new-privileges`, with only the replay workspace mounted and no business credentials injected). This isolates the gate command from the network completely without affecting the Agent node's own calls to the model API. `native`, privileged Docker, and remote runners are always rejected. The current workflow definition is checked, so an old snapshot cannot be used to get around this.
+- An unsupported sample fails the proposal before the improver is called; the sample is never silently dropped and the proposal then declared validated. Asset changes made while a candidate is being generated are still handled by the existing CAS / baseline checks.
+- Replay resolves only model credentials and clears Git and deployment extension credentials, all MCP servers and their config files; the automatic browser MCP is turned off. The runner must use a personal model key, not the local login credentials. Business runs and real canary rollouts keep their existing capabilities.
+- Automatic background evolution jobs (periodic batch triggers, automatic trajectory detection, automatic reflective fixes) **do not use the platform's shared CodeBuddy key by default** (they may only if `AGENTFLOW_EVOLUTION_AUTO_ALLOW_SHARED_KEY=true` is set explicitly), so unattended jobs cannot burn through the shared quota. Each project can set a daily and a monthly RSI token budget (`PUT /api/evolution/budget`), which is pre-checked before any automatic trigger.
+- After 3 consecutive optimizations of a single LOOP produce no meaningful gain, it automatically enters the `sleeping` state. The sleep interval grows step by step: **1 day -> 3 days -> 7 days -> 14 days at most**. A user can wake it at any time with `POST /api/evolution/sops/{workflowId}/wake` or by turning the switch back on, which also resets the backoff counter.
+- The restrictions above close the external write channels the platform knows about. Without the network-isolated sandbox, no network egress isolation is provided for arbitrary CLI commands, and tasks that need Git/MR replay remain out of scope for the initial release.
 
-## 接口
+## Endpoints
 
-| 方法 | 路径 | 用途 |
+| Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/evolution/overview?projectId=…&days=14` | 概览、预算用量、资产健康度、SOP 列表与进行中的修改 |
-| PUT | `/api/evolution/budget?projectId=…` | 配置项目每日/每月 RSI Token 预算 `{dailyTokenLimit, monthlyTokenLimit}` |
-| POST | `/api/evolution/sops/{workflowId}/wake` | 手动唤醒休眠中的 SOP 并重置连续无收益退避计数 |
-| POST | `/api/evolution/diagnose` | 检查最近运行，正文 `{projectId, days}` |
-| GET | `/api/evolution/findings?projectId=…` | 问题记录 |
-| GET | `/api/evolution/findings/{id}/runs?cluster=…` | 问题分组的原始运行证据 |
-| POST | `/api/evolution/findings/{id}/dismiss` | 忽略问题，正文 `{reason}` |
-| POST | `/api/evolution/findings/{id}/snooze` | 暂缓问题，正文 `{days}` |
-| GET | `/api/evolution/proposals?projectId=…` | 提案列表 |
-| POST | `/api/evolution/proposals` | 从 `{findingId, model?}` 或 `{projectId, assetKind, assetId, model?}` 生成候选 |
-| GET | `/api/evolution/proposals/{id}` | 候选正文、回放与观察结果 |
-| GET | `/api/evolution/proposals/{id}/replays/{rid}/compare` | 原运行与回放的节点对比 |
-| POST | `/api/evolution/proposals/{id}/approve` | `{mode:"canary",percent,minRuns,note?}` 开始灰度；`{mode:"release",note?}` 发布 |
-| POST | `/api/evolution/proposals/{id}/canary/traffic` | `{percent}` 调整新运行的灰度比例（1–99） |
-| POST | `/api/evolution/proposals/{id}/reject` | `{note?}` 拒绝提案或停止灰度 |
-| POST | `/api/evolution/queue/{id}/start` | 重新授权后读取最新正文，生成并验证下一项 |
-| POST | `/api/evolution/queue/{id}/reject` | 取消排队 |
-| GET | `/api/evolution/policies?projectId=…` | 自治策略 |
-| PUT | `/api/evolution/policies/{kind}/{id}` | `{level}` 设置 L0–L3 |
-| GET | `/api/evolution/assets/{kind}/{id}/versions` | 正文版本、当前 Hash 与漂移状态 |
-| POST | `/api/evolution/assets/{kind}/{id}/rollback` | `{version,note?}` 人工回滚 |
-| GET | `/api/evolution/samples?projectId=…` | 钉选回归样本 |
-| POST | `/api/runs/{id}/feedback` | `{detail,nodeId?}` 提交人工反馈 |
-| POST / DELETE | `/api/runs/{id}/pin-sample` | `{note?}` 钉选／移除回归样本 |
-| GET | `/api/runs/{id}/asset-pins` | 运行启动时的资产 Hash 与版本记录 |
+| GET | `/api/evolution/overview?projectId=…&days=14` | Overview, budget usage, asset health, LOOP list, and changes in progress |
+| PUT | `/api/evolution/budget?projectId=…` | Set the project's daily/monthly RSI token budget `{dailyTokenLimit, monthlyTokenLimit}` |
+| POST | `/api/evolution/sops/{workflowId}/wake` | Manually wake a sleeping LOOP and reset its consecutive no-gain backoff counter |
+| POST | `/api/evolution/diagnose` | Inspect recent runs; body `{projectId, days}` |
+| GET | `/api/evolution/findings?projectId=…` | Problem records |
+| GET | `/api/evolution/findings/{id}/runs?cluster=…` | Raw run evidence for a problem cluster |
+| POST | `/api/evolution/findings/{id}/dismiss` | Dismiss a problem; body `{reason}` |
+| POST | `/api/evolution/findings/{id}/snooze` | Snooze a problem; body `{days}` |
+| GET | `/api/evolution/proposals?projectId=…` | List proposals |
+| POST | `/api/evolution/proposals` | Generate a candidate from `{findingId, model?}` or `{projectId, assetKind, assetId, model?}` |
+| GET | `/api/evolution/proposals/{id}` | Candidate body, replay, and observation results |
+| GET | `/api/evolution/proposals/{id}/replays/{rid}/compare` | Node-by-node comparison of the original run and the replay |
+| POST | `/api/evolution/proposals/{id}/approve` | `{mode:"canary",percent,minRuns,note?}` starts a canary; `{mode:"release",note?}` releases |
+| POST | `/api/evolution/proposals/{id}/canary/traffic` | `{percent}` adjusts the canary share of new runs (1-99) |
+| POST | `/api/evolution/proposals/{id}/reject` | `{note?}` rejects the proposal or stops the canary |
+| POST | `/api/evolution/queue/{id}/start` | After re-authorization, read the latest body, then generate and validate the next item |
+| POST | `/api/evolution/queue/{id}/reject` | Cancel a queued item |
+| GET | `/api/evolution/policies?projectId=…` | Autonomy policies |
+| PUT | `/api/evolution/policies/{kind}/{id}` | `{level}` sets L0-L3 |
+| GET | `/api/evolution/assets/{kind}/{id}/versions` | Body versions, current hash, and drift status |
+| POST | `/api/evolution/assets/{kind}/{id}/rollback` | `{version,note?}` manual rollback |
+| GET | `/api/evolution/samples?projectId=…` | Pinned regression samples |
+| POST | `/api/runs/{id}/feedback` | `{detail,nodeId?}` submit human feedback |
+| POST / DELETE | `/api/runs/{id}/pin-sample` | `{note?}` pin or unpin a regression sample |
+| GET | `/api/runs/{id}/asset-pins` | Asset hashes and versions recorded when the run started |
 
-`assetKind`／`kind` 仅支持 `agent`、`rule`。生成接口新提案返回 `202`；同一问题已有当前提案时返回 `200`；资产被其他改进占用时返回 `202` 的 `{status:"queued",queueId,queue}`。同一资产的生成、验证、灰度和发布后观察串行，下一项不会自动启动。
+`assetKind` / `kind` supports only `agent` and `rule`. A new proposal from the generate endpoint returns `202`; if the same problem already has a current proposal, it returns `200`; if the asset is occupied by another improvement, it returns `202` with `{status:"queued",queueId,queue}`. For one asset, generation, validation, canary, and post-release observation are serialized, and the next item never starts automatically.
 
-概览新增 `autoEnabled` 表示部署是否启用自动进化。健康度中的 `readOnlyReason` 表示资产仅供诊断。前端应按这两个字段禁用不适用的操作，服务端同时强制校验。
+The overview adds `autoEnabled`, which says whether the deployment has automatic evolution on. `readOnlyReason` in the health data means the asset is diagnosis-only. The frontend should disable inapplicable actions based on these two fields, and the server enforces the same checks.
 
-未授权返回 `401/403`，找不到资源返回 `404`，不支持的资产范围、禁用的自动进化、过期基线或并行状态冲突返回 `409`。回放范围检查发生在异步候选任务中时，错误记录在提案的 `error`，状态为 `failed`。
+Unauthorized requests return `401/403` and a missing resource returns `404`. An unsupported asset scope, disabled automatic evolution, a stale baseline, or a parallel-state conflict returns `409`. When the replay-scope check happens inside the asynchronous candidate job, the error is recorded in the proposal's `error` and its status becomes `failed`.
 
-## L3 与部署
+## L3 and deployment
 
-`AGENTFLOW_EVOLUTION_AUTO_ENABLED` 默认关闭。关闭时 API 拒绝新设置 L3，已有 L3 策略也不会自动开始灰度、发布或回滚；仍可人工操作。启用需要在所有 API／执行实例一致设置为 `true`。
+`AGENTFLOW_EVOLUTION_AUTO_ENABLED` is off by default. While it is off, the API rejects newly setting L3, and existing L3 policies will not start a canary, release, or rollback on their own; manual operations still work. To enable it, set it to `true` consistently on every API and executor instance.
 
-1. 先停止生成和灰度操作，等待业务运行结束，停止旧执行实例。不要让旧版本执行新版本的回放或灰度运行。
-2. 如之前试用过旧版进化，先人工检查并取消共享资产的当前提案／灰度，完成其回放清理；保留历史数据。
-3. 首次安装可由增量 DDL 创建缺失表；手工建表时按 `043_asset_evolution.sql`、`045_evolution_asset_queue.sql` 顺序执行。后者先输出历史并行冲突，发现记录应先处理；再进行结构升级。已有同类迁移无需重复改数据。
-4. `044_product_delivery_review_rework.sql` 是独立、手工执行的数据变更：通用产品交付评审不通过时回到方案设计，最多返工两次。它不会自动运行，不修改已采用的项目 SOP 副本。
-5. 所有平台和 Runner 实例统一升级后，先保持 L2，用项目私有资产与无仓库文档流程验收。L3 如需使用，再单独显式启用。
+1. First stop generation and canary operations, wait for business runs to finish, and stop the old executor instances. Do not let an old version run replays or canary runs for the new version.
+2. If you tried the older evolution feature before, manually review and cancel the current proposals and canaries on shared assets first and finish their replay cleanup; historical data is kept.
+3. On a first install, the incremental DDL can create the missing tables. If you create tables by hand, run `043_asset_evolution.sql` and then `045_evolution_asset_queue.sql`, in that order. The latter first prints any historical parallel conflicts; resolve those records before applying the schema upgrade. A similar migration you have already run does not need its data changes repeated.
+4. `044_product_delivery_review_rework.sql` is a separate data change that you run by hand: when the generic product delivery review fails, the flow returns to solution design, with at most two rework rounds. It does not run automatically and does not modify project LOOP copies that have already been adopted.
+5. Once every platform and runner instance is upgraded, stay at L2 first and validate with project-private assets and repository-free document flows. If you need L3, enable it separately and explicitly.
 
-迁移以文件全名为准；039–041 替代开发分支早期的 027／029／033 进化脚本编号。回滚二进制不会删除新增表，也不会撤销已发布的资产内容；需要撤销正文时先在进化中心人工回滚。
+Migrations are identified by their full file names; 039-041 replace the early 027 / 029 / 033 evolution script numbers from the development branch. Rolling back the binary does not drop the new tables and does not undo already-released asset content; to undo a body change, first roll it back manually in the Evolution Center.

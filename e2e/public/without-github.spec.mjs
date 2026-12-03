@@ -41,7 +41,8 @@ async function removeRun(page,id){
     const removed=await page.request.delete(`/api/runs/${id}`);
     if(removed.ok())return true;
     const detail=await removed.text();
-    if(removed.status()===400&&/no such file|directory not empty|工作区正在使用或保存/.test(detail))return false;
+    // i18n:zh-compat — older servers report the busy workspace in Chinese.
+    if(removed.status()===400&&/no such file|directory not empty|工作区正在使用或保存|workspace (is )?(still )?in use/i.test(detail))return false;
     throw new Error(`Run cleanup failed: HTTP ${removed.status()} ${detail}`);
   },{timeout:10_000}).toBe(true);
 }

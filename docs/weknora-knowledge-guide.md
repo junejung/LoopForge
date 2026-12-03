@@ -1,30 +1,30 @@
-# WeKnora 知识库连接器接入指南
+# WeKnora Knowledge Connector Setup Guide
 
-本指南说明如何在 LoopForge **「我的知识库」** 中接入已有 WeKnora 知识库服务，并在 AI 对话与 SOP 流程中只读检索与引用文档。
-
----
-
-## 一、在 WeKnora 准备知识库与 API Key
-
-1. 登录您的 WeKnora 控制台，创建知识库并完成 Embedding 模型绑定与文档上传（确保文档状态为 **已解析**）。
-2. 在 WeKnora 控制台中创建或获取访问所需的 **`API Key`**（用于 `X-API-Key` 请求头鉴权）。
+This guide explains how to connect an existing WeKnora knowledge base service in LoopForge's **My knowledge** page, and then search and cite its documents read-only in AI chat and LOOPs.
 
 ---
 
-## 二、在 LoopForge 添加 WeKnora 连接器
+## 1. Prepare the knowledge base and API key in WeKnora
 
-1. 登录 LoopForge 控制台，进入左侧边栏 **「我的知识库」**。
-2. 点击 **「新建连接器」**，在类型下拉框中选择 **`WeKnora`**。
-3. 填写连接配置：
-   - **名称**：例如 `研发团队 WeKnora`
-   - **服务地址（Endpoint）**：填写 LoopForge 服务端可访问的 WeKnora 服务地址（例如 `https://weknora.example.com` 或内网服务地址）
-   - **API Key**：粘贴 WeKnora 的 `X-API-Key`
-4. 点击 **「测试连接」**，确认探测成功并列出可见知识库后，可按需限定允许访问的知识库白名单（`sourceScope`）与只读工具列表（`list_knowledge_bases`、`search_knowledge`、`list_documents`、`read_document`）。
-5. 点击 **「保存」** 完成添加。
+1. Sign in to your WeKnora console, create a knowledge base, bind an embedding model, and upload documents (make sure the document status is **Parsed**).
+2. In the WeKnora console, create or obtain the **`API Key`** needed for access (used for `X-API-Key` header authentication).
 
 ---
 
-## 三、在对话与 SOP 中绑定使用
+## 2. Add a WeKnora connector in LoopForge
 
-1. **AI 工作台对话**：点击对话输入框下方的 **「知识库」** 按钮，勾选刚创建的 WeKnora 连接器（可选择全部知识库或仅勾选指定知识库），发送问题后模型将自动检索并生成带 `[1]` 引用角标的回答。
-2. **SOP 流程节点**：在流程设计器中选中目标 **Agent 节点**，点击 **「关联知识库」** 绑定该 WeKnora 连接器，运行 SOP 时节点将通过平台只读 MCP 代理安全检索 WeKnora 文档并记录引用统计。
+1. Sign in to the LoopForge console and open **My knowledge** in the left sidebar.
+2. Click **New connector** and choose **`WeKnora`** in the type dropdown.
+3. Fill in the connection settings:
+   - **Name**: for example, `Engineering team WeKnora`
+   - **Endpoint**: the WeKnora service address that the LoopForge server can reach (for example, `https://weknora.example.com` or an internal service address)
+   - **API Key**: paste the WeKnora `X-API-Key`
+4. Click **Test connection**. Once the probe succeeds and lists the visible knowledge bases, you can limit the allowed knowledge bases to an allowlist (`sourceScope`) and the read-only tools (`list_knowledge_bases`, `search_knowledge`, `list_documents`, `read_document`) as needed.
+5. Click **Save** to finish adding it.
+
+---
+
+## 3. Bind and use it in chat and LOOPs
+
+1. **AI workspace chat**: click the **Knowledge** button below the chat input, tick the WeKnora connector you just created (you can choose all knowledge bases or only specific ones), and after you send a question, the model searches automatically and generates an answer with `[1]` citation badges.
+2. **LOOP nodes**: in the LOOP designer, select the target **Agent node** and click **Linked knowledge** to bind this WeKnora connector; when the LOOP runs, the node searches WeKnora documents securely through the platform's read-only MCP proxy and records citation statistics.

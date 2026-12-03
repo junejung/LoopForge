@@ -33,7 +33,8 @@ test('the first visitor creates the administrator from the browser',async({page,
   await page.locator('[name="password"]').fill(password());
   await page.locator('[name="confirm"]').fill(password()+'x');
   await page.locator('#loginSubmit').click();
-  await expect(page.locator('#loginError')).toHaveText('两次输入的密码不一致');
+  // i18n:zh-compat — the pinned published release answers in Chinese.
+  await expect(page.locator('#loginError')).toHaveText(/^(Passwords do not match|两次输入的密码不一致)$/);
   await createAccount(page,admin,password());
   await page.screenshot({path:info.outputPath('first-run-home.png')});
   const current=await page.request.get('/api/auth/current').then(r=>r.json());

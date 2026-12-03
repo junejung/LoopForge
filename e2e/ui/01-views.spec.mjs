@@ -5,11 +5,16 @@ import { test, expect, watchErrors } from './fixtures.mjs';
 
 // Keep in sync with viewTitles() in web/app.js; a renamed or dropped view is
 // a visible product change the suite should notice.
+// Each title is matched in English (the default language) and in the Chinese
+// legacy wording (i18n:zh-compat).
 const TITLES = {
-  collaboration: 'AI 工作台', issues: '需求列表', aiSchedules: '定时任务', bots: '通道管理', assistant: 'AI 助手', runs: '运行记录',
-  approvals: '待我确认', sops: '流程模板', flow: '流程设计', agents: '角色定义', mcp: '能力资产', rules: '能力资产', skills: '能力资产',
-  knowledge: '我的知识库', sandboxes: '沙箱管理', observability: '统计', evolution: 'RSI工作台', projects: '项目配置', projectCredentials: '凭据管理',
-  platform: '平台管理', runners: '执行机器', settings: '个人配置', guide: '访问密钥',
+  collaboration: /^(AI workspace|AI 工作台)$/, issues: /^(Requirements|需求列表)$/, aiSchedules: /^(Scheduled tasks?|定时任务)$/,
+  bots: /^(Channels|通道管理)$/, assistant: /^(AI assistant|AI 助手)$/, runs: /^(Runs|运行记录)$/,
+  approvals: /^(Needs review|待我确认)$/, sops: /^(Templates|流程模板)$/, flow: /^(Designer|流程设计)$/, agents: /^(Roles|角色定义)$/, // i18n:zh-compat
+  mcp: /^(Capability assets|能力资产)$/, rules: /^(Capability assets|能力资产)$/, skills: /^(Capability assets|能力资产)$/, // i18n:zh-compat
+  knowledge: /^(My knowledge|我的知识库)$/, sandboxes: /^(Sandboxes|沙箱管理)$/, observability: /^(Usage|统计)$/, // i18n:zh-compat
+  evolution: /^(RSI Workbench|RSI工作台)$/, projects: /^(Project configuration|项目配置)$/, projectCredentials: /^(Credentials|凭据管理)$/, // i18n:zh-compat
+  platform: /^(Platform admin|平台管理)$/, runners: /^(Runners|执行机器)$/, settings: /^(Personal settings|个人配置)$/, guide: /^(Access keys|访问密钥)$/, // i18n:zh-compat
 };
 // Only offered for some roles; the app redirects otherwise.
 const CONDITIONAL = ['platform'];
@@ -56,7 +61,7 @@ test('the latest deep link wins while the platform is loading', async ({ page })
 
 // SlidingTabs enhances each type-tab row and its rule forces display:flex, so
 // only a real browser shows whether the inactive group actually disappears.
-test('capability pages show their type tabs and 沙箱管理 shows none', async ({ page }) => {
+test('capability pages show their type tabs and Sandboxes shows none', async ({ page }) => {
   const errors = watchErrors(page);
   const visibleTabs = () => page.evaluate(() => [...document.querySelectorAll('[data-asset-type-tab]')]
     .filter(el => el.getClientRects().length).map(el => el.dataset.assetTypeTab));
