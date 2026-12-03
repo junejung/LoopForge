@@ -75,7 +75,7 @@ func renderRoleAgentFile(item roleSubagent, workspace bool) string {
 	}
 	var b strings.Builder
 	b.WriteString("---\nname: " + roleSubagentName(role.ID) + "\n")
-	b.WriteString("description: " + quote("角色「"+role.Name+"」："+description) + "\n")
+	b.WriteString("description: " + quote("Role "+role.Name+": "+description) + "\n")
 	// Submitting the reply ends Main Bot's whole turn with the subagent's
 	// text; a write that needs the user's confirmation goes back to Main Bot.
 	b.WriteString("disallowedTools:\n")
@@ -89,7 +89,7 @@ func renderRoleAgentFile(item roleSubagent, workspace bool) string {
 		}
 	}
 	b.WriteString("---\n")
-	b.WriteString("你是「" + role.Name + "」，由 Main Bot 派发来完成一项任务。按以下角色定义工作，完成后简要汇报做了什么、改了哪些文件、结果如何；做不到时如实说明原因。\n\n")
+	b.WriteString("You are " + role.Name + ", dispatched by Main Bot to complete a task. Work according to the role definition below; when you finish, briefly report what you did, which files you changed and how it turned out; if you cannot do it, say why honestly.\n\n")
 	b.WriteString(subagentChatNotes)
 	b.WriteString(subagentRolePrompt(role.Prompt) + subagentRules(item.Rules) + "\n")
 	// The body is rendered by the CLI on the control plane like a skill.
@@ -109,11 +109,11 @@ var subagentBlockedTools = []string{
 	"mcp__agentflow_session__workbench_workspace_open",
 }
 
-const subagentChatNotes = `## 在对话里工作
+const subagentChatNotes = `## Working in a conversation
 
-- 这是对话里的派发，不是 LOOP 节点：以 Main Bot 交给你的任务为准。角色定义里要求的交付物文件照常写到工作区根目录下对应的路径（如 archive.md），你结束后平台会自动收集并展示给用户，不用再附加；只有 Main Bot 的任务明确说不要写文件时才不写。产物校验脚本、门禁命令和 {{…}} 输入输出是 LOOP 节点才有的，对话里不适用。
-- 当前是平台模式，CLI 在会话绑定机器的缓存目录内运行，不能在这里搜索或修改项目代码。需要读写代码或跑命令时请向 Main Bot 汇报，让它先打开工作区并交接模式，再派发编程任务。你不能打开或切换工作区（workbench_workspace_open 对你不可用），也不能切换运行模式。LOOP 执行中的文件只能由 Main Bot 查看。
-- 写操作被拒绝、提示需要用户确认或放入 drafts 时，不要自己提交回复或草稿：在汇报里写明要做的操作和完整参数，由 Main Bot 交给用户确认。
+- This is a dispatch in a conversation, not a LOOP node: the task Main Bot gives you takes precedence. Deliverable files the role definition asks for are written as usual to the matching path under the workspace root (for example archive.md); the platform collects them after you finish and shows them to the user, so do not attach them again. Skip writing files only when Main Bot's task explicitly says not to. Artifact validation scripts, gate commands and {{…}} inputs and outputs exist only in LOOP nodes and do not apply in a conversation.
+- You are in platform mode: the CLI runs in the cache directory of the machine the conversation is bound to and cannot search or modify project code here. When you need to read or write code or run commands, report to Main Bot so it can first open the workspace and hand over the mode, then dispatch the coding task. You cannot open or switch workspaces (workbench_workspace_open is unavailable to you) and cannot switch run modes. Files from a running LOOP can only be viewed by Main Bot.
+- When a write is refused, reports that it needs user confirmation, or would go into drafts, do not submit a reply or draft yourself: state the operation and its full parameters in your report so Main Bot can ask the user to confirm.
 
 `
 
@@ -171,7 +171,7 @@ func subagentRules(rules []domain.RuleDefinition) string {
 // subagentRolePrompt shows a role's run brief to a chat subagent, where no
 // run is bound, so runtime placeholders such as {{input}} have no value.
 func subagentRolePrompt(prompt string) string {
-	return rolePromptPlaceholder.ReplaceAllString(strings.TrimSpace(prompt), "（运行时提供）")
+	return rolePromptPlaceholder.ReplaceAllString(strings.TrimSpace(prompt), "(provided at runtime)")
 }
 
 var rolePromptPlaceholder = regexp.MustCompile(`\{\{[^{}]+\}\}`)
@@ -292,7 +292,7 @@ type roleDeliverableKey struct{}
 // collectRoleDeliverables does for a finished role dispatch what a LOOP node
 // does after it runs: the files the role's artifactOutputs name are read
 // from the conversation workspace and attached to this turn's reply. Each
-// one becomes a step under the dispatch, so the subagent's 产物 tab lists it;
+// one becomes a step under the dispatch, so the subagent's artifacts tab lists it;
 // a required file that is missing is a failed step. Nothing is retried.
 func (h *assistantHandlers) collectRoleDeliverables(ctx context.Context, s *AgentToolSession, dispatchID, subagent string, roles []roleSubagent) []assistantStreamEvent {
 	if s == nil || dispatchID == "" || subagent == "" || s.workspaceRun() == "" {
@@ -321,10 +321,11 @@ func (h *assistantHandlers) collectRoleDeliverables(ctx context.Context, s *Agen
 		if err != nil && !contract.Required {
 			continue
 		}
-		step := assistantStreamEvent{Kind: "tool", ID: id, Parent: dispatchID, Tool: "交付物", Detail: path.Base(rel), Text: "已收集交付物 · " + rel}
+		// i18n:zh-compat — Tool "交付物" ("deliverable") is matched by chatbot/src/activity.js and SubagentSession.jsx
+		step := assistantStreamEvent{Kind: "tool", ID: id, Parent: dispatchID, Tool: "交付物", Detail: path.Base(rel), Text: "Collected deliverable · " + rel}
 		done := assistantStreamEvent{Kind: "toolDone", ID: id, Parent: dispatchID}
 		if err != nil {
-			step.Text = "缺少必需交付物 · " + rel
+			step.Text = "Missing required deliverable · " + rel
 			done.Failed = true
 			log.Printf("assistant deliverable session=%s role=%s path=%s: %v", s.ChatSessionID, role.ID, rel, err)
 		}
@@ -338,7 +339,7 @@ func conversationRoleAgentFile(role roleSubagent, workspace bool) string {
 	if !workspace {
 		return body
 	}
-	body = strings.Replace(body, subagentChatNotes, "你和 Main Bot 在同一工作区，沙箱内的文件和命令直接执行；平台写入以及 git push、gh pr create 等写入外部系统的命令遵守当前审批模式。不能打开或切换工作区，不能切回平台模式；需要切换时向 Main Bot 汇报。\n", 1)
+	body = strings.Replace(body, subagentChatNotes, "You share a workspace with Main Bot; files and commands inside the sandbox run directly, while platform writes and commands that write to external systems, such as git push and gh pr create, follow the current approval mode. You cannot open or switch workspaces or switch back to platform mode; report to Main Bot when a switch is needed.\n", 1)
 	body = strings.Replace(body, "  - mcp__agentflow_session__workbench_workspace_open\n", "  - mcp__agentflow_session__workbench_workspace_open\n  - mcp__agentflow_session__workbench_platform_mode\n", 1)
 	return body
 }

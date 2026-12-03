@@ -267,7 +267,7 @@ func keepLeadingAssistantItems(original int, v any) (string, bool) {
 }
 
 func wrapFittedAssistantResult(original int, v any, kept, total int) (string, bool) {
-	notice := fmt.Sprintf("结果原长 %d 字节，超过单次返回上限 %d 字节，平台只返回了前 %d 条（共 %d 条），每条内容完整。未列出的条目不代表不存在：判断是否存在、检查引用或需要全部条目时，在 query 里传 fields（逗号分隔，如 fields=id,name,model）只取需要的字段后重新查询；需要某几条的完整定义时，在 query 里传 ids（逗号分隔的 id）只取这几条，有 *_get 工具的也可以按 id 读取。", original, assistantToolResultBudget, kept, total)
+	notice := fmt.Sprintf("The result is %d bytes, over the per-call limit of %d bytes, so the platform returned only the first %d of %d items; every returned item is complete. Items not listed may still exist: to check whether something exists, to check references, or when you need every item, query again with fields in the query (comma-separated, for example fields=id,name,model) to fetch only the fields you need; to read the full definition of a few items, pass ids in the query (comma-separated ids) to fetch just those, or use the *_get tool where one exists.", original, assistantToolResultBudget, kept, total)
 	out, ok := encodeAssistantJSON(map[string]any{"notice": notice, "result": v})
 	if !ok || len(out) > assistantToolResultBudget {
 		return "", false

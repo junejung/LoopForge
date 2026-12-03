@@ -215,9 +215,9 @@ func (s *AgentToolSession) gitScrubNote() string {
 	}
 	items := s.gitScrubbed
 	if len(items) > 5 {
-		items = append(items[:5:5], fmt.Sprintf("等 %d 处", len(s.gitScrubbed)))
+		items = append(items[:5:5], fmt.Sprintf("%d in total", len(s.gitScrubbed)))
 	}
-	return "已清理 Agent 写入工作区的 Git 凭据（" + strings.Join(items, "、") + "）。令牌由平台按需提供，不要写入文件或 remote URL。"
+	return "Removed Git credentials the agent wrote into the workspace (" + strings.Join(items, ", ") + "). The platform provides tokens on demand; do not write them to files or remote URLs."
 }
 
 // requestedGitHosts maps each host a token was handed out for onto its platform.

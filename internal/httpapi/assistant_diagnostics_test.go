@@ -310,7 +310,7 @@ func TestAssistantDiagnosticRecordsUserCancellationTermination(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}
-	c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"cancel-diag-chat","messages":[{"role":"user","content":"测试停止归因"}]}`))
+	c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"cancel-diag-chat","messages":[{"role":"user","content":"test stop attribution"}]}`))
 	h.startGeneration(c)
 	if rec.Code != 202 {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())

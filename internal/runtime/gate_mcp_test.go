@@ -107,16 +107,16 @@ func TestMockGateDecisionSupportsAttemptSequence(t *testing.T) {
 func TestMockGateResultSupportsRealisticDetails(t *testing.T) {
 	agent := domain.AgentDefinition{Prompt: strings.Join([]string{
 		"[[mock:gate=human]]",
-		"[[mock:reason=自动化证据无法覆盖业务例外]]",
-		"[[mock:action=请产品负责人确认是否接受该例外]]",
-		"[[mock:summary=核心路径通过，例外策略待确认]]",
-		"[[mock:finding=warning|退款策略存在歧义|需求文档未定义超过 30 天退款的处理方式]]",
+		"[[mock:reason=Automated evidence cannot cover the business exception]]",
+		"[[mock:action=Ask the product owner to confirm whether to accept this exception]]",
+		"[[mock:summary=Core path passes; exception policy awaits confirmation]]",
+		"[[mock:finding=warning|Ambiguous refund policy|The requirements document does not define how to handle refunds after 30 days]]",
 	}, "\n")}
 	result := mockGateResult(agent, ".agentflow/gate-results/review/attempt-1.json")
-	if result.Decision != "human" || result.ActionRequired != "请产品负责人确认是否接受该例外" || len(result.Findings) != 1 {
+	if result.Decision != "human" || result.ActionRequired != "Ask the product owner to confirm whether to accept this exception" || len(result.Findings) != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	if result.Findings[0].Severity != "warning" || !strings.Contains(result.Findings[0].Evidence, "30 天") {
+	if result.Findings[0].Severity != "warning" || !strings.Contains(result.Findings[0].Evidence, "30 days") {
 		t.Fatalf("finding=%+v", result.Findings[0])
 	}
 }

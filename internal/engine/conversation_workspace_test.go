@@ -439,7 +439,7 @@ func TestLegacyWorkspaceReplayAfterMainBotCreatedEmptyCheckpoint(t *testing.T) {
 	if err = e.RestoreConversationWorkspaceIfNeeded(context.Background(), r.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err = e.Retry(r.ID, "second", "重新执行", ""); err != nil {
+	if err = e.Retry(r.ID, "second", "rerun", ""); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.RunState(r.ID)
@@ -459,7 +459,7 @@ func TestExecutionRestoreDoesNotIgnoreCorruptSavedCheckpoint(t *testing.T) {
 	if err := e.repo.DB.Model(&repo.WorkspaceCheckpoint{}).Where("run_id = ?", id).Update("sha256", "invalid").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := e.RestoreConversationWorkspaceIfNeeded(context.Background(), id); err == nil || !strings.Contains(err.Error(), "校验失败") {
+	if err := e.RestoreConversationWorkspaceIfNeeded(context.Background(), id); err == nil || !strings.Contains(err.Error(), "校验失败") && !strings.Contains(err.Error(), "verification failed") { // i18n:zh-compat
 		t.Fatalf("corrupt saved data silently replaced: %v", err)
 	}
 	r, _ := e.repo.RunState(id)

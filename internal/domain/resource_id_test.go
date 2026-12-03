@@ -6,7 +6,7 @@ import (
 )
 
 func TestValidateResourceID(t *testing.T) {
-	for _, id := range []string{"wa", "proj-ab12", "E2E_auto.v2", "需求-评审", strings.Repeat("a", 64)} {
+	for _, id := range []string{"wa", "proj-ab12", "E2E_auto.v2", "需求-评审", strings.Repeat("a", 64)} { // i18n:zh-fixture non-ASCII IDs must stay valid
 		if err := ValidateResourceID(id); err != nil {
 			t.Errorf("%q rejected: %v", id, err)
 		}

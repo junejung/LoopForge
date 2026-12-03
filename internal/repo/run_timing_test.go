@@ -7,8 +7,8 @@ import (
 	"agentflow/internal/domain"
 )
 
-// 列表只带节点最近一次尝试的时间；失败后隔天重试，墙钟是一天多，
-// 真正执行只有两次尝试加起来的时长。
+// The list only carries the time of a node's latest attempt. After a failure retried the next day the wall clock is over a day,
+// while real execution is only the two attempts added together.
 func TestRunSummariesAttachEventTiming(t *testing.T) {
 	s, err := OpenTest()
 	if err != nil {

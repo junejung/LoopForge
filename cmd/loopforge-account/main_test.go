@@ -8,7 +8,7 @@ import (
 )
 
 // -disable / -enable change an existing account and never create one.
-// The password and the rest of the row stay, so 启用 restores the same login.
+// The password and the rest of the row stay, so enabling restores the same login.
 func TestSetDisabledRefusesMissingAccountsAndKeepsThePassword(t *testing.T) {
 	st, err := repo.OpenTest()
 	if err != nil {
@@ -31,7 +31,7 @@ func TestSetDisabledRefusesMissingAccountsAndKeepsThePassword(t *testing.T) {
 		t.Fatalf("stored account: %+v %v", disabled, ok)
 	}
 	if !st.CheckLocalPassword(disabled.ID, "cli-password") {
-		t.Fatal("停用 removed the password")
+		t.Fatal("disabling removed the password")
 	}
 
 	msg, err = setDisabled(st, "cli-user", false)
@@ -40,6 +40,6 @@ func TestSetDisabledRefusesMissingAccountsAndKeepsThePassword(t *testing.T) {
 	}
 	enabled, _ := st.UserByLoginName("cli-user")
 	if enabled.Disabled() || !st.CheckLocalPassword(enabled.ID, "cli-password") {
-		t.Fatalf("启用 did not restore the same login: %+v", enabled)
+		t.Fatalf("enabling did not restore the same login: %+v", enabled)
 	}
 }

@@ -31,6 +31,7 @@ func TestParseStreamJSONObject(t *testing.T) {
 	}{
 		{"plain object", `{"ready":true}`, map[string]any{"ready": true}, true},
 		{"fenced object", "```json\n{\"ready\":false}\n```", map[string]any{"ready": false}, true},
+		// i18n:zh-fixture: Chinese prose around the JSON object
 		{"surrounding prose", `结论如下 {"summary":"s"} 以上`, map[string]any{"summary": "s"}, true},
 		{"result envelope", `{"type":"result","result":"{\"summary\":\"inner\"}"}`, map[string]any{"summary": "inner"}, true},
 		{"no object", "just text", nil, false},

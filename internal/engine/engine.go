@@ -84,9 +84,11 @@ type Engine struct {
 	fallbackWorkerURL    string
 	controlClient        *http.Client
 
-	// 平台 MCP 绑定：角色通过 AgentDefinition.PlatformMCP 显式接入
-	// agentflow-platform（/mcp）。base 为平台 API 基地址，token 为可选
-	// Bearer 令牌（仅来自环境变量，绝不落库）。空 base 表示未启用。
+	// Platform MCP binding: a role opts in explicitly through
+	// AgentDefinition.PlatformMCP to reach agentflow-platform (/mcp). base is
+	// the platform API base URL and token is an optional Bearer token (taken
+	// from the environment only, never persisted). An empty base means the
+	// feature is disabled.
 	platformMCPBase  string
 	platformMCPToken string
 

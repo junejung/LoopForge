@@ -82,6 +82,7 @@ func TestRouteSchemaLimits(t *testing.T) {
 		route any
 		valid bool
 	}{
+		// i18n:zh-fixture: multi-byte runes, so the limit counts characters rather than bytes
 		{"label at limit", strings.Repeat("界", maxRouteLabelLen), true},
 		{"label over limit", strings.Repeat("界", maxRouteLabelLen+1), false},
 		{"labels at limit", makeLabels(maxRouteLabels), true},

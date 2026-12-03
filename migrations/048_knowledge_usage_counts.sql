@@ -1,9 +1,12 @@
--- 048: 知识库与文档调用计数表（knowledge_connector_usage_counts / knowledge_document_usage_counts）
+-- 048: usage count tables for knowledge bases and documents (knowledge_connector_usage_counts / knowledge_document_usage_counts)
 --
--- 说明：
--- - 记录每位用户名下各知识库连接器与文档被 Agent/模型工具调用的累计次数。
--- - 仅统计真实模型工具调用（model_tool_call），不统计后台目录探测（catalog_probe）。
--- - gorm 增量迁移（autoMigrateIncremental）同样会补建本表；此脚本供预建或运维执行。
+-- Notes:
+-- - Records, per user, how many times each knowledge base connector and
+--   document was called by an Agent / model tool.
+-- - Only real model tool calls (model_tool_call) are counted, not background
+--   catalog probes (catalog_probe).
+-- - The gorm incremental migration (autoMigrateIncremental) also creates these
+--   tables; this script is for pre-creating them or for operators to run.
 
 CREATE TABLE IF NOT EXISTS knowledge_connector_usage_counts (
   owner_user_id      BIGINT NOT NULL DEFAULT 0,

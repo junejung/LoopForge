@@ -50,15 +50,15 @@ func (e *Engine) sponsoredExecutor(runID string, ex domain.ExecutorDefinition, m
 		model = repo.SponsoredCodeBuddyModel
 	}
 	ex.Model = model
-	message := "责任人未配置个人 CodeBuddy API Key，本节点使用平台共享 Key，模型 " + model
+	message := "The owner has no personal CodeBuddy API key; this step uses the platform shared key, model " + model
 	if configured != "" && configured != model {
-		message += "（角色配置的 " + configured + " 不在平台允许的模型中，本次不生效）"
+		message += " (the role's configured model " + configured + " is not allowed by the platform and is ignored this time)"
 	}
 	sink(domain.TelemetryEvent{Category: "model", Name: sponsoredRunEvent, Phase: "start", Message: message, Provider: ex.Kind, Model: ex.Model, Attributes: map[string]any{"configuredModel": configured}})
 	if current, ok := e.repo.RunState(runID); ok && !hasRunEvent(current, sponsoredRunEvent) {
 		e.updateRun(runID, func(r *domain.Run) {
 			if !hasRunEvent(*r, sponsoredRunEvent) {
-				e.event(r, "", sponsoredRunEvent, "责任人未配置个人 CodeBuddy API Key，本次运行使用平台共享 Key，只能使用平台管理员允许的模型（"+strings.Join(models, "、")+"）。在个人配置中配置自己的 Key 后，可使用角色配置的任意模型")
+				e.event(r, "", sponsoredRunEvent, "The owner has no personal CodeBuddy API key; this run uses the platform shared key and is limited to the models the platform admin allows ("+strings.Join(models, ", ")+"). Add your own key in personal settings to use any model configured on the role")
 			}
 		})
 	}

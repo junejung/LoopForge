@@ -69,7 +69,7 @@ func knowledgeToolDescription(connName, connType, connectorID, upstreamName, raw
 	if label == "" {
 		label = connectorID
 	}
-	header := "[个人知识库：" + label
+	header := "[Personal knowledge base: " + label
 	if t := strings.TrimSpace(connType); t != "" {
 		header += " (" + t + ")"
 	}
@@ -81,7 +81,7 @@ func knowledgeToolDescription(connName, connType, connectorID, upstreamName, raw
 		desc = header + " · " + upstreamName
 	}
 	if isKnowledgeSearchOrReadTool(upstreamName) {
-		desc += "；涉及个人档案、团队规范、项目架构、排障或内部事实时优先调用；寒暄或纯通用知识无需调用。"
+		desc += "; prefer calling it for personal profiles, team conventions, project architecture, troubleshooting or internal facts; skip it for small talk or purely general knowledge."
 	}
 	return desc
 }

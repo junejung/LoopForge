@@ -13,8 +13,12 @@ func TestInferSOPLane(t *testing.T) {
 		{WorkflowDefinition{ID: "generic-backend-delivery"}, SOPLaneBackend},
 		{WorkflowDefinition{ID: "requirement-development-production"}, SOPLaneBackend},
 		{WorkflowDefinition{ID: "issue-fix-production"}, SOPLaneRepair},
+		// i18n:zh-fixture Chinese workflow names must keep inferring a lane.
 		{WorkflowDefinition{Name: "需求开发 · 生产闭环"}, SOPLaneBackend},
 		{WorkflowDefinition{Name: "设计交付"}, SOPLaneDesign},
+		{WorkflowDefinition{Name: "Requirement development · production loop"}, SOPLaneBackend},
+		{WorkflowDefinition{Name: "Design delivery"}, SOPLaneDesign},
+		{WorkflowDefinition{Name: "Bug fix"}, SOPLaneRepair},
 	}
 	for _, tc := range cases {
 		if got := InferSOPLane(tc.wf); got != tc.want {

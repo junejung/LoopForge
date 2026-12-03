@@ -17,8 +17,8 @@ func preparationFixture(t *testing.T) (Sandbox, domain.WorkflowDefinition) {
 	t.Helper()
 	root := t.TempDir()
 	sb := &localSandbox{id: "preparation-test", workspace: root}
-	env := domain.WorkflowNode{ID: "env", Name: "准备环境", Type: "script", RunOnWorkspaceRebuild: true, Script: "mkdir -p .agentflow/prep; printf 'run\\n' >> .agentflow/prep/environment-count; if [ ! -f source.txt ]; then printf initial > source.txt; fi; printf environment-ready"}
-	index := domain.WorkflowNode{ID: "index", Name: "建立索引", Type: "script", RunOnWorkspaceRebuild: true, Script: "mkdir -p .agentflow/prep; printf 'run\\n' >> .agentflow/prep/index-count; cat source.txt > .agentflow/prep/index; printf index-ready"}
+	env := domain.WorkflowNode{ID: "env", Name: "Prepare environment", Type: "script", RunOnWorkspaceRebuild: true, Script: "mkdir -p .agentflow/prep; printf 'run\\n' >> .agentflow/prep/environment-count; if [ ! -f source.txt ]; then printf initial > source.txt; fi; printf environment-ready"}
+	index := domain.WorkflowNode{ID: "index", Name: "Build index", Type: "script", RunOnWorkspaceRebuild: true, Script: "mkdir -p .agentflow/prep; printf 'run\\n' >> .agentflow/prep/index-count; cat source.txt > .agentflow/prep/index; printf index-ready"}
 	return sb, domain.WorkflowDefinition{Nodes: []domain.WorkflowNode{index, env}, Edges: []domain.WorkflowEdge{{Source: "env", Target: "index"}}}
 }
 func preparationCount(t *testing.T, sb Sandbox, name string) int {
@@ -129,7 +129,7 @@ func TestPreparationFailureIncludesBoundedOutputTailAndPreservesExitError(t *tes
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
 		t.Fatalf("lost original command failure: %v", err)
 	}
-	if !strings.Contains(err.Error(), "恢复工作区 建立索引：exit status 7") || !strings.Contains(err.Error(), detail) {
+	if !strings.Contains(err.Error(), "failed to restore workspace step Build index: exit status 7") || !strings.Contains(err.Error(), detail) {
 		t.Fatalf("missing actionable failure detail: %v", err)
 	}
 	if !strings.Contains(err.Error(), "In Filesystem.php line 303:") || strings.Contains(err.Error(), "--dependency-option") {
@@ -170,6 +170,7 @@ func TestPreparationFailureOutputRedactsCredentialsBeforeTruncation(t *testing.T
 	if !strings.Contains(redacted, "exit status 1") || !strings.Contains(redacted, "[redacted]") {
 		t.Fatalf("redaction removed useful diagnostic text: %s", redacted)
 	}
+	// i18n:zh-fixture multi-byte output must be bounded on a rune boundary
 	bounded := preparationFailureDetail(strings.Repeat("错误", 1000) + "\n" + redacted)
 	if len(bounded) > 2<<10 || !utf8.ValidString(bounded) || !strings.HasSuffix(bounded, "exit status 1") {
 		t.Fatalf("invalid bounded UTF-8 diagnostic: %q", bounded)
@@ -253,7 +254,7 @@ func TestPreparationMissingSameEnvironmentReceiptBlocksWithoutReplaying(t *testi
 	}
 	for i := 0; i < 2; i++ {
 		state, err := EnsureWorkspacePreparation(ctx, sb, wf, nil, nil)
-		if err == nil || !state.ReplayBlocked || !strings.Contains(err.Error(), "执行记录") {
+		if err == nil || !state.ReplayBlocked || !strings.Contains(err.Error(), "execution record") {
 			t.Fatal(state, err)
 		}
 	}
@@ -373,7 +374,7 @@ func TestPreparationScopedReadNeverFallsBackToLegacyOrUnsafeScopePath(t *testing
 func TestPreparationReplayBindsDeclaredCredentialEnv(t *testing.T) {
 	credentialWorkflow := func(script string) domain.WorkflowDefinition {
 		return domain.WorkflowDefinition{Nodes: []domain.WorkflowNode{{
-			ID: "env", Name: "带凭证的环境脚本", Type: "script", RunOnWorkspaceRebuild: true,
+			ID: "env", Name: "Environment script with credentials", Type: "script", RunOnWorkspaceRebuild: true,
 			Script: script, CredentialEnv: map[string]string{"MY_TOOL_TOKEN": "gateway"},
 		}}}
 	}
@@ -381,9 +382,9 @@ func TestPreparationReplayBindsDeclaredCredentialEnv(t *testing.T) {
 
 	firstRoot := t.TempDir()
 	sb := &managedSandbox{
-		Sandbox:    &localSandbox{id: "prep-cred", workspace: firstRoot},
-		slots:      make(chan struct{}, 1),
-		workspace:  firstRoot,
+		Sandbox:     &localSandbox{id: "prep-cred", workspace: firstRoot},
+		slots:       make(chan struct{}, 1),
+		workspace:   firstRoot,
 		credentials: RunCredentials{Extra: map[string]string{"gateway": "user-first"}},
 	}
 	wf := credentialWorkflow("mkdir -p .agentflow/prep; printf '%s' \"$MY_TOOL_TOKEN\" > .agentflow/prep/token")
@@ -407,9 +408,9 @@ func TestPreparationReplayBindsDeclaredCredentialEnv(t *testing.T) {
 	// leak it into the script nor let it stand in for the user credential.
 	t.Setenv("MY_TOOL_TOKEN", "host-owned-value")
 	restored := &managedSandbox{
-		Sandbox:    &localSandbox{id: "restored", workspace: root},
-		slots:      make(chan struct{}, 1),
-		workspace:  root,
+		Sandbox:     &localSandbox{id: "restored", workspace: root},
+		slots:       make(chan struct{}, 1),
+		workspace:   root,
 		credentials: RunCredentials{Extra: map[string]string{"gateway": "user-second"}},
 	}
 	if _, err = EnsureWorkspacePreparation(ctx, restored, wf, nil, nil); err != nil {
@@ -428,9 +429,9 @@ func TestPreparationReplayBindsDeclaredCredentialEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing := &managedSandbox{
-		Sandbox:    &localSandbox{id: "missing", workspace: missingRoot},
-		slots:      make(chan struct{}, 1),
-		workspace:  missingRoot,
+		Sandbox:     &localSandbox{id: "missing", workspace: missingRoot},
+		slots:       make(chan struct{}, 1),
+		workspace:   missingRoot,
 		credentials: RunCredentials{},
 	}
 	if _, err = EnsureWorkspacePreparation(ctx, missing, wf, nil, nil); err == nil || !strings.Contains(err.Error(), "gateway") {

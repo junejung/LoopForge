@@ -194,7 +194,7 @@ func TestLargeWorkspaceRepositoryCatalogReachableOnResumeAndRebuild(t *testing.T
 	rel := "attachments/workspace-repositories.jsonl"
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	s := &AgentToolSession{ProjectID: "workbench", workspaceRunID: "workspace"}
-	const turn = "读取目标仓库，然后告诉我当前分支"
+	const turn = "Read the target repository, then tell me the current branch"
 	render := func(known string, count int) (string, string) {
 		t.Helper()
 		if err := writeConversationAttachments(root, assistantRequest{}); err != nil {
@@ -428,18 +428,19 @@ func TestWorkspaceExternalWritesFollowApprovalMode(t *testing.T) {
 	if result := approve("assisted", "gh pr create --fill"); !result.Allow || reviews != 1 {
 		t.Fatalf("assisted allow: %+v reviews=%d", result, reviews)
 	}
-	verdict = assistantApprovalReview{Outcome: "deny", RiskLevel: "high", Rationale: "未授权合并"}
-	if result := approve("assisted-refused", "gh pr merge 3"); result.Allow || result.Pending || !strings.Contains(result.Reason, "未授权合并") {
+	verdict = assistantApprovalReview{Outcome: "deny", RiskLevel: "high", Rationale: "Merge not authorized"}
+	if result := approve("assisted-refused", "gh pr merge 3"); result.Allow || result.Pending || !strings.Contains(result.Reason, "Merge not authorized") {
 		t.Fatalf("a refused review must deny, not ask the speaker: %+v", result)
 	}
+	// i18n:zh-compat reviewer rationale in Chinese: the "手动确认" matcher must still strip it.
 	verdict = assistantApprovalReview{Outcome: "unavailable", Rationale: "自动审批已取消或超时，请手动确认后执行"}
-	if result := approve("assisted-unavailable", "git push origin fix"); result.Allow || result.Pending || strings.Contains(result.Reason, "手动确认") {
+	if result := approve("assisted-unavailable", "git push origin fix"); result.Allow || result.Pending || strings.Contains(result.Reason, "手动确认") || strings.Contains(result.Reason, "manual") {
 		t.Fatalf("an unavailable review must deny without a manual step: %+v", result)
 	}
 	if result := approve("assisted-refused", "gh pr merge 3"); result.Allow || result.Pending || reviews != 3 {
 		t.Fatalf("a repeated poll must keep the verdict without another review: %+v reviews=%d", result, reviews)
 	}
-	if result := approve("assisted-refused", "gh pr merge 4"); result.Allow || !strings.Contains(result.Reason, "其他操作") {
+	if result := approve("assisted-refused", "gh pr merge 4"); result.Allow || !strings.Contains(result.Reason, "another operation") {
 		t.Fatalf("a reused invocation ID must not review different input: %+v", result)
 	}
 	if items := h.repo.PendingNativeApprovals(actor.ID, conv.ID); len(items) != 0 {
@@ -470,7 +471,7 @@ func TestWorkspaceExternalWritesFollowApprovalMode(t *testing.T) {
 	if err := h.repo.DecideNativeApproval(actor.ID, actor.ID, conv.ID, denied[len(denied)-1].ID, "deny"); err != nil {
 		t.Fatal(err)
 	}
-	if result := approve("confirm-denied", "curl -X POST https://api.github.com/repos/a/b/issues"); result.Allow || result.Pending || !strings.Contains(result.Reason, "拒绝") {
+	if result := approve("confirm-denied", "curl -X POST https://api.github.com/repos/a/b/issues"); result.Allow || result.Pending || !strings.Contains(result.Reason, "declined") {
 		t.Fatalf("denied command: %+v", result)
 	}
 	if result := approve("local", "docker rm -f old-db && git commit -am fix && curl -s https://example.com"); !result.Allow || result.Pending {
@@ -504,18 +505,18 @@ func TestNativeExternalWriteClassifier(t *testing.T) {
 	for input, want := range map[string]string{
 		`{"command":"git push"}`: "git push",
 		`{"command":"cd web && git -c core.x=1 push --force origin fix"}`: "git push",
-		`{"command":["bash","-lc","gh pr create --title x"]}`:             "GitHub CLI 写操作",
-		`{"cmd":"gh api repos/a/b/pulls -f title=x"}`:                     "GitHub API 写请求",
-		`{"command":"gh api -X DELETE repos/a/b/git/refs/heads/x"}`:       "GitHub API 写请求",
-		`{"command":"glab mr create --fill"}`:                             "GitLab CLI 写操作",
-		`{"command":"glab api -X PUT projects/1/merge_requests/2/merge"}`: "GitLab API 写请求",
-		`{"command":"tea pulls create --title x"}`:                        "Gitea CLI 写操作",
-		`{"command":"tea comment 3 'lgtm'"}`:                              "Gitea CLI 写操作",
+		`{"command":["bash","-lc","gh pr create --title x"]}`:             "GitHub CLI 写操作", // i18n:zh-compat
+		`{"cmd":"gh api repos/a/b/pulls -f title=x"}`:                     "GitHub API 写请求", // i18n:zh-compat
+		`{"command":"gh api -X DELETE repos/a/b/git/refs/heads/x"}`:       "GitHub API 写请求", // i18n:zh-compat
+		`{"command":"glab mr create --fill"}`:                             "GitLab CLI 写操作", // i18n:zh-compat
+		`{"command":"glab api -X PUT projects/1/merge_requests/2/merge"}`: "GitLab API 写请求", // i18n:zh-compat
+		`{"command":"tea pulls create --title x"}`:                        "Gitea CLI 写操作",  // i18n:zh-compat
+		`{"command":"tea comment 3 'lgtm'"}`:                              "Gitea CLI 写操作",  // i18n:zh-compat
 		`{"command":"glab mr view 2 && tea pulls list"}`:                  "",
-		`{"command":"curl -sS --data '{}' https://api.example.com"}`:      "HTTP 写请求",
-		`{"command":"npm publish --access public"}`:                       "发布软件包",
-		`{"command":"docker push ghcr.io/a/b:1"}`:                         "推送镜像",
-		`{"command":"kubectl apply -f deploy.yaml"}`:                      "集群或基础设施变更",
+		`{"command":"curl -sS --data '{}' https://api.example.com"}`:      "HTTP 写请求",  // i18n:zh-compat
+		`{"command":"npm publish --access public"}`:                       "发布软件包",     // i18n:zh-compat
+		`{"command":"docker push ghcr.io/a/b:1"}`:                         "推送镜像",      // i18n:zh-compat
+		`{"command":"kubectl apply -f deploy.yaml"}`:                      "集群或基础设施变更", // i18n:zh-compat
 		`{"command":"git status && git log --oneline"}`:                   "",
 		`{"command":"gh pr view 3 && gh api repos/a/b/pulls"}`:            "",
 		`{"command":"curl -s https://example.com"}`:                       "",
@@ -618,7 +619,7 @@ func TestAssistedNativeReviewOutlivesOneHookRequest(t *testing.T) {
 			case <-reviewCtx.Done():
 				return assistantApprovalReview{Outcome: "unavailable"}
 			}
-			return assistantApprovalReview{Outcome: "allow", RiskLevel: "low", Rationale: "用户要求推送"}
+			return assistantApprovalReview{Outcome: "allow", RiskLevel: "low", Rationale: "The user asked for the push"}
 		},
 	}
 	raw := json.RawMessage(`{"id":"push","name":"Bash","input":{"command":"git push origin fix"}}`)
@@ -628,7 +629,7 @@ func TestAssistedNativeReviewOutlivesOneHookRequest(t *testing.T) {
 		t.Fatalf("a running review must answer pending: %+v", result)
 	}
 	close(release)
-	if result := gateway.approveNativeTool(ctx, s, raw); !result.Allow || result.Reason != "用户要求推送" {
+	if result := gateway.approveNativeTool(ctx, s, raw); !result.Allow || result.Reason != "The user asked for the push" {
 		t.Fatalf("the next poll must read the verdict: %+v", result)
 	}
 	if n := reviews.Load(); n != 1 {

@@ -17,7 +17,7 @@ func TestDeepSeekOversizedPromptReachesCLIOnStdin(t *testing.T) {
 	}
 
 	const system = "Follow the project instructions."
-	prompt := strings.Repeat("长对话", 24_000) + "\nend"
+	prompt := strings.Repeat("long chat", 24_000) + "\nend"
 	for _, tc := range []struct {
 		name   string
 		resume string

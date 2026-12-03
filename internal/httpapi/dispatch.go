@@ -70,10 +70,10 @@ func planIssueDispatch(d *deps, req dispatchRequest, issue domain.Issue, respons
 	scheduled := strings.TrimSpace(req.ScheduleJobID) != ""
 	if issue.WithoutSOP() {
 		if scheduled {
-			return issueDispatchPlan{}, HTTPError{http.StatusConflict, "该需求不使用 LOOP"}
+			return issueDispatchPlan{}, HTTPError{http.StatusConflict, "this requirement does not use a LOOP"}
 		}
 		if strings.TrimSpace(req.WorkflowID) == "" {
-			return issueDispatchPlan{}, HTTPError{http.StatusBadRequest, "该需求不使用 LOOP，请先选择要运行的 LOOP"}
+			return issueDispatchPlan{}, HTTPError{http.StatusBadRequest, "this requirement does not use a LOOP; choose a LOOP to run first"}
 		}
 	}
 	project, _ := d.repo.Project(issue.ProjectID)
@@ -102,10 +102,10 @@ func planIssueDispatch(d *deps, req dispatchRequest, issue domain.Issue, respons
 	}
 	if wf, ok := d.repo.Workflow(workflowID); ok {
 		if !wf.Generic && !wf.Shared && wf.ProjectID != "" && wf.ProjectID != issue.ProjectID {
-			return issueDispatchPlan{}, HTTPError{http.StatusForbidden, "不能运行其他项目的私有 LOOP"}
+			return issueDispatchPlan{}, HTTPError{http.StatusForbidden, "cannot run another project's private LOOP"}
 		}
 		if wf.Status == "archived" {
-			return issueDispatchPlan{}, HTTPError{http.StatusConflict, "该 LOOP 已归档，请先恢复或选择其他流程"}
+			return issueDispatchPlan{}, HTTPError{http.StatusConflict, "this LOOP is archived; restore it or choose another LOOP"}
 		}
 	}
 	if issue.SOPBindings != nil {
@@ -118,13 +118,13 @@ func planIssueDispatch(d *deps, req dispatchRequest, issue domain.Issue, respons
 	hasSameSOP := d.repo.IssueHasTaskForWorkflow(issue.ID, workflowID)
 	// A schedule only picks up untouched issues; another LOOP lane is a human decision.
 	if scheduled && d.repo.IssueHasTask(issue.ID) {
-		return issueDispatchPlan{}, HTTPError{http.StatusConflict, "该需求已经跑过 LOOP"}
+		return issueDispatchPlan{}, HTTPError{http.StatusConflict, "this requirement has already run a LOOP"}
 	}
 	if !scheduled && !req.Rerun && hasSameSOP {
-		return issueDispatchPlan{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 已经跑过，如需重新执行请明确选择重新运行"}
+		return issueDispatchPlan{}, HTTPError{http.StatusConflict, "this requirement has already run this LOOP; explicitly choose rerun to run it again"}
 	}
 	if req.Rerun && !hasSameSOP {
-		return issueDispatchPlan{}, HTTPError{http.StatusBadRequest, "该需求尚未运行这条 LOOP，不能使用重新运行"}
+		return issueDispatchPlan{}, HTTPError{http.StatusBadRequest, "this requirement has not run this LOOP yet, so rerun is not available"}
 	}
 	repositoryIDs := issue.EffectiveRepositoryIDs()
 	if len(repositoryIDs) == 0 && strings.TrimSpace(project.DefaultRepositoryID) != "" {
@@ -271,9 +271,9 @@ func dispatchIssue(d *deps, req dispatchRequest) (domain.Task, error) {
 	}
 	if !created {
 		if scheduled {
-			return domain.Task{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 已经跑过"}
+			return domain.Task{}, HTTPError{http.StatusConflict, "this requirement has already run this LOOP"}
 		}
-		return domain.Task{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 正在创建或已经完成首次执行，请选择重新运行"}
+		return domain.Task{}, HTTPError{http.StatusConflict, "this requirement's LOOP is being created or has completed its first execution; choose rerun"}
 	}
 	if req.WorkspaceRunID == "" {
 		if _, err := d.repo.PatchIssue(issue.ID, func(current *domain.Issue) error {

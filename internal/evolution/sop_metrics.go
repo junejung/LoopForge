@@ -61,9 +61,9 @@ func ApplySOPProposalOutcome(policy domain.EvoSOPPolicy, gained bool, reason str
 		dur := NextSOPSleepDuration(policy.SleepStage)
 		days := int(dur / (24 * time.Hour))
 		policy.SleepingUntil = now.Add(dur)
-		base := fmt.Sprintf("连续 %d 次优化未产生有效收益，已自动休眠 %d 天（可随时手动重新开启）", policy.ConsecutiveNoGain, days)
+		base := fmt.Sprintf("%d optimizations in a row brought no real gain, so auto-evolve is asleep for %s (you can turn it back on at any time)", policy.ConsecutiveNoGain, countNoun(days, "day", "days"))
 		if r := strings.TrimSpace(reason); r != "" {
-			base += "：" + domain.TrimEvoText(r, 80)
+			base += ": " + domain.TrimEvoText(r, 80)
 		}
 		policy.SleepReason = base
 	}
@@ -87,13 +87,13 @@ var sopPreferenceOrder = []string{
 	domain.EvoPrefClean,
 }
 
-// SOPPreferenceLabels maps preference keys into human-readable Chinese labels.
+// SOPPreferenceLabels maps preference keys into human-readable labels.
 func SOPPreferenceLabels(prefs []string) []string {
 	labels := map[string]string{
-		domain.EvoPrefTokens:   "减少 Token 消耗",
-		domain.EvoPrefTools:    "减少工具调用次数",
-		domain.EvoPrefDuration: "缩短执行耗时",
-		domain.EvoPrefClean:    "提高一次成功率",
+		domain.EvoPrefTokens:   "Reduce token usage",
+		domain.EvoPrefTools:    "Reduce tool calls",
+		domain.EvoPrefDuration: "Shorten execution time",
+		domain.EvoPrefClean:    "Improve first-pass success",
 	}
 	norm := NormalizeSOPPreferences(prefs)
 	out := make([]string, 0, len(norm))
@@ -123,15 +123,15 @@ func SOPPreferencePromptGuidance(prefs []string) string {
 		return ""
 	}
 	if len(labels) == 1 {
-		return fmt.Sprintf("首要目标（P1）：%s。本轮改动必须重点围绕该维度给出实质、可验证的改进，同时不得破坏产物正确性与验收门禁。", labels[0])
+		return fmt.Sprintf("Primary goal (P1): %s. This round's change must focus on this dimension with a substantive, verifiable improvement, without breaking artifact correctness or the acceptance gates.", labels[0])
 	}
 	chain := SOPPreferencePriorityText(prefs)
 	secondary := make([]string, 0, len(labels)-1)
 	for i := 1; i < len(labels); i++ {
 		secondary = append(secondary, fmt.Sprintf("P%d %s", i+1, labels[i]))
 	}
-	return fmt.Sprintf("优化优先级（冲突时严格按顺位保障）：%s。首要目标（P1 %s）必须优先获得实质性收益；次要目标（%s）仅在不损害更高优先级收益的前提下顺带优化；若目标存在权衡冲突，优先保障靠前顺位，且始终不得破坏产物正确性与验收门禁。",
-		chain, labels[0], strings.Join(secondary, "、"))
+	return fmt.Sprintf("Optimization priority (on conflict, honor the order strictly): %s. The primary goal (P1 %s) must get substantive gains first; secondary goals (%s) are optimized only as a side effect and never at the expense of higher-priority gains; when goals conflict, protect the higher-ranked one, and never break artifact correctness or the acceptance gates.",
+		chain, labels[0], strings.Join(secondary, ", "))
 }
 
 func compareRunsByPreference(a, b domain.Run, pref string) int {
@@ -211,7 +211,7 @@ func BuildSOPPreferenceFinding(
 			break
 		}
 		sampleIDs = append(sampleIDs, r.ID)
-		detail := fmt.Sprintf("优化优先级：%s。本运行消耗 %d Token、%d 次工具调用、耗时 %.1fs（状态 %s）。%s",
+		detail := fmt.Sprintf("Optimization priority: %s. This run used %d tokens and %d tool calls and took %.1fs (status %s). %s",
 			priorityText, RunTokens(r), RunToolCalls(r), float64(RunDurationMs(r))/1000.0, r.Status, guidance)
 		signals = append(signals, domain.EvoSignal{
 			ProjectID: projectID,
@@ -222,7 +222,7 @@ func BuildSOPPreferenceFinding(
 			CreatedAt: r.CreatedAt,
 		})
 	}
-	summary := fmt.Sprintf("LOOP「%s」近 %d 次运行统计：平均 Token %d、平均工具调用 %.1f 次、平均耗时 %.1fs、一次成功率 %.0f%%。%s",
+	summary := fmt.Sprintf("LOOP \"%s\" stats for the last %d runs: average tokens %d, average tool calls %.1f, average duration %.1fs, first-pass success rate %.0f%%. %s",
 		firstText(wf.Name, wf.ID), metrics.Runs, metrics.AvgTokens, metrics.AvgTools, metrics.AvgDuration, metrics.CleanRate*100, guidance)
 	now := time.Now().UTC()
 	return domain.EvoFinding{
@@ -230,7 +230,7 @@ func BuildSOPPreferenceFinding(
 		AssetKind:    assetKind,
 		AssetID:      assetID,
 		AssetName:    firstText(assetName, assetID),
-		Title:        fmt.Sprintf("按优先级优化（%s）", priorityText),
+		Title:        fmt.Sprintf("Optimize by priority (%s)", priorityText),
 		Summary:      summary,
 		Signals:      signals,
 		SampleRunIDs: sampleIDs,
@@ -347,9 +347,9 @@ func FormatSOPVersion(v int) string {
 //   - Clean succeeded runs (55-100): base 40 + step efficiency (15) +
 //     tool reliability (0-10) + 1.0 * continuous efficiency (0-35).
 //   - Continuous efficiency (35): smooth rational decay max / (1 + (v / half)^1.2)
-//     - Token economy (15): half-point 120k tokens (unknown -> neutral 7.5)
-//     - Tool economy (10): half-point 10 tool calls (0/unknown -> neutral 5.0)
-//     - Duration economy (10): half-point 60s execution time (unknown -> neutral 5.0)
+//   - Token economy (15): half-point 120k tokens (unknown -> neutral 7.5)
+//   - Tool economy (10): half-point 10 tool calls (0/unknown -> neutral 5.0)
+//   - Duration economy (10): half-point 60s execution time (unknown -> neutral 5.0)
 func ComputeRunHeuristicScore(run domain.Run) int {
 	return int(math.Round(computeRunHeuristicScoreFloat(run)))
 }
@@ -742,7 +742,7 @@ func splitSOPVersionsByAssetHistoryWith(
 		isCurrent := num == liveVerNum
 		label := fmt.Sprintf("%s · %s v%d", FormatSOPVersion(currentVer), assetVersionShortTag(v.Source), num)
 		if v.Source == domain.EvoVersionBaseline || v.Source == "" {
-			label = fmt.Sprintf("%s · 角色 v%d", FormatSOPVersion(currentVer), num)
+			label = fmt.Sprintf("%s · Role v%d", FormatSOPVersion(currentVer), num)
 		}
 		rollbackVer := 0
 		if !isCurrent && !asset.ReadOnly && (liveHash == "" || v.Hash != liveHash) {
@@ -773,13 +773,13 @@ func assetVersionShortTag(source string) string {
 	case domain.EvoVersionChatbot:
 		return "Chatbot"
 	case domain.EvoVersionManual:
-		return "手动"
+		return "Manual"
 	case domain.EvoVersionEvolution:
-		return "进化"
+		return "Evolution"
 	case domain.EvoVersionRollback:
-		return "回滚"
+		return "Rollback"
 	default:
-		return "角色"
+		return "Role"
 	}
 }
 
@@ -787,18 +787,18 @@ func assetVersionChangeNote(v domain.AssetVersion, assetName string) string {
 	name := firstText(assetName, v.AssetID)
 	switch v.Source {
 	case domain.EvoVersionChatbot:
-		return fmt.Sprintf("Chatbot 修改「%s」", name)
+		return fmt.Sprintf("Chatbot edit \"%s\"", name)
 	case domain.EvoVersionManual:
-		return fmt.Sprintf("手动修改「%s」", name)
+		return fmt.Sprintf("Manual edit \"%s\"", name)
 	case domain.EvoVersionEvolution:
-		return fmt.Sprintf("自动进化发布「%s」", name)
+		return fmt.Sprintf("Auto-evolution release \"%s\"", name)
 	case domain.EvoVersionRollback:
 		if strings.TrimSpace(v.Note) != "" {
-			return fmt.Sprintf("「%s」%s", name, strings.TrimSpace(v.Note))
+			return fmt.Sprintf("\"%s\" %s", name, strings.TrimSpace(v.Note))
 		}
-		return fmt.Sprintf("版本回滚「%s」", name)
+		return fmt.Sprintf("Version rollback \"%s\"", name)
 	default:
-		return fmt.Sprintf("基线版本「%s」", name)
+		return fmt.Sprintf("Baseline version \"%s\"", name)
 	}
 }
 
@@ -887,17 +887,17 @@ func splitSOPVersionsWithExternalEditsWith(
 			before = append(before, r)
 		}
 	}
-	sourceLabel := "手动修改"
-	tag := "手动"
+	sourceLabel := "Manual edit"
+	tag := "Manual"
 	switch latestEdit.Source {
 	case domain.EvoVersionChatbot:
-		sourceLabel = "Chatbot 修改"
+		sourceLabel = "Chatbot edit"
 		tag = "Chatbot"
 	case domain.EvoVersionRollback:
-		sourceLabel = "版本回滚"
-		tag = "回滚"
+		sourceLabel = "Version rollback"
+		tag = "Rollback"
 	}
-	note := fmt.Sprintf("%s「%s」", sourceLabel, firstText(latestEdit.AssetName, latestEdit.AssetID))
+	note := fmt.Sprintf("%s \"%s\"", sourceLabel, firstText(latestEdit.AssetName, latestEdit.AssetID))
 	prevAssetVer := 0
 	if latestEdit.Version > 1 {
 		prevAssetVer = latestEdit.Version - 1
@@ -1105,7 +1105,7 @@ func BuildSOPProblems(findings []domain.EvoFinding, signals []domain.EvoSignal, 
 				if title == "" {
 					title = f.Title
 				}
-				detail := fmt.Sprintf("涉及资产「%s」，近批次出现 %d 次（%d 次运行）", firstText(f.AssetName, f.AssetID), c.Count, c.Runs)
+				detail := fmt.Sprintf("Asset \"%s\": %d occurrences in recent batches (%d runs)", firstText(f.AssetName, f.AssetID), c.Count, c.Runs)
 				addItem(c.Kind, title, detail, "", c.Count, c.Runs)
 			}
 			continue
@@ -1168,30 +1168,30 @@ func sopSignalPrefKey(kind, primaryPref string) string {
 func sopSignalLabel(kind string) string {
 	switch kind {
 	case SignalSOPDetection:
-		return "LOOP 轨迹效率异常"
+		return "Unusual LOOP trajectory efficiency"
 	case SignalRework:
-		return "节点打回返工"
+		return "Node rework"
 	case SignalNodeFailed:
-		return "节点执行失败"
+		return "Node execution failed"
 	case SignalEvalLow:
-		return "评测得分偏低"
+		return "Low evaluation score"
 	case SignalUserFeedback:
-		return "人工反馈问题"
+		return "Human-reported issue"
 	default:
-		return "执行效率异常"
+		return "Unusual execution efficiency"
 	}
 }
 
 // LastRunSummaryNote produces the single-line analysis note shown below an SOP name.
 func LastRunSummaryNote(run *domain.Run, signals []domain.EvoSignal, sopDetection *domain.RunEvalRecord) string {
 	if run == nil {
-		return "暂无运行记录"
+		return "No runs yet"
 	}
 	if sopDetection != nil && sopDetection.Status == domain.RunEvalSucceeded && !sopDetection.Passed {
 		if s := strings.TrimSpace(sopDetection.Result.Summary); s != "" {
-			return "最近 1 次 · " + domain.TrimEvoText(s, 48)
+			return "Last run · " + domain.TrimEvoText(s, 48)
 		}
-		return "最近 1 次 · LOOP 检测发现效率问题"
+		return "Last run · LOOP check found an efficiency issue"
 	}
 	seen := map[string]bool{}
 	var labels []string
@@ -1209,17 +1209,17 @@ func LastRunSummaryNote(run *domain.Run, signals []domain.EvoSignal, sopDetectio
 		if len(labels) > 2 {
 			labels = labels[:2]
 		}
-		return "最近 1 次 · " + strings.Join(labels, "、")
+		return "Last run · " + strings.Join(labels, ", ")
 	}
 	switch RunScore(*run) {
 	case 2:
-		return "最近 1 次 · 一次成功，未发现异常"
+		return "Last run · all succeeded, no anomalies"
 	case 1:
-		return "最近 1 次 · 返工后成功"
+		return "Last run · succeeded after rework"
 	case 0:
-		return "最近 1 次 · 运行失败"
+		return "Last run · failed"
 	default:
-		return "最近 1 次 · 进行中"
+		return "Last run · in progress"
 	}
 }
 

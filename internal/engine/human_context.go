@@ -9,13 +9,21 @@ import (
 
 const maxHumanContextBytes = 8000
 
+// humanContextHeading introduces human-supplied context inside a feedback
+// message. The web console folds the same block into the reason before sending
+// it, so the legacy Chinese heading is still recognised when de-duplicating.
+const (
+	humanContextHeading       = "Human-provided context:"
+	legacyHumanContextHeading = "人工补充上下文：" // i18n:zh-compat
+)
+
 func composeHumanFeedback(reason, context string) string {
 	reason = strings.TrimSpace(reason)
 	context = strings.TrimSpace(context)
 	// The web folds the context into the reason as well as sending it on its
 	// own (withHumanContext), so the block is already there; appending it
 	// again would hand the agent and the timeline the same context twice.
-	if context != "" && strings.HasSuffix(reason, "\n\n人工补充上下文：\n"+context) {
+	if context != "" && (strings.HasSuffix(reason, "\n\n"+humanContextHeading+"\n"+context) || strings.HasSuffix(reason, "\n\n"+legacyHumanContextHeading+"\n"+context)) {
 		return reason
 	}
 	if context != "" && len(context) > maxHumanContextBytes {
@@ -25,9 +33,9 @@ func composeHumanFeedback(reason, context string) string {
 	case context == "":
 		return reason
 	case reason == "":
-		return "人工补充上下文：\n" + context
+		return humanContextHeading + "\n" + context
 	default:
-		return reason + "\n\n人工补充上下文：\n" + context
+		return reason + "\n\n" + humanContextHeading + "\n" + context
 	}
 }
 
@@ -49,7 +57,7 @@ func recordHumanContext(r *domain.Run, nodeID, reason, context string) string {
 	if nr := r.Nodes[nodeID]; nr != nil {
 		attempt = nr.Attempt
 	}
-	appendArtifact(r, nodeID, attempt, "human-context", "human-context.md", "text/markdown", []byte("# 人工补充上下文\n\n"+ctx+"\n"))
+	appendArtifact(r, nodeID, attempt, "human-context", "human-context.md", "text/markdown", []byte("# Human-provided context\n\n"+ctx+"\n"))
 	return note
 }
 
@@ -61,7 +69,7 @@ func writeHumanContextFile(workspace, note string) error {
 	// Replace through a rename: a parallel branch's CLI may be reading the
 	// file and must never see it truncated.
 	target := filepath.Join(workspace, "human-context.md")
-	content := []byte("# 人工补充上下文\n\n" + note + "\n")
+	content := []byte("# Human-provided context\n\n" + note + "\n")
 	if existing, err := os.ReadFile(target); err == nil && string(existing) == string(content) {
 		return nil
 	}

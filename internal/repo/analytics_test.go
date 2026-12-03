@@ -57,7 +57,7 @@ func TestAnalyticsKeepsFailuresFromRetriedAttempts(t *testing.T) {
 		events                       []domain.RunEvent
 	}{
 		{"recovered", "alpha", "succeeded", "", []domain.RunEvent{
-			{NodeID: "test", Type: "node.retry", Message: "执行失败，准备重试：tests timed out", Timestamp: start},
+			{NodeID: "test", Type: "node.retry", Message: "Execution failed, retrying: tests timed out", Timestamp: start},
 			{NodeID: "test", Type: "node.failed", Message: "assertion failed", Timestamp: start.Add(time.Second)},
 			{NodeID: "test", Type: "node.succeeded", Timestamp: start.Add(3 * time.Second)},
 		}},
@@ -65,6 +65,10 @@ func TestAnalyticsKeepsFailuresFromRetriedAttempts(t *testing.T) {
 			{NodeID: "test", Type: "node.failed", Message: "assertion failed", Timestamp: start.Add(3 * time.Second)},
 		}},
 		{"legacy", "alpha", "failed", "legacy failure", nil},
+		// i18n:zh-fixture retry events stored before the English wording keep the Chinese prefix
+		{"legacy-retry", "alpha", "succeeded", "", []domain.RunEvent{
+			{NodeID: "test", Type: "node.retry", Message: "执行失败，准备重试：legacy flaky", Timestamp: start},
+		}},
 		{"outside", "beta", "succeeded", "", []domain.RunEvent{
 			{NodeID: "test", Type: "node.failed", Message: "outside project", Timestamp: start},
 		}},
@@ -80,12 +84,13 @@ func TestAnalyticsKeepsFailuresFromRetriedAttempts(t *testing.T) {
 		}
 	}
 	got := s.Analytics(domain.AnalyticsFilter{ProjectID: "alpha"})
-	if got.Summary.SucceededRuns != 1 || got.Summary.FailedRuns != 2 {
+	if got.Summary.SucceededRuns != 2 || got.Summary.FailedRuns != 2 {
 		t.Fatalf("run outcomes changed: %+v", got.Summary)
 	}
-	if len(got.Failures) != 3 || got.Failures[0].Code != "assertion failed" || got.Failures[0].Count != 2 ||
+	if len(got.Failures) != 4 || got.Failures[0].Code != "assertion failed" || got.Failures[0].Count != 2 ||
 		got.Failures[1].Code != "legacy failure" || got.Failures[1].Count != 1 ||
-		got.Failures[2].Code != "tests timed out" || got.Failures[2].Count != 1 {
+		got.Failures[2].Code != "legacy flaky" || got.Failures[2].Count != 1 ||
+		got.Failures[3].Code != "tests timed out" || got.Failures[3].Count != 1 {
 		t.Fatalf("unexpected attempt failure history: %+v", got.Failures)
 	}
 }
@@ -304,10 +309,10 @@ func TestAnalyticsOverviewScopeSkipsDeliveries(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	now := time.Now().UTC().Add(-time.Minute)
-	if err := s.PutIssue(domain.Issue{ID: "gf-9", Title: "COUNT 慢 SQL", Source: "gongfeng", ProjectID: "alpha"}); err != nil {
+	if err := s.PutIssue(domain.Issue{ID: "gf-9", Title: "Slow COUNT SQL", Source: "gongfeng", ProjectID: "alpha"}); err != nil {
 		t.Fatal(err)
 	}
-	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue 修复"}
+	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue fix"}
 	run := domain.Run{
 		ID: "run-ok", WorkflowID: wf.ID, WorkflowSnapshot: wf, Status: "succeeded",
 		ExecutionContext: domain.TelemetryContext{ProjectID: "alpha", IssueID: "gf-9"},
@@ -419,10 +424,10 @@ func TestAnalyticsDeliveriesParseMRFromArtifacts(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	now := time.Now().UTC().Add(-time.Minute)
-	if err := s.PutIssue(domain.Issue{ID: "gf-9", Title: "COUNT 慢 SQL", Source: "gongfeng", ProjectID: "alpha", ExternalRef: &domain.ExternalRef{Source: "gongfeng", ExternalIID: 9, ExternalURL: "https://git.example.com/org/repo/issues/9"}}); err != nil {
+	if err := s.PutIssue(domain.Issue{ID: "gf-9", Title: "Slow COUNT SQL", Source: "gongfeng", ProjectID: "alpha", ExternalRef: &domain.ExternalRef{Source: "gongfeng", ExternalIID: 9, ExternalURL: "https://git.example.com/org/repo/issues/9"}}); err != nil {
 		t.Fatal(err)
 	}
-	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue 修复"}
+	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue fix"}
 	run := domain.Run{
 		ID: "run-ok", WorkflowID: wf.ID, WorkflowSnapshot: wf, Status: "succeeded",
 		ExecutionContext: domain.TelemetryContext{ProjectID: "alpha", IssueID: "gf-9"},
@@ -442,7 +447,7 @@ func TestAnalyticsDeliveriesParseMRFromArtifacts(t *testing.T) {
 		t.Fatalf("deliveries=%d", len(got.Deliveries))
 	}
 	item := got.Deliveries[0]
-	if item.IssueID != "gf-9" || item.Title != "COUNT 慢 SQL" || item.MRIID != 215 || item.MRProject != "org/repo" || item.MRState != "unknown" || item.Delivered {
+	if item.IssueID != "gf-9" || item.Title != "Slow COUNT SQL" || item.MRIID != 215 || item.MRProject != "org/repo" || item.MRState != "unknown" || item.Delivered {
 		t.Fatalf("delivery item: %#v", item)
 	}
 	if item.Tokens != 1200 || item.Reworks != 1 || !item.SOPSucceeded {
@@ -464,7 +469,7 @@ func TestAnalyticsDeliveriesIgnoresOtherIssueMRInPatch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue 修复"}
+	wf := domain.WorkflowDefinition{ID: "issue-fix-production", Name: "Issue fix"}
 	run := domain.Run{
 		ID: "run-31", WorkflowID: wf.ID, WorkflowSnapshot: wf, Status: "cancelled",
 		ExecutionContext: domain.TelemetryContext{ProjectID: "alpha", IssueID: "gf-skillhub-31"},

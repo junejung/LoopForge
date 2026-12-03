@@ -160,7 +160,7 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 	controlPts := maxScoreControl
 	if rs <= 0 {
 		controlPts = 4
-		addDed("control", "运行失败", -(maxScoreControl - controlPts), fmt.Sprintf("运行终态为 %s，扣 %d 分", firstNonEmptyString(run.Status, "failed"), maxScoreControl-controlPts), "", "run.status")
+		addDed("control", "Run failed", -(maxScoreControl - controlPts), fmt.Sprintf("Run ended as %s, %s", firstNonEmptyString(run.Status, "failed"), pointsDeducted(maxScoreControl-controlPts)), "", "run.status")
 	} else {
 		nodeIDs := sortedRunNodeIDs(run)
 		for _, id := range nodeIDs {
@@ -171,12 +171,12 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if nr.ReworkCount > 0 {
 				pen := min(16, nr.ReworkCount*8)
 				controlPts -= pen
-				addDed("control", "返工", -pen, fmt.Sprintf("节点「%s」返工 %d 次，扣 %d 分", nodeDisplayName(run, id), nr.ReworkCount, pen), id, fmt.Sprintf("node:%s:rework=%d", id, nr.ReworkCount))
+				addDed("control", "Rework", -pen, fmt.Sprintf("Node \"%s\" reworked %s, %s", nodeDisplayName(run, id), countNoun(nr.ReworkCount, "time", "times"), pointsDeducted(pen)), id, fmt.Sprintf("node:%s:rework=%d", id, nr.ReworkCount))
 			}
 			if retries := nr.Attempt - 1 - nr.ReworkCount; retries > 0 {
 				pen := min(10, retries*5)
 				controlPts -= pen
-				addDed("control", "重试", -pen, fmt.Sprintf("节点「%s」重试 %d 次，扣 %d 分", nodeDisplayName(run, id), retries, pen), id, fmt.Sprintf("node:%s:attempt=%d", id, nr.Attempt))
+				addDed("control", "Retry", -pen, fmt.Sprintf("Node \"%s\" retried %s, %s", nodeDisplayName(run, id), countNoun(retries, "time", "times"), pointsDeducted(pen)), id, fmt.Sprintf("node:%s:attempt=%d", id, nr.Attempt))
 			}
 		}
 		if controlPts < 0 {
@@ -194,9 +194,9 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if delta != 0 {
 				pct := int(math.Round(math.Abs(durSec-baseline.MedianDurationSec) / baseline.MedianDurationSec * 100))
 				if delta > 0 {
-					addDed("latency", "提速", delta, fmt.Sprintf("耗时 %.1fs（较基线 %.1fs 降 %d%%），加 %d 分", durSec, baseline.MedianDurationSec, pct, delta), "", "timing.executionMs")
+					addDed("latency", "Faster", delta, fmt.Sprintf("Duration %.1fs (baseline %.1fs, down %d%%), %s", durSec, baseline.MedianDurationSec, pct, pointsAdded(delta)), "", "timing.executionMs")
 				} else {
-					addDed("latency", "变慢", delta, fmt.Sprintf("耗时 %.1fs（较基线 %.1fs 增 %d%%），扣 %d 分", durSec, baseline.MedianDurationSec, pct, -delta), "", "timing.executionMs")
+					addDed("latency", "Slower", delta, fmt.Sprintf("Duration %.1fs (baseline %.1fs, up %d%%), %s", durSec, baseline.MedianDurationSec, pct, pointsDeducted(-delta)), "", "timing.executionMs")
 				}
 			}
 		} else {
@@ -215,9 +215,9 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if delta != 0 {
 				pct := int(math.Round(math.Abs(tools-baseline.MedianTools) / baseline.MedianTools * 100))
 				if delta > 0 {
-					addDed("tools", "少工具", delta, fmt.Sprintf("工具调用 %.0f 次（较基线 %.1f 次降 %d%%），加 %d 分", tools, baseline.MedianTools, pct, delta), "", "run.toolCalls")
+					addDed("tools", "Fewer tools", delta, fmt.Sprintf("Tool calls %.0f (baseline %.1f, down %d%%), %s", tools, baseline.MedianTools, pct, pointsAdded(delta)), "", "run.toolCalls")
 				} else {
-					addDed("tools", "多工具", delta, fmt.Sprintf("工具调用 %.0f 次（较基线 %.1f 次增 %d%%），扣 %d 分", tools, baseline.MedianTools, pct, -delta), "", "run.toolCalls")
+					addDed("tools", "More tools", delta, fmt.Sprintf("Tool calls %.0f (baseline %.1f, up %d%%), %s", tools, baseline.MedianTools, pct, pointsDeducted(-delta)), "", "run.toolCalls")
 				}
 			}
 		} else {
@@ -227,24 +227,24 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if trace.DuplicateCalls > 0 {
 				pen := min(8, trace.DuplicateCalls*2)
 				toolsPts -= pen
-				reason := fmt.Sprintf("重复工具调用 %d 次，扣 %d 分", trace.DuplicateCalls, pen)
+				reason := fmt.Sprintf("Duplicate tool calls: %d, %s", trace.DuplicateCalls, pointsDeducted(pen))
 				evRef := "tool.duplicate"
 				if len(trace.Duplicates) > 0 {
-					reason = fmt.Sprintf("重复工具调用（%s），扣 %d 分", trace.Duplicates[0], pen)
+					reason = fmt.Sprintf("Duplicate tool call (%s), %s", trace.Duplicates[0], pointsDeducted(pen))
 					evRef = trace.Duplicates[0]
 				}
-				addDed("tools", "重复调用", -pen, reason, "", evRef)
+				addDed("tools", "Duplicate calls", -pen, reason, "", evRef)
 			}
 			if trace.FailedCalls > 0 {
 				pen := min(9, trace.FailedCalls*3)
 				toolsPts -= pen
-				reason := fmt.Sprintf("工具调用失败 %d 次，扣 %d 分", trace.FailedCalls, pen)
+				reason := fmt.Sprintf("Failed tool calls: %d, %s", trace.FailedCalls, pointsDeducted(pen))
 				evRef := "tool.failed"
 				if len(trace.Failures) > 0 {
-					reason = fmt.Sprintf("工具失败（%s），扣 %d 分", trace.Failures[0], pen)
+					reason = fmt.Sprintf("Tool failure (%s), %s", trace.Failures[0], pointsDeducted(pen))
 					evRef = trace.Failures[0]
 				}
-				addDed("tools", "工具报错", -pen, reason, "", evRef)
+				addDed("tools", "Tool errors", -pen, reason, "", evRef)
 			}
 		}
 		if toolsPts < 0 {
@@ -262,9 +262,9 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if delta != 0 {
 				pct := int(math.Round(math.Abs(tok-float64(baseline.MedianTokens)) / float64(baseline.MedianTokens) * 100))
 				if delta > 0 {
-					addDed("tokens", "省 Token", delta, fmt.Sprintf("Token %s（较基线 %s 降 %d%%），加 %d 分", formatCompactTokens(int64(tok)), formatCompactTokens(baseline.MedianTokens), pct, delta), "", "run.usage")
+					addDed("tokens", "Token savings", delta, fmt.Sprintf("Tokens %s (baseline %s, down %d%%), %s", formatCompactTokens(int64(tok)), formatCompactTokens(baseline.MedianTokens), pct, pointsAdded(delta)), "", "run.usage")
 				} else {
-					addDed("tokens", "耗 Token", delta, fmt.Sprintf("Token %s（较基线 %s 增 %d%%），扣 %d 分", formatCompactTokens(int64(tok)), formatCompactTokens(baseline.MedianTokens), pct, -delta), "", "run.usage")
+					addDed("tokens", "Token overuse", delta, fmt.Sprintf("Tokens %s (baseline %s, up %d%%), %s", formatCompactTokens(int64(tok)), formatCompactTokens(baseline.MedianTokens), pct, pointsDeducted(-delta)), "", "run.usage")
 				}
 			}
 		} else {
@@ -296,7 +296,7 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			if nr.GateResult != nil && (nr.GateResult.Decision == "fail" || nr.GateResult.Decision == "rework") {
 				pen := 3
 				recoveryPts -= pen
-				addDed("recovery", "门禁未过", -pen, fmt.Sprintf("节点「%s」门禁结论为 %s，扣 %d 分", nodeDisplayName(run, id), nr.GateResult.Decision, pen), id, fmt.Sprintf("node:%s:gate", id))
+				addDed("recovery", "Gate failed", -pen, fmt.Sprintf("Node \"%s\" gate verdict is %s, %s", nodeDisplayName(run, id), nr.GateResult.Decision, pointsDeducted(pen)), id, fmt.Sprintf("node:%s:gate", id))
 			}
 		}
 		repeatErrs := make([]string, 0)
@@ -310,7 +310,7 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 			c := errCounts[sig]
 			pen := min(6, (c-1)*3)
 			recoveryPts -= pen
-			addDed("recovery", "重复错误", -pen, fmt.Sprintf("相同错误重复 %d 次（%s），扣 %d 分", c, domain.TrimEvoText(sig, 48), pen), "", "telemetry.error")
+			addDed("recovery", "Repeated errors", -pen, fmt.Sprintf("Same error repeated %d times (%s), %s", c, domain.TrimEvoText(sig, 48), pointsDeducted(pen)), "", "telemetry.error")
 		}
 		if recoveryPts < 0 {
 			recoveryPts = 0
@@ -326,7 +326,7 @@ func ScoreRunProcess(run domain.Run, baseline *domain.EvoSOPScoreBaseline) domai
 		if len(missing) > 0 {
 			pen := min(maxScoreDelivery, len(missing)*5)
 			deliveryPts -= pen
-			addDed("delivery", "缺产物", -pen, fmt.Sprintf("缺少声明产物 %s，扣 %d 分", strings.Join(missing, "、"), pen), "", "run.artifacts")
+			addDed("delivery", "Missing artifacts", -pen, fmt.Sprintf("Missing declared artifacts %s, %s", strings.Join(missing, ", "), pointsDeducted(pen)), "", "run.artifacts")
 		}
 	}
 
@@ -621,3 +621,7 @@ func absInt(v int) int {
 	}
 	return v
 }
+
+func pointsDeducted(n int) string { return countNoun(n, "point", "points") + " deducted" }
+
+func pointsAdded(n int) string { return countNoun(n, "point", "points") + " added" }

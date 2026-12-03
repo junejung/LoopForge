@@ -16,9 +16,9 @@ import (
 
 var (
 	errOutputNotRegular     = errors.New("is not a regular file")
-	errOutputTooLarge       = fmt.Errorf("超过产物大小上限 %d MiB", domain.MaxSOPArtifactBytes>>20)
-	errLegacyOutputTooLarge = fmt.Errorf("超过旧版执行机器的 %d MiB 单文件回传限制，请将执行机器升级到 %s", domain.MaxInlineRunnerArtifactBytes>>20, domain.RunnerVersionArtifactTransfer)
-	errArtifactTransfer     = errors.New("产物交接失败")
+	errOutputTooLarge       = fmt.Errorf("exceeds the artifact size limit of %d MiB", domain.MaxSOPArtifactBytes>>20)
+	errLegacyOutputTooLarge = fmt.Errorf("exceeds the %d MiB single-file upload limit of the older runner; upgrade the runner to %s", domain.MaxInlineRunnerArtifactBytes>>20, domain.RunnerVersionArtifactTransfer)
+	errArtifactTransfer     = errors.New("artifact handoff failed")
 )
 
 // nodeOutputs is where the engine reads what a node produced: the
@@ -88,7 +88,7 @@ func (w archivedWorkspaceOutputs) archiveFile(rel, id string) ([]byte, domain.Ar
 		return nil, blob, errOutputTooLarge
 	}
 	if err != nil {
-		return nil, blob, fmt.Errorf("%w：%w", errArtifactTransfer, err)
+		return nil, blob, fmt.Errorf("%w: %w", errArtifactTransfer, err)
 	}
 	return nil, blob, nil
 }
@@ -224,18 +224,18 @@ func (r *reportedOutputs) readFile(rel string) ([]byte, error) {
 	case tooLarge:
 		return nil, errOutputTooLarge
 	case message != "":
-		return nil, fmt.Errorf("%w：%s", errArtifactTransfer, message)
+		return nil, fmt.Errorf("%w: %s", errArtifactTransfer, message)
 	case inline:
 		return []byte(content), nil
 	case staged && r.openBlob != nil:
 		body, err := r.openBlob(blob.ID)
 		if err != nil {
-			return nil, fmt.Errorf("%w：%w", errArtifactTransfer, err)
+			return nil, fmt.Errorf("%w: %w", errArtifactTransfer, err)
 		}
 		defer body.Close()
 		content, err := io.ReadAll(body)
 		if err != nil {
-			return nil, fmt.Errorf("%w：%w", errArtifactTransfer, err)
+			return nil, fmt.Errorf("%w: %w", errArtifactTransfer, err)
 		}
 		return content, nil
 	default:

@@ -43,7 +43,7 @@ esac
 
 func TestSearchWorkspaceResultsLimitsAndCancellation(t *testing.T) {
 	root := t.TempDir()
-	long := strings.Repeat("界", 260)
+	long := strings.Repeat("界", 260) // i18n:zh-fixture: a long line of multi-byte runes for the snippet limit
 	body := "first Needle result\n" + long + " needle\n"
 	if err := os.WriteFile(filepath.Join(root, "match.txt"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)

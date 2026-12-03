@@ -57,6 +57,7 @@ func TestSpaceFeaturesLifecycleAndAuthorization(t *testing.T) {
 		{owner, http.MethodGet, "/api/spaces?projectId=missing", nil, http.StatusNotFound},
 		{outsider, http.MethodGet, "/api/spaces?projectId=" + project.ID, nil, http.StatusForbidden},
 		{owner, http.MethodPost, "/api/spaces", "{", http.StatusBadRequest},
+		// i18n:zh-fixture: "界" repeated to exercise the rune-based length limits
 		{owner, http.MethodPost, "/api/spaces", map[string]any{"projectId": project.ID, "title": strings.Repeat("界", 81)}, http.StatusBadRequest},
 		{owner, http.MethodPost, "/api/spaces", map[string]any{"projectId": project.ID, "title": "x", "summary": strings.Repeat("界", 4001)}, http.StatusBadRequest},
 		{owner, http.MethodPost, "/api/spaces", map[string]any{"projectId": "missing", "title": "x"}, http.StatusBadRequest},
@@ -104,6 +105,7 @@ func TestSpaceFeaturesLifecycleAndAuthorization(t *testing.T) {
 		{viewer, http.MethodPatch, base, map[string]any{"pinned": true}, http.StatusForbidden},
 		{outsider, http.MethodGet, base, nil, http.StatusForbidden},
 		{owner, http.MethodPatch, base, "{", http.StatusBadRequest},
+		// i18n:zh-fixture: rune-based length limit
 		{owner, http.MethodPatch, base, map[string]any{"title": strings.Repeat("界", 81)}, http.StatusBadRequest},
 		{owner, http.MethodPatch, base, map[string]any{"title": " Updated ", "summary": " updated ", "pinned": true}, http.StatusOK},
 		{owner, http.MethodPost, base + "/requirement", map[string]any{"title": "again"}, http.StatusConflict},
@@ -160,6 +162,7 @@ func TestSpaceFeaturesThreadsMessagesAndDefaults(t *testing.T) {
 	}{
 		{http.MethodPost, base + "/threads", "{", http.StatusBadRequest},
 		{http.MethodPost, base + "/threads", map[string]any{"messageId": child.ID}, http.StatusBadRequest},
+		// i18n:zh-fixture: rune-based length limit
 		{http.MethodPost, base + "/threads", map[string]any{"title": strings.Repeat("界", 81)}, http.StatusBadRequest},
 		{http.MethodPost, base + "/threads", map[string]any{"messageId": main.ID}, http.StatusOK},
 		{http.MethodPost, base + "/threads", map[string]any{"messageId": main.ID}, http.StatusOK},

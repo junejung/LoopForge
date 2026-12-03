@@ -27,6 +27,7 @@ var (
 )
 
 func tapdURLPattern(host string) *regexp.Regexp {
+	// The excluded punctuation (i18n:zh-compat) ends a link pasted inside Chinese text.
 	return regexp.MustCompile("(?i)(?:[a-z][a-z0-9+.-]*://|//|(?:tapd\\.example\\.com|(?:www\\.)?tapd\\.cn|" +
 		regexp.QuoteMeta(host) + ")/)[^\\s\\p{Z}<>\\[\\](){}\"'`，。；：！？、（）【】《》「」『』]+")
 }
@@ -41,7 +42,7 @@ func tapdWorkItemURL(workspace, kind, id string) string {
 func ParseTAPDStoryURL(raw string) (TAPDStoryRef, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return TAPDStoryRef{}, fmt.Errorf("请粘贴 TAPD 需求链接")
+		return TAPDStoryRef{}, fmt.Errorf("paste a TAPD requirement link")
 	}
 	var found TAPDStoryRef
 	var firstErr error
@@ -65,7 +66,7 @@ func ParseTAPDStoryURL(raw string) (TAPDStoryRef, error) {
 			continue
 		}
 		if found.StoryID != "" && ref != found {
-			return TAPDStoryRef{}, fmt.Errorf("检测到多个不同的 TAPD 需求、缺陷或任务链接，请每次只导入一个")
+			return TAPDStoryRef{}, fmt.Errorf("found links to several different TAPD stories, bugs or tasks; import one at a time")
 		}
 		found = ref
 	}
@@ -75,7 +76,7 @@ func ParseTAPDStoryURL(raw string) (TAPDStoryRef, error) {
 	if firstErr != nil {
 		return TAPDStoryRef{}, firstErr
 	}
-	return TAPDStoryRef{}, fmt.Errorf("无法识别 TAPD 链接，请粘贴需求详情链接（可包含标题）")
+	return TAPDStoryRef{}, fmt.Errorf("could not recognize the TAPD link; paste the requirement details link (it may include the title)")
 }
 
 func parseTAPDStoryLink(raw string) (TAPDStoryRef, error) {
@@ -86,13 +87,13 @@ func parseTAPDStoryLink(raw string) (TAPDStoryRef, error) {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" {
-		return TAPDStoryRef{}, fmt.Errorf("无法识别 TAPD 链接")
+		return TAPDStoryRef{}, fmt.Errorf("could not recognize the TAPD link")
 	}
 	host := strings.ToLower(parsed.Hostname())
 	configuredHost := config.TAPDWebHost()
 	if (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.User != nil ||
 		(host != "tapd.example.com" && host != "www.tapd.cn" && host != "tapd.cn" && !strings.EqualFold(parsed.Host, configuredHost)) {
-		return TAPDStoryRef{}, fmt.Errorf("请粘贴 %s 的 TAPD 工作项详情链接", configuredHost)
+		return TAPDStoryRef{}, fmt.Errorf("paste a TAPD work item details link on %s", configuredHost)
 	}
 	path := parsed.Path
 	ref := TAPDStoryRef{Kind: "story"}
@@ -113,7 +114,7 @@ func parseTAPDStoryLink(raw string) (TAPDStoryRef, error) {
 		}
 	}
 	if ref.WorkspaceID == "" || ref.StoryID == "" || ref.WorkspaceID == ref.StoryID {
-		return TAPDStoryRef{}, fmt.Errorf("链接里找不到 TAPD 项目和需求 ID，请使用需求详情页地址")
+		return TAPDStoryRef{}, fmt.Errorf("the link has no TAPD project and requirement ID; use the requirement details page URL")
 	}
 	return ref, nil
 }

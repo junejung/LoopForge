@@ -93,7 +93,7 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 		RepositoryID: "repo-a", BaseBranch: "feature/x", Kind: "requirement",
 		AssigneeID: "agent", AssigneeType: "agent", AssigneeUserID: 7,
 		WorkflowID: "wf", SOPBindings: []domain.IssueSOPBinding{{WorkflowID: "wf"}},
-		PlaybookID: "book", Clarification: domain.ClarificationAssessment{Summary: "已澄清", Status: domain.ClarificationReady},
+		PlaybookID: "book", Clarification: domain.ClarificationAssessment{Summary: "Clarified", Status: domain.ClarificationReady},
 		Operations: []domain.IssueOperation{{Action: "create"}},
 	}
 	merged := mergeIssueEdit(domain.Issue{ID: "existing"}, existing)
@@ -108,8 +108,8 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 		want string
 	}{
 		{nil, ""},
-		{&auth.User{ID: 1, LoginName: "alice", ChineseName: "艾丽丝"}, "alice(艾丽丝)"},
-		{&auth.User{ID: 2, ChineseName: "中文"}, "中文"},
+		{&auth.User{ID: 1, LoginName: "alice", ChineseName: "艾丽丝"}, "alice(艾丽丝)"}, // i18n:zh-fixture: display-name formatting of Chinese names
+		{&auth.User{ID: 2, ChineseName: "中文"}, "中文"},                              // i18n:zh-fixture
 		{&auth.User{ID: 3, LoginName: "login"}, "login"},
 	} {
 		if got, _ := actorLabel(tc.user); got != tc.want {
@@ -134,18 +134,18 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 		RepositoryBranches: map[string]string{"r": "new"}, Priority: "high",
 	}
 	detail, changes := issueChangeDetail(before, after)
-	if !strings.Contains(detail, "状态") || !strings.Contains(detail, "优先级") {
+	if !strings.Contains(detail, "Status") || !strings.Contains(detail, "Priority") {
 		t.Fatalf("incomplete change detail: %q", detail)
 	}
-	if !strings.Contains(detail, "标题 old → new") || !strings.Contains(detail, `描述 "old" → "new"`) || !strings.Contains(detail, "优先级 low → high") {
+	if !strings.Contains(detail, "Title old → new") || !strings.Contains(detail, `Description "old" → "new"`) || !strings.Contains(detail, "Priority low → high") {
 		t.Fatalf("missing before-and-after values: %q", detail)
 	}
-	if changes[2] != (domain.IssueFieldChange{Field: "描述", Before: "old", After: "new"}) {
+	if changes[2] != (domain.IssueFieldChange{Field: "Description", Before: "old", After: "new"}) {
 		t.Fatalf("description change = %+v", changes[2])
 	}
 	after.TapdID, after.BaseBranch = "", ""
 	detail, _ = issueChangeDetail(before, after)
-	if !strings.Contains(detail, "清除") || !strings.Contains(detail, "自动新建") {
+	if !strings.Contains(detail, "Cleared") || !strings.Contains(detail, "Auto-create") {
 		t.Fatalf("clear detail: %q", detail)
 	}
 
@@ -154,14 +154,18 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 	}
 	first := appendClarificationDescription("", "summary")
 	replaced := appendClarificationDescription("prefix\n\n"+first, "replacement")
-	if strings.Count(replaced, "## LoopForge 澄清结论") != 1 || !strings.Contains(replaced, "replacement") {
+	if strings.Count(replaced, clarificationHeading) != 1 || !strings.Contains(replaced, "replacement") {
 		t.Fatalf("clarification replacement: %q", replaced)
 	}
-	legacy := appendClarificationDescription("prefix\n\n## AgentFlow 澄清结论\n\nold summary", "new summary")
-	if legacy != "prefix\n\n## LoopForge 澄清结论\n\nnew summary" {
+	legacy := appendClarificationDescription("prefix\n\n## AgentFlow 澄清结论\n\nold summary", "new summary") // i18n:zh-compat: block written before the rename
+	if legacy != "prefix\n\n"+clarificationHeading+"\n\nnew summary" {
 		t.Fatalf("legacy clarification block was not replaced: %q", legacy)
 	}
-	if comment := clarificationComment(domain.Issue{ID: "T-1", Source: "tapd"}, "结论"); strings.Contains(comment, "AgentFlow") || !strings.HasPrefix(comment, "## LoopForge 澄清结论") {
+	zh := appendClarificationDescription("prefix\n\n## LoopForge 澄清结论\n\nold summary", "new summary") // i18n:zh-compat: block written before the English heading
+	if zh != "prefix\n\n"+clarificationHeading+"\n\nnew summary" {
+		t.Fatalf("Chinese clarification block was not replaced: %q", zh)
+	}
+	if comment := clarificationComment(domain.Issue{ID: "T-1", Source: "tapd"}, "Conclusion"); strings.Contains(comment, "AgentFlow") || !strings.HasPrefix(comment, clarificationHeading) {
 		t.Fatalf("clarification comment branding: %q", comment)
 	}
 	for _, issue := range []domain.Issue{
@@ -203,7 +207,7 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 	if fuzzyIssueTitleMatch("Alpha Beta", "alpha missing") || !fuzzyIssueTitleMatch("Alpha-Beta", "alpha beta") {
 		t.Fatal("fuzzy matching branches are wrong")
 	}
-	if normalizeIssueTitleSearch(" A-中_1 ") != "a中1" {
+	if normalizeIssueTitleSearch(" A-中_1 ") != "a中1" { // i18n:zh-fixture: CJK title normalization
 		t.Fatal("title normalization failed")
 	}
 	if !csvContainsFold("", "anything") || !csvContainsFold("TODO, done", "todo") || csvContainsFold("todo", "done") {
@@ -220,7 +224,7 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 func TestIssueAuditDetailStoresChangedMarkdown(t *testing.T) {
 	f := cvBNewHTTPFixture(t)
 	const id = "markdown-audit"
-	prefix := strings.Repeat("前文内容\n", 1000)
+	prefix := strings.Repeat("Preface line\n", 1000)
 	issue := domain.Issue{ID: id, ProjectID: "platform", Title: "Long requirement", Description: prefix + "## Old", Priority: "medium", Status: "todo", Kind: "requirement", Source: "local"}
 	if err := f.s.PutIssue(issue); err != nil {
 		t.Fatal(err)
@@ -241,7 +245,7 @@ func TestIssueAuditDetailStoresChangedMarkdown(t *testing.T) {
 		t.Fatalf("operations = %+v", result.Issue.Operations)
 	}
 	change := result.Issue.Operations[0].Changes[0]
-	if change.Field != "描述" || !change.Truncated ||
+	if change.Field != "Description" || !change.Truncated ||
 		!strings.HasSuffix(change.Before, "## Old") || !strings.HasSuffix(change.After, "## New") {
 		t.Fatalf("description change = %+v", change)
 	}

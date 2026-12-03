@@ -70,7 +70,7 @@ func TestProbeCodeBuddyIOAModelsReportsMissingCLI(t *testing.T) {
 	c, w := workbenchContext(owner, http.MethodPost, "/", payload)
 	c.Params = gin.Params{{Key: "id", Value: strconv.FormatInt(owner.ID, 10)}}
 	(&usersHandlers{deps: h.deps}).probeCLIModels(c)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "没有安装") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "codebuddy") {
 		t.Fatalf("missing CodeBuddy CLI: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -91,7 +91,7 @@ esac
 	}
 	t.Setenv("AGENTFLOW_CODEBUDDY_BIN", bin)
 	for _, test := range []struct{ environment, message string }{
-		{"internal", "国内站鉴权失败（HTTP 401）"}, {"ioa", "iOA拒绝访问"}, {"", ""},
+		{"internal", "authentication failed on the China site (HTTP 401)"}, {"ioa", "access denied on iOA (HTTP 403)"}, {"", ""},
 	} {
 		body := bytes.NewBufferString(`{"engine":"codebuddy","apiKey":"ck_fixture","baseUrl":"","environment":"` + test.environment + `","connectOnly":true}`)
 		c, response := workbenchContext(owner, http.MethodPost, "/", body)

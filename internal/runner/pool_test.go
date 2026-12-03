@@ -60,7 +60,8 @@ func startPoolRunnerWithConfig(t *testing.T, s *repo.Store, cfg Config) (domain.
 	return runner, stop
 }
 
-// 控制面不再自己执行：没有个人执行机器的 run 等云端执行机器上线后在它上面跑完。
+// The control plane no longer executes by itself: a run without a personal runner waits for a cloud runner to
+// come online and finishes there.
 func TestPoolRequiredRunWaitsForPoolRunner(t *testing.T) {
 	server, s, e := newDaemonTestServer(t)
 	e.ConfigureCloudRunnerPool(engine.CloudRunnerPool{Label: "pool=cloud", Projects: []string{"*"}, Required: true})
@@ -68,7 +69,7 @@ func TestPoolRequiredRunWaitsForPoolRunner(t *testing.T) {
 	wf := domain.WorkflowDefinition{
 		ID: "pool-required", Name: "Pool required", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{
-			{ID: "implement", Name: "实现", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "printf 'pool\\n' > feature.txt", MaxAttempts: 1},
+			{ID: "implement", Name: "Implement", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "printf 'pool\\n' > feature.txt", MaxAttempts: 1},
 		},
 	}
 	if err := s.PutWorkflow(wf); err != nil {
@@ -99,7 +100,8 @@ func TestPoolRequiredRunWaitsForPoolRunner(t *testing.T) {
 	}
 }
 
-// 部署期间 Worker 比 Runner 先恢复：等待原机器上线，保留上游未提交的代码并继续下游。
+// During a deployment the worker recovers before the runner: it waits for the original machine to come back,
+// keeps the upstream uncommitted code and continues downstream.
 func TestPoolRunResumesOnOriginalRunnerAfterRestart(t *testing.T) {
 	server, s, e := newDaemonTestServer(t)
 	e.ConfigureCloudRunnerPool(engine.CloudRunnerPool{Label: "pool=cloud", Projects: []string{"*"}, Required: true})
@@ -114,9 +116,9 @@ func TestPoolRunResumesOnOriginalRunnerAfterRestart(t *testing.T) {
 	wf := domain.WorkflowDefinition{
 		ID: "pool-takeover", Name: "Pool takeover", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{
-			{ID: "implement", Name: "实现", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "printf 'from a\\n' > feature.txt", MaxAttempts: 1},
-			{ID: "gate", Name: "确认", Type: "approval", MaxAttempts: 1},
-			{ID: "verify", Name: "验证", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "test \"$(cat feature.txt)\" = 'from a' && printf 'from b\\n' >> feature.txt", MaxAttempts: 1},
+			{ID: "implement", Name: "Implement", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "printf 'from a\\n' > feature.txt", MaxAttempts: 1},
+			{ID: "gate", Name: "Confirm", Type: "approval", MaxAttempts: 1},
+			{ID: "verify", Name: "Verify", Type: "script", ScriptLanguage: "shell", ExecutionScope: domain.ExecutionScopeRepositories, Script: "test \"$(cat feature.txt)\" = 'from a' && printf 'from b\\n' >> feature.txt", MaxAttempts: 1},
 		},
 		Edges: []domain.WorkflowEdge{
 			{ID: "implement-gate", Source: "implement", Target: "gate", When: "success"},

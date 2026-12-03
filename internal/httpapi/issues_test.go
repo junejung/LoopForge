@@ -54,7 +54,7 @@ func TestIssueDispatchCreatesTaskAndRun(t *testing.T) {
 	if !ok {
 		t.Fatal("dispatch did not create workflow run")
 	}
-	if !strings.Contains(run.Input, "需求身份（平台权威，禁止忽略）") || !strings.Contains(run.Input, "平台工作项：iss-audit") || !strings.Contains(run.Input, "来源：本地") || strings.Contains(run.Input, "回写") {
+	if !strings.Contains(run.Input, "Requirement identity (authoritative from the platform; do not ignore)") || !strings.Contains(run.Input, "Platform work item: iss-audit") || !strings.Contains(run.Input, "Source: Local") || mentionsWriteBack(run.Input) {
 		t.Fatalf("local issue identity missing from input: %s", run.Input)
 	}
 	deadline := time.Now().Add(2 * time.Second)
@@ -92,7 +92,7 @@ func TestDispatchTAPDIssuePutsStoryIdentityInInput(t *testing.T) {
 	h := New(s, e, tracker.NewService(), "", "")
 	issue := domain.Issue{
 		ID: "tapd-1010000000100001887", ProjectID: "platform", Kind: "requirement", Source: "tapd",
-		Title: "在soul广场页面新增一个banner", Description: "纯前端写死", Status: "todo",
+		Title: "Add a banner to the soul square page", Description: "Hard-coded in the frontend only", Status: "todo",
 		WorkflowID: "tapd-identity", Clarification: domain.ClarificationAssessment{Status: "ready"},
 		ExternalRef: &domain.ExternalRef{Source: "tapd", ExternalID: "1010000000100001887", ExternalType: "story", ExternalURL: "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001887"},
 	}
@@ -106,15 +106,15 @@ func TestDispatchTAPDIssuePutsStoryIdentityInInput(t *testing.T) {
 		t.Fatal("dispatch did not create run")
 	}
 	for _, want := range []string{
-		"需求身份（平台权威，禁止忽略）",
-		"外部 ID：1010000000100001887",
+		"Requirement identity (authoritative from the platform; do not ignore)",
+		"External ID: 1010000000100001887",
 		"https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001887",
 	} {
 		if !strings.Contains(run.Input, want) {
 			t.Fatalf("TAPD identity missing %q in input:\n%s", want, run.Input)
 		}
 	}
-	if strings.Contains(run.Input, "回写") {
+	if mentionsWriteBack(run.Input) {
 		t.Fatalf("dispatch input must not instruct write-back:\n%s", run.Input)
 	}
 }
@@ -126,13 +126,13 @@ func TestCreateIssueDefaultsAssigneeToCurrentUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	creator := domain.User{ID: 88, LoginName: "creator", ChineseName: "建单人"}
+	creator := domain.User{ID: 88, LoginName: "creator", ChineseName: "Creator"}
 	if err := s.PutUser(creator); err != nil {
 		t.Fatal(err)
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	created := requestJSONAuthed[domain.Issue](t, h, creator, http.MethodPost, "/api/issues", map[string]any{
-		"projectId": "platform", "title": "新人需求", "kind": "requirement",
+		"projectId": "platform", "title": "Newcomer requirement", "kind": "requirement",
 	}, http.StatusOK)
 	if created.AssigneeUserID != 88 {
 		t.Fatalf("assignee=%d want creator 88, not owner", created.AssigneeUserID)
@@ -147,7 +147,7 @@ func TestPlatformRequirementOptionalTapdMetricBinding(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	issue := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues", map[string]any{
-		"projectId": "platform", "title": "平台需求", "kind": "requirement", "syncTarget": "local",
+		"projectId": "platform", "title": "Platform requirement", "kind": "requirement", "syncTarget": "local",
 	}, http.StatusOK)
 	if issue.Source != "local" || issue.TapdID != "" || issue.ExternalRef != nil {
 		t.Fatalf("unbound platform demand: %+v", issue)
@@ -190,14 +190,14 @@ func TestIssueClarificationStartPersistsAcrossEdit(t *testing.T) {
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	started := time.Now().UTC().Add(-30 * time.Minute).Truncate(time.Second)
 	issue := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues", map[string]any{
-		"projectId": "platform", "title": "澄清后开发", "kind": "requirement", "syncTarget": "local",
+		"projectId": "platform", "title": "Develop after clarification", "kind": "requirement", "syncTarget": "local",
 		"clarification": map[string]any{"startedAt": started.Format(time.RFC3339)},
 	}, http.StatusOK)
 	if !issue.Clarification.StartedAt.Equal(started) {
 		t.Fatalf("clarification start not saved: %+v", issue.Clarification)
 	}
 	updated := requestJSON[domain.Issue](t, h, http.MethodPut, "/api/issues", map[string]any{
-		"id": issue.ID, "projectId": "platform", "title": "澄清后开发（修改）",
+		"id": issue.ID, "projectId": "platform", "title": "Develop after clarification (edited)",
 	}, http.StatusOK)
 	if !updated.Clarification.StartedAt.Equal(started) {
 		t.Fatalf("unrelated edit erased clarification start: %+v", updated.Clarification)
@@ -216,7 +216,7 @@ func TestIssueDispatchUsesTriggerUserCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	operator := domain.User{ID: 88, LoginName: "operator", ChineseName: "点运行"}
+	operator := domain.User{ID: 88, LoginName: "operator", ChineseName: "Operator"}
 	if err := s.PutUser(operator); err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestIssueDispatchRejectsMissingOwnerAndResponsibleUser(t *testing.T) {
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	result := requestJSON[map[string]string](t, h, http.MethodPost, "/api/issues/ownerless-issue/dispatch", map[string]any{}, http.StatusConflict)
-	if !strings.Contains(result["error"], "项目未配置 Owner") {
+	if !strings.Contains(result["error"], "has no Owner configured") {
 		t.Fatalf("unexpected error: %q", result["error"])
 	}
 }
@@ -354,8 +354,8 @@ func TestIssueSOPBindingsRoundTripAndDispatchOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	owner := domain.User{ID: 7, LoginName: "backend-owner", ChineseName: "后端责任人"}
-	operator := domain.User{ID: 88, LoginName: "operator", ChineseName: "点运行"}
+	owner := domain.User{ID: 7, LoginName: "backend-owner", ChineseName: "Backend owner"}
+	operator := domain.User{ID: 88, LoginName: "operator", ChineseName: "Operator"}
 	if err := s.PutUser(owner); err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestRequirementInheritsProjectPlaybook(t *testing.T) {
 	if err := s.PutWorkflow(backend); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PutUser(domain.User{ID: 3, LoginName: "owner", ChineseName: "项目Owner"}); err != nil {
+	if err := s.PutUser(domain.User{ID: 3, LoginName: "owner", ChineseName: "Project owner"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.PutProject(domain.Project{ID: "playbook", Key: "PB", Name: "Playbook", OwnerID: 3, SOPBindings: []domain.IssueSOPBinding{
@@ -459,16 +459,16 @@ func TestRequirementPicksNamedPlaybook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.PutUser(domain.User{ID: 3, LoginName: "owner", ChineseName: "项目Owner"}); err != nil {
+	if err := s.PutUser(domain.User{ID: 3, LoginName: "owner", ChineseName: "Project owner"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.PutProject(domain.Project{ID: "combos", Key: "CB", Name: "Combos", OwnerID: 3, SOPPlaybooks: []domain.SOPPlaybook{
-		{ID: "full", Name: "完整需求", Default: true, Bindings: []domain.IssueSOPBinding{
+		{ID: "full", Name: "Full requirement", Default: true, Bindings: []domain.IssueSOPBinding{
 			{WorkflowID: product.ID, Order: 1},
 			{WorkflowID: frontend.ID, Order: 2},
 			{WorkflowID: backend.ID, Order: 3},
 		}},
-		{ID: "be", Name: "仅后端", Bindings: []domain.IssueSOPBinding{
+		{ID: "be", Name: "Backend only", Bindings: []domain.IssueSOPBinding{
 			{WorkflowID: backend.ID, Order: 1},
 		}},
 	}}); err != nil {
@@ -559,7 +559,7 @@ func TestAgentAPIOnlyAcceptsBuiltInCLIs(t *testing.T) {
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 
 	rejected := requestJSON[map[string]string](t, h, http.MethodPut, "/api/agents", map[string]any{"id": "custom-cli", "name": "Custom CLI", "projectId": "platform", "executorId": "custom"}, http.StatusBadRequest)
-	if !strings.Contains(rejected["error"], "不支持的 CLI") {
+	if !strings.Contains(rejected["error"], "unsupported CLI") {
 		t.Fatalf("unknown CLI error = %q", rejected["error"])
 	}
 	for _, executor := range repo.BuiltInExecutors() {
@@ -826,7 +826,7 @@ func TestRunSummaryOmitsHeavyAndSensitiveBodies(t *testing.T) {
 		Telemetry: []domain.TelemetryEvent{{ID: "telemetry"}},
 		Artifacts: []domain.Artifact{{ID: "artifact", Content: "private artifact body", Size: 21}},
 		WorkflowSnapshot: domain.WorkflowDefinition{
-			ID: "free-collaboration", Name: "自由协作", CollaborationMode: "group",
+			ID: "free-collaboration", Name: "Free collaboration", CollaborationMode: "group",
 			Nodes: []domain.WorkflowNode{{ID: "heavy"}},
 		},
 	}
@@ -834,8 +834,8 @@ func TestRunSummaryOmitsHeavyAndSensitiveBodies(t *testing.T) {
 	if len(summary.Events) != 0 || len(summary.Telemetry) != 0 || len(summary.Artifacts) != 0 || summary.ArtifactCount != 1 {
 		t.Fatalf("run summary still contains heavy bodies: %+v", summary)
 	}
-	// 待我确认 and status badges tell idle free collaboration apart from a real gate.
-	if snap := summary.WorkflowSnapshot; snap.ID != "free-collaboration" || snap.Name != "自由协作" || snap.CollaborationMode != "group" || len(snap.Nodes) != 0 {
+	// Awaiting my approval and status badges tell idle free collaboration apart from a real gate.
+	if snap := summary.WorkflowSnapshot; snap.ID != "free-collaboration" || snap.Name != "Free collaboration" || snap.CollaborationMode != "group" || len(snap.Nodes) != 0 {
 		t.Fatalf("run summary snapshot = %+v, want id/name/collaborationMode only", snap)
 	}
 	if run.Artifacts[0].Content == "" {
@@ -887,12 +887,12 @@ func TestPublicRunOmitsLogsAndTelemetry(t *testing.T) {
 }
 
 func TestPublicRunStripsWorkflowScripts(t *testing.T) {
-	run := domain.Run{ID: "run-slim-wf", WorkflowSnapshot: domain.WorkflowDefinition{ID: "wf", Name: "LOOP", Nodes: []domain.WorkflowNode{{ID: "fix", Name: "修复", Script: "secret script"}}}}
+	run := domain.Run{ID: "run-slim-wf", WorkflowSnapshot: domain.WorkflowDefinition{ID: "wf", Name: "LOOP", Nodes: []domain.WorkflowNode{{ID: "fix", Name: "Fix", Script: "secret script"}}}}
 	detail := publicRun(run, false)
 	if detail.WorkflowSnapshot.Nodes[0].Script != "" {
 		t.Fatalf("workflow script leaked into public run: %+v", detail.WorkflowSnapshot.Nodes[0])
 	}
-	if detail.WorkflowSnapshot.Nodes[0].Name != "修复" {
+	if detail.WorkflowSnapshot.Nodes[0].Name != "Fix" {
 		t.Fatalf("node name stripped: %+v", detail.WorkflowSnapshot.Nodes[0])
 	}
 }
@@ -1064,7 +1064,7 @@ func TestIssueStatusFromLatestTask(t *testing.T) {
 	if got := issueStatusFromLatestTask(closed, "completed"); got != "closed" {
 		t.Fatalf("closed Gongfeng issue should stay closed, got %q", got)
 	}
-	tapdClosed := domain.Issue{Source: "tapd", Status: "blocked", ExternalRef: &domain.ExternalRef{Source: "tapd", ExternalState: "已关闭"}}
+	tapdClosed := domain.Issue{Source: "tapd", Status: "blocked", ExternalRef: &domain.ExternalRef{Source: "tapd", ExternalState: "已关闭"}} // i18n:zh-compat: TAPD reports its own Chinese status label
 	if got := issueStatusFromLatestTask(tapdClosed, "running"); got != "closed" {
 		t.Fatalf("closed TAPD issue should stay closed, got %q", got)
 	}
@@ -1203,7 +1203,7 @@ func TestSyncTasksBindsIssueToLatestSOP(t *testing.T) {
 	}
 
 	// Regression: deleting a cancelled Run used to leave its Task in running
-	// forever.  The issue list then showed “正在启动中” even though the Run no
+	// forever.  The issue list then showed "Starting" even though the Run no
 	// longer existed.
 	if err := s.PutIssue(domain.Issue{ID: "deleted-run-issue", ProjectID: "platform", Title: "deleted run", Status: "in_progress"}); err != nil {
 		t.Fatal(err)
@@ -1244,10 +1244,10 @@ func TestIssueListFiltersAndPages(t *testing.T) {
 	if err := s.PutProject(domain.Project{ID: "list-filter", Key: "LFLT", Name: "List Filter"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PutIssue(domain.Issue{ID: "lflt-backlog", ProjectID: "list-filter", Number: 11, Title: "扫描超包-unique", Status: "backlog", Source: "tapd", UpdatedAt: now.Add(-time.Minute)}); err != nil {
+	if err := s.PutIssue(domain.Issue{ID: "lflt-backlog", ProjectID: "list-filter", Number: 11, Title: "扫描超包-unique", Status: "backlog", Source: "tapd", UpdatedAt: now.Add(-time.Minute)}); err != nil { // i18n:zh-fixture: CJK title search
 		t.Fatal(err)
 	}
-	if err := s.PutIssue(domain.Issue{ID: "lflt-todo", ProjectID: "list-filter", Number: 12, Title: "评审清单-unique", Status: "todo", Source: "gongfeng", UpdatedAt: now}); err != nil {
+	if err := s.PutIssue(domain.Issue{ID: "lflt-todo", ProjectID: "list-filter", Number: 12, Title: "评审清单-unique", Status: "todo", Source: "gongfeng", UpdatedAt: now}); err != nil { // i18n:zh-fixture
 		t.Fatal(err)
 	}
 
@@ -1265,11 +1265,11 @@ func TestIssueListFiltersAndPages(t *testing.T) {
 	if page.Limit != 1 || page.Offset != 0 || len(page.Items) != 1 || page.Items[0].ID != "lflt-todo" || !page.HasMore || page.Total != 2 {
 		t.Fatalf("page: %+v", page)
 	}
-	next := requestJSON[issueListPage](t, h, http.MethodGet, "/api/issues?projectId=list-filter&q=扫描超包-unique&limit=10", nil, http.StatusOK)
+	next := requestJSON[issueListPage](t, h, http.MethodGet, "/api/issues?projectId=list-filter&q=扫描超包-unique&limit=10", nil, http.StatusOK) // i18n:zh-fixture
 	if next.Total != 1 || len(next.Items) != 1 || next.Items[0].ID != "lflt-backlog" || next.HasMore {
 		t.Fatalf("q page: %+v", next)
 	}
-	fuzzyTitle := requestJSON[issueListPage](t, h, http.MethodGet, "/api/issues?projectId=list-filter&q=超%20包%20扫描&limit=10", nil, http.StatusOK)
+	fuzzyTitle := requestJSON[issueListPage](t, h, http.MethodGet, "/api/issues?projectId=list-filter&q=超%20包%20扫描&limit=10", nil, http.StatusOK) // i18n:zh-fixture
 	if fuzzyTitle.Total != 1 || len(fuzzyTitle.Items) != 1 || fuzzyTitle.Items[0].ID != "lflt-backlog" {
 		t.Fatalf("fuzzy title page: %+v", fuzzyTitle)
 	}
@@ -1303,7 +1303,7 @@ func TestGongfengClosedIssueRejectsDispatch(t *testing.T) {
 	}
 	resp := requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues/"+closed.ID+"/dispatch", map[string]any{}, http.StatusConflict)
 	errMsg, _ := resp["error"].(string)
-	if !strings.Contains(errMsg, "已关闭") {
+	if !strings.Contains(errMsg, "is closed") {
 		t.Fatalf("unexpected error: %+v", resp)
 	}
 	stored, _ := s.Issue(closed.ID)
@@ -1357,7 +1357,7 @@ func TestGongfengClosedIssueRejectsRetry(t *testing.T) {
 
 	resp := requestJSON[map[string]any](t, h, http.MethodPost, "/api/runs/run-failed/retry", map[string]any{"reason": "from UI"}, http.StatusConflict)
 	errMsg, _ := resp["error"].(string)
-	if !strings.Contains(errMsg, "已关闭") {
+	if !strings.Contains(errMsg, "is closed") {
 		t.Fatalf("retry on closed issue must 409, got %+v", resp)
 	}
 	run, _ := s.Run("run-failed")
@@ -1387,7 +1387,7 @@ func TestMergedTAPDDeliveryRequiresExplicitReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocked := requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/dispatch", map[string]any{"rerun": true}, http.StatusConflict)
-	if !strings.Contains(blocked["error"].(string), "重新打开") {
+	if !strings.Contains(blocked["error"].(string), "Reopen") {
 		t.Fatalf("unexpected dispatch error: %+v", blocked)
 	}
 	reopened := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/reopen", map[string]any{}, http.StatusOK)
@@ -1507,7 +1507,7 @@ func TestReadyClarificationCanDispatch(t *testing.T) {
 		ID: "req-ready-low", ProjectID: "platform", Kind: "requirement", Title: "Low score but clarified",
 		WorkflowID: wf.ID,
 		Clarification: domain.ClarificationAssessment{
-			Gated: true, Status: domain.ClarificationReady, Summary: "已确认 insert/delete 语义",
+			Gated: true, Status: domain.ClarificationReady, Summary: "insert/delete semantics confirmed",
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -1525,12 +1525,12 @@ func TestReadyClarificationCanDispatch(t *testing.T) {
 }
 
 func TestAppendClarificationDescriptionReplacesPreviousBlock(t *testing.T) {
-	got := appendClarificationDescription("原描述", "第一轮结论")
-	if !strings.Contains(got, "原描述") || !strings.Contains(got, "第一轮结论") {
+	got := appendClarificationDescription("Original description", "First-round conclusion")
+	if !strings.Contains(got, "Original description") || !strings.Contains(got, "First-round conclusion") {
 		t.Fatalf("got %q", got)
 	}
-	got = appendClarificationDescription(got, "第二轮结论")
-	if strings.Count(got, "## LoopForge 澄清结论") != 1 || strings.Contains(got, "第一轮结论") || !strings.Contains(got, "第二轮结论") {
+	got = appendClarificationDescription(got, "Second-round conclusion")
+	if strings.Count(got, clarificationHeading) != 1 || strings.Contains(got, "First-round conclusion") || !strings.Contains(got, "Second-round conclusion") {
 		t.Fatalf("replace failed: %q", got)
 	}
 }
@@ -1553,13 +1553,13 @@ func TestExistingIssueClarificationDoesNotStartOrBlockSOP(t *testing.T) {
 	e := engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces")))
 	h := New(s, e, tracker.NewService(), "", "")
 	updated := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/clarification", map[string]any{
-		"summary": "复现条件和预期行为已经确认", "ready": true,
-		"history": []map[string]string{{"role": "user", "content": "仅在首次加载时发生"}},
+		"summary": "Repro conditions and expected behavior confirmed", "ready": true,
+		"history": []map[string]string{{"role": "user", "content": "Only happens on first load"}},
 	}, http.StatusOK)
 	if updated.Clarification.Status != "ready" || updated.Clarification.WriteBackStatus != "skipped" {
 		t.Fatalf("unexpected clarification: %+v", updated.Clarification)
 	}
-	if !strings.Contains(updated.Description, "复现条件和预期行为已经确认") {
+	if !strings.Contains(updated.Description, "Repro conditions and expected behavior confirmed") {
 		t.Fatalf("platform description missing conclusion: %q", updated.Description)
 	}
 	if len(s.Tasks()) != 0 {
@@ -1596,12 +1596,12 @@ func TestRequirementClarificationFinishesWithoutScore(t *testing.T) {
 	e := engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces")))
 	h := New(s, e, tracker.NewService(), "", "")
 	updated := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/clarification", map[string]any{
-		"summary": "还缺验收和范围", "ready": true,
+		"summary": "Acceptance criteria and scope are still missing", "ready": true,
 	}, http.StatusOK)
 	if updated.Clarification.Status != domain.ClarificationReady {
 		t.Fatalf("status=%s", updated.Clarification.Status)
 	}
-	if !strings.Contains(updated.Description, "还缺验收和范围") {
+	if !strings.Contains(updated.Description, "Acceptance criteria and scope are still missing") {
 		t.Fatalf("platform description missing conclusion: %q", updated.Description)
 	}
 	task := requestJSON[domain.Task](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/dispatch", map[string]any{}, http.StatusCreated)
@@ -1620,7 +1620,7 @@ func TestCreateLocalIssueWithoutSyncTarget(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces"))), tracker.NewService(), "", "")
 	created := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues", map[string]any{
-		"projectId": "platform", "title": "local only", "description": "用户自己写的描述",
+		"projectId": "platform", "title": "local only", "description": "Description written by the user",
 	}, http.StatusOK)
 	if created.Source != "local" || created.Kind != "requirement" || created.Title != "local only" {
 		t.Fatalf("local issue: %+v", created)
@@ -1652,11 +1652,11 @@ func TestPushLocalIssueToTAPDKeepsDescription(t *testing.T) {
 	if _, ok := s.User(1); !ok {
 		t.Fatal("seed owner missing")
 	}
-	h := newTAPDImportHandler(t, s, root, `{"id":"1010000000888888888","name":"本地推送","status":"open"}`)
+	h := newTAPDImportHandler(t, s, root, `{"id":"1010000000888888888","name":"Local push","status":"open"}`)
 	local := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues", map[string]any{
 		"projectId":   "platform",
-		"title":       "直接创建的需求",
-		"description": "用户自己写的完整描述，不需要平台再分析。",
+		"title":       "Directly created requirement",
+		"description": "Complete description written by the user; no further platform analysis needed.",
 	}, http.StatusOK)
 	if local.Source != "local" || local.Clarification.Gated {
 		t.Fatalf("local create: %+v", local)
@@ -1667,7 +1667,7 @@ func TestPushLocalIssueToTAPDKeepsDescription(t *testing.T) {
 	if pushed.Source != "tapd" || pushed.ExternalRef == nil || pushed.ExternalRef.ExternalID != "1010000000888888888" {
 		t.Fatalf("tapd push: %+v", pushed)
 	}
-	if pushed.Description != "用户自己写的完整描述，不需要平台再分析。" {
+	if pushed.Description != "Complete description written by the user; no further platform analysis needed." {
 		t.Fatalf("description rewritten on tapd push: %q", pushed.Description)
 	}
 	if pushed.Clarification.Gated {
@@ -1685,7 +1685,7 @@ func TestImportTAPDIssueFromURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "导入人"}); err != nil {
+	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "Importer"}); err != nil {
 		t.Fatal(err)
 	}
 	owner, _ := s.UserByLoginName("tapd-owner")
@@ -1695,7 +1695,7 @@ func TestImportTAPDIssueFromURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	repoID := putPlatformImportRepo(t, s)
-	payload := `{"data":[{"id":"1010000000100000555","name":"国际站取回绑定套餐域名逻辑对齐国内站","status":"status_38","priority":"3"}]}`
+	payload := `{"data":[{"id":"1010000000100000555","name":"Align international-site package domain retrieval logic with the China site","status":"status_38","priority":"3"}]}`
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ID     int64  `json:"id"`
@@ -1731,7 +1731,7 @@ func TestImportTAPDIssueFromURL(t *testing.T) {
 		"url":          "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100000555",
 		"repositoryId": repoID,
 	}, http.StatusOK)
-	if imported.Source != "tapd" || imported.Title != "国际站取回绑定套餐域名逻辑对齐国内站" || imported.ExternalRef == nil || imported.ExternalRef.ExternalID != "1010000000100000555" {
+	if imported.Source != "tapd" || imported.Title != "Align international-site package domain retrieval logic with the China site" || imported.ExternalRef == nil || imported.ExternalRef.ExternalID != "1010000000100000555" {
 		t.Fatalf("imported=%+v", imported)
 	}
 	if imported.AssigneeUserID != owner.ID {
@@ -1749,7 +1749,7 @@ func TestImportTAPDIssueSaveKeepsExternalBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "导入人"}); err != nil {
+	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "Importer"}); err != nil {
 		t.Fatal(err)
 	}
 	owner, _ := s.UserByLoginName("tapd-owner")
@@ -1759,7 +1759,7 @@ func TestImportTAPDIssueSaveKeepsExternalBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	repoID := putPlatformImportRepo(t, s)
-	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000555","name":"导入后改标题","status":"status_38","priority":"3"}]}`)
+	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000555","name":"Retitled after import","status":"status_38","priority":"3"}]}`)
 	imported := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues/import-tapd", map[string]any{
 		"projectId":    "platform",
 		"url":          "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100000555",
@@ -1770,15 +1770,15 @@ func TestImportTAPDIssueSaveKeepsExternalBinding(t *testing.T) {
 	saved := requestJSON[domain.Issue](t, h, http.MethodPut, "/api/issues", map[string]any{
 		"id":          imported.ID,
 		"projectId":   "platform",
-		"title":       "改过的标题",
-		"description": "本地说明",
+		"title":       "Edited title",
+		"description": "Local notes",
 		"priority":    "high",
 		"status":      "todo",
 		"kind":        "requirement",
 		"source":      "tapd",
 		"externalRef": map[string]any{},
 	}, http.StatusOK)
-	if saved.Title != "改过的标题" {
+	if saved.Title != "Edited title" {
 		t.Fatalf("title=%q", saved.Title)
 	}
 	if saved.Source != "tapd" || saved.ExternalRef == nil || saved.ExternalRef.ExternalID != "1010000000100000555" {
@@ -1796,7 +1796,7 @@ func TestSaveAfterClarificationDoesNotRecreateOrDeleteTAPDIssue(t *testing.T) {
 	issue := domain.Issue{
 		ID:        "tapd-1010000000100000888",
 		ProjectID: "platform",
-		Title:     "澄清后的需求",
+		Title:     "Requirement after clarification",
 		Kind:      "requirement",
 		Source:    "tapd",
 		Status:    "todo",
@@ -1808,7 +1808,7 @@ func TestSaveAfterClarificationDoesNotRecreateOrDeleteTAPDIssue(t *testing.T) {
 		Clarification: domain.ClarificationAssessment{
 			Gated:   true,
 			Status:  domain.ClarificationReady,
-			Summary: "已补齐验收标准",
+			Summary: "Acceptance criteria completed",
 			History: []domain.ClarificationMessage{{Role: "assistant", Content: `{"summary":"ok"}`}},
 		},
 	}
@@ -1819,8 +1819,8 @@ func TestSaveAfterClarificationDoesNotRecreateOrDeleteTAPDIssue(t *testing.T) {
 	saved := requestJSON[domain.Issue](t, h, http.MethodPut, "/api/issues", map[string]any{
 		"id":          issue.ID,
 		"projectId":   "platform",
-		"title":       "澄清后改标题",
-		"description": "补充说明",
+		"title":       "Retitled after clarification",
+		"description": "Extra notes",
 		"priority":    "high",
 		"status":      "todo",
 		"kind":        "requirement",
@@ -1836,10 +1836,10 @@ func TestSaveAfterClarificationDoesNotRecreateOrDeleteTAPDIssue(t *testing.T) {
 	if saved.Source != "tapd" || saved.ExternalRef == nil || saved.ExternalRef.ExternalID != "1010000000100000888" {
 		t.Fatalf("binding lost after clarified save: source=%q ref=%+v", saved.Source, saved.ExternalRef)
 	}
-	if saved.Title != "澄清后改标题" {
+	if saved.Title != "Retitled after clarification" {
 		t.Fatalf("title=%q", saved.Title)
 	}
-	if saved.Clarification.Status != domain.ClarificationReady || saved.Clarification.Summary != "已补齐验收标准" {
+	if saved.Clarification.Status != domain.ClarificationReady || saved.Clarification.Summary != "Acceptance criteria completed" {
 		t.Fatalf("clarification wiped on save: %+v", saved.Clarification)
 	}
 }
@@ -1894,14 +1894,14 @@ func TestSaveRestoresTAPDBindingFromStableID(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if err := s.PutIssue(domain.Issue{ID: "tapd-1010000000100000999", ProjectID: "platform", Title: "绑定被清空", Kind: "requirement", Status: "todo"}); err != nil {
+	if err := s.PutIssue(domain.Issue{ID: "tapd-1010000000100000999", ProjectID: "platform", Title: "Binding cleared", Kind: "requirement", Status: "todo"}); err != nil {
 		t.Fatal(err)
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces"))), tracker.NewService(), "", "")
 	saved := requestJSON[domain.Issue](t, h, http.MethodPut, "/api/issues", map[string]any{
 		"id":          "tapd-1010000000100000999",
 		"projectId":   "platform",
-		"title":       "绑定被清空",
+		"title":       "Binding cleared",
 		"kind":        "requirement",
 		"syncTarget":  "tapd",
 		"externalRef": map[string]any{},
@@ -1921,7 +1921,7 @@ func TestImportTAPDIssueBindsSelectedWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "导入人"}); err != nil {
+	if err := s.PutUser(domain.User{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "Importer"}); err != nil {
 		t.Fatal(err)
 	}
 	owner, _ := s.UserByLoginName("tapd-owner")
@@ -1930,11 +1930,11 @@ func TestImportTAPDIssueBindsSelectedWorkflow(t *testing.T) {
 	if err := s.PutProject(project); err != nil {
 		t.Fatal(err)
 	}
-	wf := domain.WorkflowDefinition{ID: "custom-req-sop", Name: "定制需求 LOOP", ProjectID: "platform", SandboxProfileID: "test-native", Nodes: []domain.WorkflowNode{{ID: "approval", Name: "Approval", Type: "approval", MaxAttempts: 1}}}
+	wf := domain.WorkflowDefinition{ID: "custom-req-sop", Name: "Custom requirement LOOP", ProjectID: "platform", SandboxProfileID: "test-native", Nodes: []domain.WorkflowNode{{ID: "approval", Name: "Approval", Type: "approval", MaxAttempts: 1}}}
 	if err := s.PutWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}
-	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100001221","name":"带 LOOP 导入","status":"open"}]}`)
+	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100001221","name":"Imported with LOOP","status":"open"}]}`)
 	requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues/import-tapd", map[string]any{
 		"projectId":  "platform",
 		"url":        "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001221",
@@ -1994,9 +1994,9 @@ func TestImportTAPDIssueUsesHandlerThenImporter(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	for _, user := range []domain.User{
-		{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "项目负责人"},
-		{StaffID: 3102, LoginName: "importer", ChineseName: "导入人"},
-		{StaffID: 3103, LoginName: "example-maintainer", ChineseName: "示例用户"},
+		{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "项目负责人"},        // i18n:zh-fixture: TAPD owner/creator fields carry Chinese display names matched against ChineseName
+		{StaffID: 3102, LoginName: "importer", ChineseName: "导入人"},            // i18n:zh-fixture
+		{StaffID: 3103, LoginName: "example-maintainer", ChineseName: "示例用户"}, // i18n:zh-fixture
 	} {
 		if err := s.PutUser(user); err != nil {
 			t.Fatal(err)
@@ -2011,7 +2011,7 @@ func TestImportTAPDIssueUsesHandlerThenImporter(t *testing.T) {
 		t.Fatal(err)
 	}
 	repoID := putPlatformImportRepo(t, s)
-	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000666","name":"多处理人需求","status":"open","creator":"tapd-owner","owner":"示例用户;导入人;"}]}`)
+	h := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000666","name":"Multi-assignee requirement","status":"open","creator":"tapd-owner","owner":"示例用户;导入人;"}]}`) // i18n:zh-fixture
 	imported := requestJSONAuthed[domain.Issue](t, h, importer, http.MethodPost, "/api/issues/import-tapd", map[string]any{
 		"projectId":    "platform",
 		"url":          "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100000666",
@@ -2021,7 +2021,7 @@ func TestImportTAPDIssueUsesHandlerThenImporter(t *testing.T) {
 		t.Fatalf("assignee=%d want first TAPD handler %d", imported.AssigneeUserID, handler.ID)
 	}
 
-	unknown := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000777","name":"未知处理人","status":"open","creator":"示例用户","owner":"ghost;"}]}`)
+	unknown := newTAPDImportHandler(t, s, root, `{"data":[{"id":"1010000000100000777","name":"Unknown assignee","status":"open","creator":"示例用户","owner":"ghost;"}]}`) // i18n:zh-fixture
 	fallback := requestJSONAuthed[domain.Issue](t, unknown, importer, http.MethodPost, "/api/issues/import-tapd", map[string]any{
 		"projectId":    "platform",
 		"url":          "https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100000777",
@@ -2109,7 +2109,7 @@ func TestUserCredentialsAreStoredAndRedacted(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces"))), tracker.NewService(), "", "")
-	if err := s.PutUser(domain.User{StaffID: 2002, LoginName: "alice", ChineseName: "爱丽丝"}); err != nil {
+	if err := s.PutUser(domain.User{StaffID: 2002, LoginName: "alice", ChineseName: "Alice"}); err != nil {
 		t.Fatal(err)
 	}
 	alice, _ := s.UserByLoginName("alice")
@@ -2163,7 +2163,7 @@ func TestCodeBuddyInternetEnvironmentIsNormalizedOrRejected(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(root, "workspaces"))), tracker.NewService(), "", "")
-	if err := s.PutUser(domain.User{StaffID: 2003, LoginName: "bob", ChineseName: "鲍勃"}); err != nil {
+	if err := s.PutUser(domain.User{StaffID: 2003, LoginName: "bob", ChineseName: "Bob"}); err != nil {
 		t.Fatal(err)
 	}
 	bob, _ := s.UserByLoginName("bob")
@@ -2180,7 +2180,7 @@ func TestCodeBuddyInternetEnvironmentIsNormalizedOrRejected(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec
 	}
-	for raw, want := range map[string]string{" iOA ": "ioa", "国内站": "internal", "China": "internal", "public": "", "": ""} {
+	for raw, want := range map[string]string{" iOA ": "ioa", "国内站": "internal", "China": "internal", "public": "", "": ""} { // i18n:zh-compat: "国内站" is a legacy alias for the China site
 		if rec := put(raw); rec.Code != http.StatusOK {
 			t.Fatalf("environment %q status=%d body=%s", raw, rec.Code, rec.Body.String())
 		}
@@ -2192,9 +2192,9 @@ func TestCodeBuddyInternetEnvironmentIsNormalizedOrRejected(t *testing.T) {
 		t.Fatalf("internal status=%d", rec.Code)
 	}
 	// A typo would make the CLI quietly call the international edition, so nothing is saved.
-	for _, raw := range []string{"intranet", "selfhosted", "国内"} {
+	for _, raw := range []string{"intranet", "selfhosted", "国内"} { // i18n:zh-compat
 		rec := put(raw)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "网络环境") {
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "network environment") {
 			t.Fatalf("environment %q status=%d body=%s", raw, rec.Code, rec.Body.String())
 		}
 	}
@@ -2245,4 +2245,11 @@ func TestSlimTelemetryPreservesExecutionAttempt(t *testing.T) {
 	if got.Context.Attempt != 4 || got.Context.NodeID != "develop" || got.Attributes != nil {
 		t.Fatalf("attempt or safe projection lost: %+v", got)
 	}
+}
+
+// mentionsWriteBack reports whether text tells the agent to write results back
+// to the external tracker.
+func mentionsWriteBack(text string) bool {
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, "write back") || strings.Contains(lower, "write-back") || strings.Contains(text, "回写") // i18n:zh-compat
 }

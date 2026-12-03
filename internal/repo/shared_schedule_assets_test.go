@@ -329,9 +329,9 @@ func TestSharedSchedulePrivateSOPUsesExistingSharingChecks(t *testing.T) {
 		missingAgent    bool
 	}{
 		{name: "shared sandbox"},
-		{name: "private sandbox", privateSandbox: true, wantError: "共享 LOOP 只能使用已共享的沙箱"},
-		{name: "project notifications", notifications: true, wantError: "通知绑定只能保存在本项目流程中"},
-		{name: "missing bound agent", missingAgent: true, wantError: "不存在"},
+		{name: "private sandbox", privateSandbox: true, wantError: "a shared LOOP can only use shared sandboxes"},
+		{name: "project notifications", notifications: true, wantError: "notification bindings can only be saved in this project's flows"},
+		{name: "missing bound agent", missingAgent: true, wantError: "does not exist"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, err := OpenTest()

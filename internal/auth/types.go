@@ -14,7 +14,7 @@ import (
 	"agentflow/internal/domain"
 )
 
-// User 表示当前登录或降级后的员工身份。
+// User is the signed-in employee identity, or the degraded guest identity.
 type User struct {
 	ID              int64     `json:"id"`
 	StaffID         int       `json:"staffId"`
@@ -28,7 +28,7 @@ type User struct {
 	AvatarURL       string    `json:"avatarUrl,omitempty"`
 }
 
-// ToDomain 将 auth.User 转换为持久化层实体 domain.User。
+// ToDomain converts an auth.User to the persisted domain.User entity.
 func (u *User) ToDomain() domain.User {
 	if u == nil {
 		return domain.User{}
@@ -43,7 +43,7 @@ func (u *User) ToDomain() domain.User {
 	}
 }
 
-// IOAAuthResponse 是企业 SSO AccessToken 接口的响应结构。
+// IOAAuthResponse is the response of the enterprise SSO AccessToken endpoint.
 type IOAAuthResponse struct {
 	Ret        int          `json:"Ret"`
 	ErrCode    int          `json:"ErrCode"`
@@ -52,7 +52,7 @@ type IOAAuthResponse struct {
 	Data       *IOAAuthData `json:"Data"`
 }
 
-// IOAAuthData 包含了 SSO 发放的票据与员工核心信息。
+// IOAAuthData holds the ticket issued by SSO and the core employee information.
 type IOAAuthData struct {
 	Key          string `json:"Key"`
 	Expiration   string `json:"Expiration"`
@@ -68,7 +68,7 @@ type IOAAuthData struct {
 	Ticket       string `json:"Ticket"`
 }
 
-// SignUser 生成带 HMAC-SHA256 签名的 User 会话字符串，便于安全地存入 Cookie。
+// SignUser produces an HMAC-SHA256-signed User session string that is safe to store in a cookie.
 func SignUser(u *User, secret string) (string, error) {
 	if u == nil {
 		return "", errors.New("user is nil")
@@ -84,7 +84,7 @@ func SignUser(u *User, secret string) (string, error) {
 	return fmt.Sprintf("%s.%s", b64Payload, sig), nil
 }
 
-// ParseSignedUser 解析并校验被 SignUser 签名的会话字符串。
+// ParseSignedUser parses and verifies a session string signed by SignUser.
 func ParseSignedUser(tokenStr, secret string) (*User, error) {
 	parts := strings.Split(tokenStr, ".")
 	if len(parts) != 2 {

@@ -149,8 +149,8 @@ func TestBindRunWorkspaceIsFirstWriterWins(t *testing.T) {
 	}
 }
 
-// 回归：API 侧 RequestRunPause/RequestRunCancel 设置的控制位必须能扛过
-// worker 的 PutRun 写回窗口（master 的 writeRun 故意不更新这两列）。
+// Regression: the control bits set by the API side (RequestRunPause/RequestRunCancel) must survive
+// the worker's PutRun write-back window (master's writeRun deliberately does not update these two columns).
 func TestPutRunPreservesControlFlags(t *testing.T) {
 	s, err := OpenTest()
 	if err != nil {
@@ -161,8 +161,8 @@ func TestPutRunPreservesControlFlags(t *testing.T) {
 	if _, err := s.RequestRunPause(r.ID); err != nil {
 		t.Fatal(err)
 	}
-	// worker 视角：读出的 run 不携带暂停位（另一进程刚设置的），写回后
-	// 控制位必须仍然保留。
+	// Worker view: the run it read carries no pause bit (it was just set by another process), and after the write-back
+	// the control bits must still be there.
 	worker, _ := s.RunState(r.ID)
 	worker.PauseRequested = false
 	worker.Status = "waiting"

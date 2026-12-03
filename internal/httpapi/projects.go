@@ -50,31 +50,31 @@ func (h *projectsHandlers) projects(c *gin.Context) {
 		existing, exists := h.repo.Project(v.ID)
 		if !exists {
 			if err := domain.ValidateResourceID(v.ID); err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "项目" + err.Error()})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "project " + err.Error()})
 				return
 			}
 		}
 		if v.BusinessDomainID != "" && (!exists || v.BusinessDomainID != existing.BusinessDomainID) {
-			c.JSON(400, gin.H{"error": "请通过业务域归属接口调整项目归属"})
+			c.JSON(400, gin.H{"error": "use the business domain assignment endpoint to change project ownership"})
 			return
 		}
 		if exists {
 			v.BusinessDomainID = existing.BusinessDomainID
 		}
 		if exists && existing.ArchivedAt != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "项目「" + existing.Name + "」已删除，标识 " + existing.ID + " 仍被占用；请换一个标识，或先恢复该项目"})
+			c.JSON(http.StatusConflict, gin.H{"error": "project \"" + existing.Name + "\" was deleted but its ID " + existing.ID + " is still taken; use another ID or restore the project first"})
 			return
 		}
 		v.ArchivedAt, v.ArchivedBy = nil, 0
 		if authRequired() {
 			user, ok := h.requestUser(r, true)
 			if !ok {
-				c.JSON(401, gin.H{"error": "请先登录"})
+				c.JSON(401, gin.H{"error": "sign in first"})
 				return
 			}
 			if !h.isPlatformAdmin(r) {
 				if exists && existing.OwnerID != user.ID {
-					c.JSON(403, gin.H{"error": "只有项目 Owner 或平台管理员可以修改项目设置"})
+					c.JSON(403, gin.H{"error": "only the project Owner or platform admins can change project settings"})
 					return
 				}
 				if !exists {
@@ -82,7 +82,7 @@ func (h *projectsHandlers) projects(c *gin.Context) {
 						v.OwnerID = user.ID
 					}
 					if v.OwnerID != user.ID {
-						c.JSON(403, gin.H{"error": "新项目 Owner 必须为当前用户"})
+						c.JSON(403, gin.H{"error": "the new project Owner must be the current user"})
 						return
 					}
 				}
@@ -171,7 +171,7 @@ func (h *projectsHandlers) projects(c *gin.Context) {
 			v.RunEval = domain.EffectiveRunEvalPolicy(v.RunEval)
 		}
 		if exists && v.Members != nil && v.MembersVersion == "" {
-			c.JSON(http.StatusConflict, gin.H{"error": "更新成员名单需要 membersVersion，请刷新项目后重试"})
+			c.JSON(http.StatusConflict, gin.H{"error": "updating the member list requires membersVersion; refresh the project and try again"})
 			return
 		}
 		if err := h.repo.PutProject(v); err != nil {
@@ -248,11 +248,11 @@ func (h *projectsHandlers) deleteProject(c *gin.Context) {
 		return
 	}
 	if p.ArchivedAt != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "项目不存在或已删除"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "project not found or deleted"})
 		return
 	}
 	if blockers := h.projectDeleteBlockers(p.ID); len(blockers) > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "项目「" + p.Name + "」还有" + strings.Join(blockers, "、") + "，请先停止后再删除"})
+		c.JSON(http.StatusConflict, gin.H{"error": "project \"" + p.Name + "\" still has " + strings.Join(blockers, ", ") + "; stop them before deleting"})
 		return
 	}
 	now := time.Now().UTC()
@@ -282,7 +282,7 @@ func (h *projectsHandlers) restoreProject(c *gin.Context) {
 func (h *projectsHandlers) projectForArchive(c *gin.Context) (domain.Project, int64, bool) {
 	p, ok := h.repo.Project(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "项目不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "project not found"})
 		return domain.Project{}, 0, false
 	}
 	if !authRequired() {
@@ -290,11 +290,11 @@ func (h *projectsHandlers) projectForArchive(c *gin.Context) (domain.Project, in
 	}
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sign in first"})
 		return domain.Project{}, 0, false
 	}
 	if p.OwnerID != user.ID && !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有项目 Owner 或平台管理员可以删除或恢复项目"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "only the project Owner or platform admins can delete or restore a project"})
 		return domain.Project{}, 0, false
 	}
 	return p, user.ID, true
@@ -304,7 +304,7 @@ func (h *projectsHandlers) projectDeleteBlockers(projectID string) []string {
 	var out []string
 	runs, err := h.repo.RunSummariesFor(domain.AnalyticsFilter{ProjectIDs: []string{projectID}}, "")
 	if err != nil {
-		return []string{"运行记录无法读取"}
+		return []string{"run records could not be read"}
 	}
 	active := 0
 	for _, run := range h.repo.FilterRunsByProject(runs, projectID) {
@@ -313,16 +313,20 @@ func (h *projectsHandlers) projectDeleteBlockers(projectID string) []string {
 		}
 	}
 	if active > 0 {
-		out = append(out, strconv.Itoa(active)+" 个未结束的运行")
+		noun := " unfinished runs"
+		if active == 1 {
+			noun = " unfinished run"
+		}
+		out = append(out, strconv.Itoa(active)+noun)
 	}
 	var jobs []string
 	for _, job := range h.repo.ScheduleJobs() {
 		if job.Enabled && job.ProjectID == projectID {
-			jobs = append(jobs, "「"+job.Name+"」")
+			jobs = append(jobs, "\""+job.Name+"\"")
 		}
 	}
 	if len(jobs) > 0 {
-		out = append(out, "启用中的定时任务"+strings.Join(jobs, ""))
+		out = append(out, "enabled scheduled tasks "+strings.Join(jobs, ", "))
 	}
 	return out
 }
@@ -331,12 +335,12 @@ func (h *projectsHandlers) businessDomainAssignment(c *gin.Context) {
 	uid, admin := businessDomainIdentity(h.deps, c.Request)
 	p, ok := h.repo.Project(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "项目不存在"})
+		c.JSON(404, gin.H{"error": "project not found"})
 		return
 	}
 	if c.Request.Method == http.MethodGet {
 		if !admin && p.OwnerID != uid {
-			c.JSON(403, gin.H{"error": "只有平台管理员和项目 Owner 可以查看归属历史"})
+			c.JSON(403, gin.H{"error": "only platform admins and the project Owner can view the assignment history"})
 			return
 		}
 		rows, err := h.repo.ProjectBusinessDomainHistory(p.ID)
@@ -359,11 +363,11 @@ func (h *projectsHandlers) businessDomainAssignment(c *gin.Context) {
 	body.ExpectedDomainID = strings.TrimSpace(body.ExpectedDomainID)
 	body.Reason = strings.TrimSpace(body.Reason)
 	if !admin && (uid <= 0 || p.OwnerID != uid || p.BusinessDomainID != "") {
-		c.JSON(403, gin.H{"error": "项目 Owner 只能设置首次归属；迁移或清除归属需要平台管理员"})
+		c.JSON(403, gin.H{"error": "a project Owner can only set the first assignment; moving or clearing it needs a platform admin"})
 		return
 	}
 	if len([]rune(body.Reason)) > 500 {
-		c.JSON(400, gin.H{"error": "归属调整原因不能超过 500 字"})
+		c.JSON(400, gin.H{"error": "the assignment change reason must not exceed 500 characters"})
 		return
 	}
 	err := h.repo.SetProjectBusinessDomain(p.ID, body.ExpectedDomainID, body.BusinessDomainID, uid, body.Reason, !admin)
@@ -374,7 +378,7 @@ func (h *projectsHandlers) businessDomainAssignment(c *gin.Context) {
 		case errors.Is(err, repo.ErrBusinessAssignmentConflict):
 			c.JSON(409, gin.H{"error": err.Error()})
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			c.JSON(404, gin.H{"error": "项目或业务域不存在"})
+			c.JSON(404, gin.H{"error": "project or business domain not found"})
 		default:
 			c.JSON(400, gin.H{"error": err.Error()})
 		}
@@ -382,7 +386,7 @@ func (h *projectsHandlers) businessDomainAssignment(c *gin.Context) {
 	}
 	p, ok = h.repo.Project(p.ID)
 	if !ok {
-		c.JSON(500, gin.H{"error": "业务归属已更新，但读取项目失败，请刷新后重试"})
+		c.JSON(500, gin.H{"error": "the business assignment was updated but reading the project failed; refresh and try again"})
 		return
 	}
 	c.JSON(200, domain.PublicProject(p))

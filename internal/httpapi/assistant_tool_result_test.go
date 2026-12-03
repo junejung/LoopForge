@@ -56,7 +56,7 @@ func TestAssistantStreamDropsCLIToolNotFoundNotice(t *testing.T) {
 	if got := assistantStreamEvents(line); len(got) != 0 {
 		t.Fatalf("CLI notice became reply text: %+v", got)
 	}
-	quoted := `{"type":"assistant","message":{"content":[{"type":"text","text":"报错原文是 Tool \"Bash\" does not exist in the current tool set.，原因是未开放。"}]}}`
+	quoted := `{"type":"assistant","message":{"content":[{"type":"text","text":"The original error was Tool \"Bash\" does not exist in the current tool set., because it is not enabled."}]}}`
 	if got := assistantStreamEvents(quoted); len(got) != 1 || got[0].Kind != "answer" {
 		t.Fatalf("prose quoting the notice must stay: %+v", got)
 	}
@@ -64,13 +64,13 @@ func TestAssistantStreamDropsCLIToolNotFoundNotice(t *testing.T) {
 
 func TestAssistantVisibleReplyStripsCLINotice(t *testing.T) {
 	events := []domain.AssistantActivityEvent{
-		{Kind: "text", Text: "我先读取角色列表。"},
+		{Kind: "text", Text: "I will read the role list first."},
 		{Kind: "tool", Tool: "agentflow__agents_list"},
 		{Kind: "text", Text: cliBashNotice},
-		{Kind: "text", Text: "核对完成。"},
+		{Kind: "text", Text: "Check complete."},
 	}
-	got := assistantVisibleReply("核对完成。\n\n"+cliBashNotice, events)
-	if strings.Contains(got, "does not exist") || !strings.Contains(got, "我先读取角色列表。") || !strings.Contains(got, "核对完成。") {
+	got := assistantVisibleReply("Check complete.\n\n"+cliBashNotice, events)
+	if strings.Contains(got, "does not exist") || !strings.Contains(got, "I will read the role list first.") || !strings.Contains(got, "Check complete.") {
 		t.Fatalf("visible reply=%q", got)
 	}
 	// A reply made only of the notice is kept rather than stored empty.
@@ -84,13 +84,14 @@ func TestAssistantVisibleReplyStripsCLINotice(t *testing.T) {
 
 func testAgentsJSON(n, instructionRunes int) string {
 	items := make([]map[string]any, 0, n)
+	// i18n:zh-fixture multibyte text: the byte budget is measured in bytes, not runes.
 	for i := 0; i < n; i++ {
 		items = append(items, map[string]any{
 			"id":           fmt.Sprintf("agent-%03d", i),
-			"name":         fmt.Sprintf("角色 %d <a&b>", i),
+			"name":         fmt.Sprintf("角色 %d <a&b>", i), // i18n:zh-fixture
 			"model":        "claude-opus-5-5",
 			"version":      json.Number("1234567890123456789"),
-			"instructions": strings.Repeat("指", instructionRunes),
+			"instructions": strings.Repeat("指", instructionRunes), // i18n:zh-fixture
 		})
 	}
 	raw, _ := json.Marshal(items)
@@ -126,11 +127,12 @@ func TestFitAssistantToolResultKeepsWholeLeadingListItems(t *testing.T) {
 	var items []map[string]any
 	notice := decodeFitted(t, fitAssistantToolResult("agents_list", big), &items)
 	n := len(items)
-	if n == 0 || n >= 60 || !strings.Contains(notice, fmt.Sprintf("前 %d 条（共 60 条）", n)) || !strings.Contains(notice, "不代表不存在") || !strings.Contains(notice, "fields=") {
+	if n == 0 || n >= 60 || !strings.Contains(notice, fmt.Sprintf("first %d of 60 items", n)) || !strings.Contains(notice, "may still exist") || !strings.Contains(notice, "fields=") {
 		t.Fatalf("items=%d notice=%s", n, notice)
 	}
 	for i, item := range items {
 		// Every kept item is complete: no value is shortened.
+		// i18n:zh-fixture
 		if item["id"] != fmt.Sprintf("agent-%03d", i) || item["instructions"] != strings.Repeat("指", 3000) || item["name"] != fmt.Sprintf("角色 %d <a&b>", i) || item["version"] != json.Number("1234567890123456789") {
 			t.Fatalf("item %d changed: %.200v", i, item)
 		}
@@ -149,7 +151,7 @@ func TestFitAssistantToolResultTrimsWrappedList(t *testing.T) {
 	}
 	notice := decodeFitted(t, fitAssistantToolResult("issues_list", string(raw)), &result)
 	n := len(result.Items)
-	if result.Total != 5000 || n == 0 || n >= 5000 || result.Items[0]["id"] != "issue-00000" || !strings.Contains(notice, fmt.Sprintf("前 %d 条（共 5000 条）", n)) {
+	if result.Total != 5000 || n == 0 || n >= 5000 || result.Items[0]["id"] != "issue-00000" || !strings.Contains(notice, fmt.Sprintf("first %d of 5000 items", n)) {
 		t.Fatalf("items=%d total=%d notice=%s", n, result.Total, notice)
 	}
 }
@@ -158,6 +160,7 @@ func TestFitAssistantToolResultLeavesDefinitionsAndTextUnchanged(t *testing.T) {
 	// A *_get result is copied back into *_save (workflows_save overwrites the
 	// whole graph), so it must never lose nodes or text.
 	nodes := make([]map[string]any, 0, 40)
+	// i18n:zh-fixture multibyte text: the byte budget is measured in bytes, not runes.
 	for i := 0; i < 40; i++ {
 		nodes = append(nodes, map[string]any{"id": fmt.Sprintf("n%d", i), "prompt": strings.Repeat("词", 2000)})
 	}
@@ -171,6 +174,7 @@ func TestFitAssistantToolResultLeavesDefinitionsAndTextUnchanged(t *testing.T) {
 			t.Fatalf("%s result changed", tool)
 		}
 	}
+	// i18n:zh-fixture multibyte text: the byte budget is measured in bytes, not runes.
 	text := strings.Repeat("日志行\n", assistantToolResultBudget)
 	if got := fitAssistantToolResult("runs_logs_list", text); got != text {
 		t.Fatal("multi-line text must stay readable in chunks, unchanged")
@@ -303,14 +307,14 @@ func TestAssistantPlatformFieldsAndModelCatalog(t *testing.T) {
 func TestAssistantPromptExplainsLargeResultsWithoutRestrictingSubAgents(t *testing.T) {
 	for _, mode := range []string{AssistantApprovalConfirm, AssistantApprovalAssisted, AssistantApprovalAuto} {
 		prompt := assistantSystemPromptForMode(mode)
-		for _, want := range []string{"CLI 原生命令工具", "fields=id,name,model", "ids（逗号分隔的 id）", "executor_models_list"} {
+		for _, want := range []string{"the CLI's native command tools", "fields=id,name,model", "ids (comma-separated ids)", "executor_models_list"} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("mode %s prompt lacks %q", mode, want)
 			}
 		}
 		// Sub-agent prose is filtered out of the reply by parent_tool_use_id, so
 		// the prompt must not discourage delegating to sub-agents.
-		if strings.Contains(prompt, "子代理") {
+		if strings.Contains(strings.ToLower(prompt), "sub-agent") || strings.Contains(strings.ToLower(prompt), "subagent") {
 			t.Fatalf("mode %s prompt must not restrict sub-agents", mode)
 		}
 	}
@@ -319,13 +323,13 @@ func TestAssistantPromptExplainsLargeResultsWithoutRestrictingSubAgents(t *testi
 // A workspace is described by its environment, never by an old goal that
 // would read like pending work.
 func TestConversationWorkspaceDescribedByEnvironment(t *testing.T) {
-	run := domain.Run{ID: "run-ws", Kind: domain.RunKindWorkspace, Input: "对话改代码：只读解析 JSON", WorkflowSnapshot: domain.WorkflowDefinition{SandboxProfileID: "generic-docker"}}
+	run := domain.Run{ID: "run-ws", Kind: domain.RunKindWorkspace, Input: "Edit code in conversation: parse JSON read-only", WorkflowSnapshot: domain.WorkflowDefinition{SandboxProfileID: "generic-docker"}}
 	got := describeConversationWorkspace(run)
-	if got != "对话工作区 run-ws（运行环境 generic-docker，在线）" {
+	if got != "conversation workspace run-ws (runtime environment generic-docker, online)" {
 		t.Fatalf("workspace description=%s", got)
 	}
 	run.Repositories = []domain.RepositoryContext{{Name: "web"}}
-	if got := describeConversationWorkspace(run); !strings.Contains(got, "预检出仓库 web") {
+	if got := describeConversationWorkspace(run); !strings.Contains(got, "checked-out repositories: web") {
 		t.Fatalf("legacy workspace description=%s", got)
 	}
 }

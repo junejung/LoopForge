@@ -126,8 +126,8 @@ func (h *evolutionHandlers) failProposal(p domain.EvoProposal, msg string) {
 	p = current
 	p.Status = domain.EvoProposalFailed
 	p.Error = msg
-	if strings.HasPrefix(p.Title, "正在生成") {
-		p.Title = "提案生成失败"
+	if strings.HasPrefix(p.Title, "正在生成") || strings.HasPrefix(p.Title, "Generating") { // i18n:zh-compat (titles stored before the English default)
+		p.Title = "Proposal generation failed"
 	}
 	if err := h.repo.PutEvoProposal(p); err != nil {
 		log.Printf("evolution proposal %s fail persist: %v", p.ID, err)
@@ -144,14 +144,14 @@ func (h *evolutionHandlers) runProposalJob(p domain.EvoProposal, finding domain.
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("evolution proposal %s panic: %v", p.ID, r)
-			h.failProposal(p, fmt.Sprintf("提案任务异常：%v", r))
+			h.failProposal(p, fmt.Sprintf("proposal task panicked: %v", r))
 		}
 	}()
 	select {
 	case h.jobs <- struct{}{}:
 		defer func() { <-h.jobs }()
 	case <-ctx.Done():
-		h.failProposal(p, "提案排队超时")
+		h.failProposal(p, "proposal queue timed out")
 		return
 	}
 	current, exists := h.repo.EvoProposal(p.ID)
@@ -161,13 +161,13 @@ func (h *evolutionHandlers) runProposalJob(p domain.EvoProposal, finding domain.
 	p = current
 	asset, ok := h.loadAsset(p.AssetKind, p.AssetID)
 	if !ok {
-		h.failProposal(p, "资产已删除")
+		h.failProposal(p, "asset deleted")
 		return
 	}
 	plans := h.planReplays(p, finding, asset)
 	for _, plan := range plans {
 		if err := h.engine.ValidateEvolutionReplay(plan.Run); err != nil {
-			h.failProposal(p, "样本 "+plan.Run.ID+" 不可回放："+err.Error())
+			h.failProposal(p, "sample "+plan.Run.ID+" cannot be replayed: "+err.Error())
 			return
 		}
 	}
@@ -179,13 +179,13 @@ func (h *evolutionHandlers) runProposalJob(p domain.EvoProposal, finding domain.
 		}
 	}
 	if len(evidence) == 0 {
-		h.failProposal(p, "没有可回放的样本（样本运行可能已删除、仍在运行，或不属于可回放的 LOOP）")
+		h.failProposal(p, "no replayable samples (the sample runs may be deleted, still running, or not part of a replayable LOOP)")
 		return
 	}
 	system, prompt := evolution.BuildImproverPrompt(asset.Kind, asset.Name, asset.Content, finding, evidence, h.experienceLines(p))
 	raw, err := currentEvoImprove()(ctx, p, system, prompt, user)
 	if err != nil {
-		h.failProposal(p, "改进器调用失败："+err.Error())
+		h.failProposal(p, "improver call failed: "+err.Error())
 		return
 	}
 	candidate, err := evolution.ParseCandidate(raw)
@@ -194,11 +194,11 @@ func (h *evolutionHandlers) runProposalJob(p domain.EvoProposal, finding domain.
 		return
 	}
 	if err := evolution.StaticCheck(asset.Content, candidate.Content); err != nil {
-		h.failProposal(p, "静态检查未通过："+err.Error())
+		h.failProposal(p, "static check failed: "+err.Error())
 		return
 	}
 	if latest, ok := h.loadAsset(p.AssetKind, p.AssetID); !ok || domain.ContentHash(latest.Content) != p.BaseHash {
-		h.failProposal(p, "生成期间资产被修改过，请重新生成")
+		h.failProposal(p, "the asset was modified during generation; regenerate")
 		return
 	}
 	if current, ok := h.repo.EvoProposal(p.ID); ok {
@@ -332,7 +332,7 @@ func (h *evolutionHandlers) experienceLines(p domain.EvoProposal) []string {
 		if prior.AssetKind != p.AssetKind || prior.ID == p.ID {
 			continue
 		}
-		lines = append(lines, "[有效经验] "+prior.Title+"："+domain.TrimEvoText(prior.Rationale, 180))
+		lines = append(lines, "[Proven lesson] "+prior.Title+": "+domain.TrimEvoText(prior.Rationale, 180))
 		if len(lines) >= 4 {
 			break
 		}
@@ -340,14 +340,14 @@ func (h *evolutionHandlers) experienceLines(p domain.EvoProposal) []string {
 	negCount := 0
 	addNegative := func(prior domain.EvoProposal) bool {
 		reason := firstNonEmpty(prior.DecisionNote, prior.Summary.Verdict, prior.Error)
-		if strings.TrimSpace(reason) == "" || strings.TrimSpace(prior.Title) == "" || strings.HasPrefix(prior.Title, "提案生成失败") {
+		if strings.TrimSpace(reason) == "" || strings.TrimSpace(prior.Title) == "" || strings.HasPrefix(prior.Title, "提案生成失败") || strings.HasPrefix(prior.Title, "Proposal generation failed") { // i18n:zh-compat (titles stored before the English default)
 			return false
 		}
 		body := prior.Title
 		if r := strings.TrimSpace(prior.Rationale); r != "" {
-			body += "（" + domain.TrimEvoText(r, 90) + "）"
+			body += " (" + domain.TrimEvoText(r, 90) + ")"
 		}
-		lines = append(lines, "[避免重复失败] "+body+" -> 未通过/被打回原因："+domain.TrimEvoText(reason, 120))
+		lines = append(lines, "[Avoid repeating] "+body+" -> failed or sent back because: "+domain.TrimEvoText(reason, 120))
 		negCount++
 		return negCount >= 3
 	}
@@ -428,14 +428,14 @@ func (h *evolutionHandlers) refineProposalJob(p domain.EvoProposal, prevReplays 
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("evolution proposal %s refine panic: %v", p.ID, r)
-			h.failProposal(p, fmt.Sprintf("反思修正任务异常：%v", r))
+			h.failProposal(p, fmt.Sprintf("reflection task panicked: %v", r))
 		}
 	}()
 	select {
 	case h.jobs <- struct{}{}:
 		defer func() { <-h.jobs }()
 	case <-ctx.Done():
-		h.failProposal(p, "反思修正排队超时")
+		h.failProposal(p, "reflection queue timed out")
 		return
 	}
 	current, exists := h.repo.EvoProposal(p.ID)
@@ -445,16 +445,16 @@ func (h *evolutionHandlers) refineProposalJob(p domain.EvoProposal, prevReplays 
 	p = current
 	asset, ok := h.loadAsset(p.AssetKind, p.AssetID)
 	if !ok {
-		h.failProposal(p, "资产已删除")
+		h.failProposal(p, "asset deleted")
 		return
 	}
 	if domain.ContentHash(asset.Content) != p.BaseHash {
-		h.failProposal(p, "反思修正期间资产被修改过，请重新生成")
+		h.failProposal(p, "the asset was modified during reflection; regenerate")
 		return
 	}
 	finding, ok := h.repo.EvoFinding(p.FindingID)
 	if !ok {
-		h.failProposal(p, "原始诊断问题不存在，无法继续反思修正")
+		h.failProposal(p, "the original finding no longer exists, so reflection cannot continue")
 		return
 	}
 
@@ -543,18 +543,18 @@ func (h *evolutionHandlers) refineProposalJob(p domain.EvoProposal, prevReplays 
 		critiques = append(critiques, c)
 	}
 	if len(plans) == 0 {
-		h.failProposal(p, "反思修正缺少可回放样本")
+		h.failProposal(p, "reflection has no replayable samples")
 		return
 	}
 
 	hiddenNote := ""
 	if hiddenTotal > 0 {
-		hiddenNote = fmt.Sprintf("隐藏留出/回归集共 %d 条：修好 %d，回归 %d", hiddenTotal, hiddenFixed, hiddenRegressed)
+		hiddenNote = fmt.Sprintf("Hidden holdout/regression set: %d total, %d fixed, %d regressed", hiddenTotal, hiddenFixed, hiddenRegressed)
 		if hiddenTokCount > 0 && hiddenBeforeTok > 0 {
 			deltaPct := (float64(hiddenAfterTok-hiddenBeforeTok) / float64(hiddenBeforeTok)) * 100.0
-			hiddenNote += fmt.Sprintf("，平均 Token 变化 %+.1f%%", deltaPct)
+			hiddenNote += fmt.Sprintf(", average token change %+.1f%%", deltaPct)
 		}
-		hiddenNote += "。"
+		hiddenNote += "."
 	}
 
 	prevCandidate := p.CandidateContent
@@ -569,24 +569,24 @@ func (h *evolutionHandlers) refineProposalJob(p domain.EvoProposal, prevReplays 
 	)
 	raw, err := currentEvoImprove()(ctx, p, system, prompt, user)
 	if err != nil {
-		h.failProposal(p, "反思修正调用失败："+err.Error())
+		h.failProposal(p, "reflection call failed: "+err.Error())
 		return
 	}
 	candidate, err := evolution.ParseCandidate(raw)
 	if err != nil {
-		h.failProposal(p, "反思修正输出无效："+err.Error())
+		h.failProposal(p, "reflection output is invalid: "+err.Error())
 		return
 	}
 	if err := evolution.StaticCheck(asset.Content, candidate.Content); err != nil {
-		h.failProposal(p, "反思修正静态检查未通过："+err.Error())
+		h.failProposal(p, "reflection static check failed: "+err.Error())
 		return
 	}
 	if strings.TrimSpace(candidate.Content) == strings.TrimSpace(prevCandidate) {
-		h.failProposal(p, "反思修正未能产出与上轮不同的候选正文："+prevVerdict)
+		h.failProposal(p, "reflection did not produce a candidate different from the previous round: "+prevVerdict)
 		return
 	}
 	if latest, ok := h.loadAsset(p.AssetKind, p.AssetID); !ok || domain.ContentHash(latest.Content) != p.BaseHash {
-		h.failProposal(p, "反思修正期间资产被修改过，请重新生成")
+		h.failProposal(p, "the asset was modified during reflection; regenerate")
 		return
 	}
 	if current, ok := h.repo.EvoProposal(p.ID); ok {
@@ -596,7 +596,7 @@ func (h *evolutionHandlers) refineProposalJob(p domain.EvoProposal, prevReplays 
 		p = current
 	}
 	if err := h.repo.DeleteEvoReplays(p.ID); err != nil {
-		h.failProposal(p, "清理上轮回放记录失败："+err.Error())
+		h.failProposal(p, "failed to clear the previous round of replay records: "+err.Error())
 		return
 	}
 	p.Title, p.Rationale, p.CandidateContent = candidate.Title, candidate.Rationale, candidate.Content
@@ -646,7 +646,7 @@ func (h *evolutionHandlers) startReplay(p domain.EvoProposal, plan evolution.Sam
 	if err != nil {
 		replay.Status = "error"
 		replay.Outcome = domain.EvoOutcomeBlocked
-		replay.Error = "回放启动失败：" + err.Error()
+		replay.Error = "replay failed to start: " + err.Error()
 		replay.FinishedAt = time.Now().UTC()
 	} else {
 		replay.RunID = run.ID
@@ -656,7 +656,7 @@ func (h *evolutionHandlers) startReplay(p domain.EvoProposal, plan evolution.Sam
 		current, exists := h.repo.EvoProposal(p.ID)
 		if !exists || current.Status != domain.EvoProposalValidating {
 			_ = h.engine.Cancel(run.ID)
-			blockReplay(&replay, time.Now().UTC(), "提案已结束，回放已停止")
+			blockReplay(&replay, time.Now().UTC(), "proposal ended; replay stopped")
 		}
 	}
 	if err := h.repo.PutEvoReplay(replay); err != nil {
@@ -688,7 +688,7 @@ func (h *evolutionHandlers) sweepReplays(now time.Time) {
 	}()
 	for _, p := range h.repo.EvoProposals("", 100, domain.EvoProposalDrafting) {
 		if now.Sub(p.UpdatedAt) > evoProposalJobTimeout+time.Minute {
-			h.failProposal(p, "提案生成已超时或执行进程已中断，请手动重试")
+			h.failProposal(p, "proposal generation timed out or the process was interrupted; retry manually")
 		}
 	}
 	for _, p := range h.repo.EvoProposals("", 100, domain.EvoProposalValidating) {
@@ -751,7 +751,7 @@ func (h *evolutionHandlers) assetRework(run domain.Run, asset evoAsset) string {
 			continue
 		}
 		if target := run.Nodes[node.RejectTo]; target != nil && target.ReworkCount > 0 {
-			return fmt.Sprintf("「%s」按新正文打回「%s」返工 %d 次后通过", evoNodeName(run, id), evoNodeName(run, node.RejectTo), target.ReworkCount)
+			return fmt.Sprintf("\"%s\" sent \"%s\" back for rework %d time(s) under the new text, then passed", evoNodeName(run, id), evoNodeName(run, node.RejectTo), target.ReworkCount)
 		}
 	}
 	return ""
@@ -781,7 +781,7 @@ func (h *evolutionHandlers) autoApproveReplayGates(r *domain.EvoReplay, run doma
 		if src := source.Nodes[id]; src == nil || src.Status != "succeeded" {
 			continue
 		}
-		note := "进化回放自动确认：原运行在此节点已继续执行。请沿用需求中的信息和常规默认做法继续，不要再等待人工补充。"
+		note := "Evolution replay auto-confirmation: the original run already continued past this step. Carry on with the information in the requirement and the usual defaults; do not wait for manual input."
 		if err := h.engine.Approve(run.ID, id, note); err != nil {
 			log.Printf("evolution replay %s auto-approve %s: %v", r.ID, id, err)
 			continue
@@ -810,7 +810,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 	if len(replays) < p.ExpectedReplays {
 		if now.Sub(p.UpdatedAt) > timeout {
 			p.Status = domain.EvoProposalFailed
-			p.Error = "回放样本未全部创建，已超时停止"
+			p.Error = "not all replay samples were created; stopped after timeout"
 			h.failProposal(p, p.Error)
 		}
 		return p
@@ -824,12 +824,12 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 		switch {
 		case r.RunID == "":
 			if now.Sub(r.StartedAt) > evoReplayStartGrace {
-				blockReplay(r, now, "回放没有启动")
+				blockReplay(r, now, "replay did not start")
 			}
 		default:
 			run, ok := h.repo.RunState(r.RunID)
 			if !ok {
-				blockReplay(r, now, "回放运行已被删除")
+				blockReplay(r, now, "replay run was deleted")
 				break
 			}
 			r.Status = run.Status
@@ -838,7 +838,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 				r.ReplayMeasurements = evoReplayMeasurements(run, r.ReusedNodes)
 				r.FinishedAt = now
 				if run.Status == "cancelled" {
-					blockReplay(r, now, firstNonEmpty(r.Error, "回放运行被取消"))
+					blockReplay(r, now, firstNonEmpty(r.Error, "replay run was cancelled"))
 					break
 				}
 				// Layer 2 hard gate: evaluate SOP outcome assertions first.
@@ -852,13 +852,13 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 						if okSrc {
 							srcRep := evolution.EvaluateRunAssertionsForSource(srcRun, r.SourceRunID, sopAssertions)
 							if srcRep.Configured && !srcRep.AllPassed {
-								blockReplay(r, now, "结果验收规则在原运行上同样未通过（请检查规则配置）："+formatFailedAssertionReasons(rep))
+								blockReplay(r, now, "the result acceptance rules also fail on the original run (check the rule configuration): "+formatFailedAssertionReasons(rep))
 								break
 							}
 						}
 						r.Score = 0
 						r.Outcome = domain.EvoOutcomeRegressed
-						r.Error = "结果验收未通过：" + formatFailedAssertionReasons(rep)
+						r.Error = "Result acceptance failed: " + formatFailedAssertionReasons(rep)
 						break
 					}
 				}
@@ -878,7 +878,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 					// the replay output.
 					if node, verdict := h.deliberateAssetVerdict(run, asset); node != "" {
 						r.Outcome = domain.EvoOutcomeChanged
-						r.Error = "「" + node + "」按新正文给出阻断结论：" + domain.TrimEvoText(verdict, 160)
+						r.Error = "\"" + node + "\" gave a blocking verdict under the new text: " + domain.TrimEvoText(verdict, 160)
 					} else if note := h.assetRework(run, asset); note != "" && run.Status == "succeeded" {
 						r.Outcome = domain.EvoOutcomeChanged
 						r.Error = note
@@ -897,7 +897,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 						r.FinishedAt = now
 						r.WaitingSince = time.Time{}
 						r.Outcome = domain.EvoOutcomeChanged
-						r.Error = "「" + node + "」按新正文返工后仍给出阻断结论：" + domain.TrimEvoText(verdict, 160)
+						r.Error = "\"" + node + "\" still gave a blocking verdict after rework under the new text: " + domain.TrimEvoText(verdict, 160)
 						break
 					}
 				}
@@ -911,14 +911,14 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 					r.WaitingSince = now
 				} else if now.Sub(r.WaitingSince) > grace {
 					_ = h.engine.Cancel(run.ID)
-					blockReplay(r, now, "回放停在人工节点超过 "+grace.String()+"，已停止")
+					blockReplay(r, now, "replay stayed at a manual step for more than "+grace.String()+"; stopped")
 				}
 				break
 			}
 			r.WaitingSince = time.Time{}
 			if !r.StartedAt.IsZero() && now.Sub(r.StartedAt) > timeout {
 				_ = h.engine.Cancel(run.ID)
-				blockReplay(r, now, "回放超过 "+timeout.String()+"，已停止")
+				blockReplay(r, now, "replay exceeded "+timeout.String()+"; stopped")
 			}
 		}
 		if before.Status != r.Status || before.Outcome != r.Outcome || !before.WaitingSince.Equal(r.WaitingSince) {
@@ -942,7 +942,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 			strings.TrimSpace(p.FindingID) != "" {
 			if budget := h.projectBudgetStatus(p.ProjectID, now); budget.Exceeded {
 				p.Status = domain.EvoProposalFailed
-				p.Error = summary.Verdict + "（" + budget.Reason + "，已跳过自动反思修正）"
+				p.Error = summary.Verdict + " (" + budget.Reason + "; automatic reflection skipped)"
 			} else if actor, model, ok := h.resolveRefineActor(p); ok {
 				p.Model = model
 				p.RefineHistory = append(p.RefineHistory, domain.EvoRefineAttempt{
@@ -989,7 +989,7 @@ func (h *evolutionHandlers) sweepProposal(p domain.EvoProposal, now time.Time) d
 			if allowed, reason := h.proposalAllowsAutoRelease(p); !allowed {
 				p.AutoReleaseBlocked = reason
 				_ = h.repo.PutEvoProposal(p)
-			} else if started, err := h.startCanary(p, asset, 0, 0, 0, "L3 自动开始试用", true); err == nil {
+			} else if started, err := h.startCanary(p, asset, 0, 0, 0, "L3 trial started automatically", true); err == nil {
 				p = started
 			} else {
 				log.Printf("evolution proposal %s auto trial: %v", p.ID, err)
@@ -1015,7 +1015,7 @@ func (h *evolutionHandlers) cancelReplays(p domain.EvoProposal) {
 		if r.RunID != "" {
 			_ = h.engine.Cancel(r.RunID)
 		}
-		blockReplay(&r, now, "提案已打回，回放已停止")
+		blockReplay(&r, now, "proposal sent back; replay stopped")
 		_ = h.repo.PutEvoReplay(r)
 	}
 }
@@ -1027,7 +1027,7 @@ func (h *evolutionHandlers) releaseProposal(p domain.EvoProposal, asset evoAsset
 		return p, err
 	}
 	if p.Status == domain.EvoProposalCanary && (p.Canary == nil || p.Canary.Status != domain.EvoCanaryPassed) {
-		return p, evoConflict("灰度尚未通过，不能发布")
+		return p, evoConflict("the canary has not passed, so it cannot be released")
 	}
 	watchMinRuns := evolution.DefaultWatchMinRuns
 	if sopRuns := h.proposalSOPWatchHealthyRuns(p); sopRuns > 0 && sopRuns < watchMinRuns {

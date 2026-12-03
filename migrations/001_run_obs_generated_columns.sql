@@ -1,18 +1,23 @@
--- 001: run 观测表的 MySQL 生成列基线
+-- 001: MySQL generated-column baseline for the run observability tables
 --
--- 背景：run_telemetry / run_logs 的事件体整体存 JSON payload，但运行详情的
--- 遥测筛选（internal/repo/runs.go adapterSQLFilter）与分析 coverage 聚合
--- （internal/repo/analytics.go queryAnalyticsCoverage）在 MySQL 上直接引用
--- 生成列 adapter / level。历史上由启动时自动执行的 migrations/schema.sql
--- 创建；2026-09 整改（迁移移出启动路径）后基线需手动执行，故落成此脚本。
+-- Background: run_telemetry / run_logs store the whole event body as a JSON
+-- payload, but the run-detail telemetry filter (adapterSQLFilter in
+-- internal/repo/runs.go) and the analytics coverage aggregation
+-- (queryAnalyticsCoverage in internal/repo/analytics.go) reference the
+-- generated columns adapter / level directly on MySQL. They used to be created
+-- by migrations/schema.sql, which ran automatically at startup; after the
+-- 2026-09 cleanup (migrations moved off the startup path) the baseline has to
+-- be applied by hand, hence this script.
 --
--- 说明：
--- - 仅 MySQL 需要；sqlite/内存测试走代码内 JSON 解析兜底（isMySQL() 分支）。
--- - STORED 生成列在大表上新增会触发表重建，请由运维选择窗口执行。
--- - MySQL 8.0 不支持 ADD COLUMN IF NOT EXISTS，本脚本不可重复执行；
---   可先查 information_schema.columns 确认列不存在再执行。
--- - gorm AutoMigrate 不感知本脚本：已建库后再执行本脚本即可，AutoMigrate
---   不会删除已存在的生成列。
+-- Notes:
+-- - MySQL only; sqlite and in-memory tests fall back to in-code JSON parsing
+--   (the isMySQL() branch).
+-- - Adding a STORED generated column to a large table rebuilds the table, so
+--   pick a maintenance window.
+-- - MySQL 8.0 has no ADD COLUMN IF NOT EXISTS, so this script cannot be re-run;
+--   check information_schema.columns first to confirm the columns are missing.
+-- - gorm AutoMigrate does not know about this script: run it after the database
+--   exists; AutoMigrate never drops existing generated columns.
 
 ALTER TABLE run_telemetry
   ADD COLUMN adapter VARCHAR(255)

@@ -35,9 +35,9 @@ func TestRunExecutionDurationSumsNodeTime(t *testing.T) {
 		UpdatedAt: created.Add(6 * time.Hour),
 		Nodes: map[string]*domain.NodeRun{
 			"analyze": {StartedAt: created.Add(time.Hour), FinishedAt: created.Add(70 * time.Minute)},
-			// 缺少结束时间的节点不计入执行耗时。
+			// A node with no end time is not counted in execution time.
 			"running": {StartedAt: created.Add(2 * time.Hour)},
-			// 倒挂时间戳的节点同样跳过。
+			// A node with inverted timestamps is skipped as well.
 			"broken": {StartedAt: created.Add(3 * time.Hour), FinishedAt: created.Add(2 * time.Hour)},
 			"close":  {StartedAt: created.Add(4 * time.Hour), FinishedAt: created.Add(4*time.Hour + 5*time.Minute)},
 		},
@@ -47,7 +47,7 @@ func TestRunExecutionDurationSumsNodeTime(t *testing.T) {
 	if got != want {
 		t.Fatalf("execution duration=%d want %d", got, want)
 	}
-	// 执行耗时只累加节点耗时，因此明显小于端到端墙钟。
+	// Execution time only sums node durations, so it is clearly smaller than the end-to-end wall clock.
 	if wall := runDuration(run, created.Add(6*time.Hour)); wall <= got {
 		t.Fatalf("wall duration=%d should exceed execution duration=%d", wall, got)
 	}
@@ -63,7 +63,7 @@ func TestRunWaitDurationExcludesExecution(t *testing.T) {
 			"work": {StartedAt: created.Add(2 * time.Hour), FinishedAt: lastFinished},
 		},
 	}
-	// 等待 2 小时 + 执行 1 小时 = 端到端 3 小时。
+	// Waiting 2 hours + executing 1 hour = 3 hours end to end.
 	if got, want := runExecutionDuration(run), int64(time.Hour/time.Millisecond); got != want {
 		t.Fatalf("execution duration=%d want %d", got, want)
 	}
@@ -97,7 +97,7 @@ func TestUsageCostKnown(t *testing.T) {
 	if usageCostKnown(domain.TokenUsage{CostStatus: "unknown", CostUSD: 1}) {
 		t.Fatal("explicit unknown should stay unknown even with amount")
 	}
-	// 旧数据没有 costStatus：有金额视为已识别，零金额视为未识别。
+	// Legacy data has no costStatus: a non-zero amount counts as identified, a zero amount as unidentified.
 	if !usageCostKnown(domain.TokenUsage{CostUSD: 0.5}) {
 		t.Fatal("legacy usage with amount should be known")
 	}

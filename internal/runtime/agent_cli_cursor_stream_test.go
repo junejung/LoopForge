@@ -58,7 +58,7 @@ func cursorVisibleText(lines []string) (deltas, blocks []string, result string) 
 }
 
 func TestCursorStreamDropsAutoRouteNoticeAndRepeatedProgress(t *testing.T) {
-	sentence := "我先查看截图内容，确认你说的「不能展开」具体指哪一处，再给你简短回复。"
+	sentence := "I'll look at the screenshot first to see what you mean by \"can't expand\", then give you a short reply."
 	route := "> Auto routed to GPT-5.6 Luna"
 	accumulated := sentence + route + "\n" + sentence
 	lines := translateCursor(
@@ -84,34 +84,34 @@ func TestCursorStreamDropsAutoRouteNoticeAndRepeatedProgress(t *testing.T) {
 
 func TestCursorStreamKeepsRepeatedTokensThatAreNotAToolFlush(t *testing.T) {
 	lines := translateCursor(
-		cursorPartial("哈", 1),
-		cursorPartial("哈", 2),
+		cursorPartial("ha", 1),
+		cursorPartial("ha", 2),
 		cursorPartial("!", 3),
 	)
 	deltas, _, _ := cursorVisibleText(lines)
-	if strings.Join(deltas, "") != "哈哈!" {
+	if strings.Join(deltas, "") != "haha!" {
 		t.Fatalf("deltas = %#v", deltas)
 	}
 }
 
 func TestCursorStreamKeepsIncrementsThatStartWithTheBuffer(t *testing.T) {
 	lines := translateCursor(
-		cursorPartial("哈", 1),
-		cursorPartial("哈哈", 2),
-		cursorPartial("！", 3),
+		cursorPartial("ha", 1),
+		cursorPartial("haha", 2),
+		cursorPartial("!", 3),
 	)
 	deltas, _, _ := cursorVisibleText(lines)
-	if strings.Join(deltas, "") != "哈哈哈！" {
+	if strings.Join(deltas, "") != "hahaha!" {
 		t.Fatalf("deltas = %#v", deltas)
 	}
 }
 
 func TestCursorStreamKeepsRepeatedLinesAwayFromAutoRouteNotice(t *testing.T) {
-	text := "输出如下：\n```\nOK\nOK\n```\n日志里如果看到 `Auto routed to` 只是普通说明。"
+	text := "Output follows:\n```\nOK\nOK\n```\nIf the log shows `Auto routed to`, it is just a plain note."
 	lines := translateCursor(
-		cursorPartial("输出如下：\n```\nOK\n", 1),
+		cursorPartial("Output follows:\n```\nOK\n", 1),
 		cursorPartial("OK\n```\n", 2),
-		cursorPartial("日志里如果看到 `Auto routed to` 只是普通说明。", 3),
+		cursorPartial("If the log shows `Auto routed to`, it is just a plain note.", 3),
 		fmt.Sprintf(`{"type":"result","is_error":false,"result":%q}`, text),
 	)
 	deltas, _, result := cursorVisibleText(lines)
@@ -124,6 +124,7 @@ func TestCursorStreamKeepsRepeatedLinesAwayFromAutoRouteNotice(t *testing.T) {
 }
 
 func TestCursorStreamKeepsRepeatedLinesAfterTheRouteRepeat(t *testing.T) {
+	// i18n:zh-fixture notice glued after a full-width full stop, as Cursor prints it for Chinese replies
 	text := "进度。> Auto routed to GPT-5.6 Luna\n进度。\nOK\nOK"
 	if got := stripCursorAutoRoute(text); got != "进度。\nOK\nOK" {
 		t.Fatalf("strip = %q", got)
@@ -131,26 +132,26 @@ func TestCursorStreamKeepsRepeatedLinesAfterTheRouteRepeat(t *testing.T) {
 }
 
 func TestCursorStreamDropsSplitNoticeAndRepeat(t *testing.T) {
-	sentence := "我先查看截图内容，再回复。"
+	sentence := "I'll look at the screenshot first, then reply."
 	lines := translateCursor(
 		cursorPartial(sentence, 1),
 		cursorPartial("> Auto rou", 2),
 		cursorPartial("ted to GPT-5.6 Luna\n", 3),
-		cursorPartial("我先查看", 4),
-		cursorPartial("截图内容，再回复。", 5),
-		cursorPartial("\n下一步。", 6),
+		cursorPartial("I'll look at", 4),
+		cursorPartial(" the screenshot first, then reply.", 5),
+		cursorPartial("\nNext step.", 6),
 	)
 	deltas, _, _ := cursorVisibleText(lines)
-	if got := strings.Join(deltas, ""); got != sentence+"\n下一步。" {
+	if got := strings.Join(deltas, ""); got != sentence+"\nNext step." {
 		t.Fatalf("deltas = %#v", deltas)
 	}
 }
 
 func TestCursorStreamKeepsProseAroundAutoRouteWords(t *testing.T) {
 	for _, text := range []string{
-		"比较 a > Auto routed to b 的情况",
-		"说明：\nAuto routed to the fallback model when quota is exhausted.\n结束",
-		"路由会显示 > Auto routed to GPT-5 这样的提示，然后继续。",
+		"Compare a > Auto routed to b, which is a different case",
+		"Note:\nAuto routed to the fallback model when quota is exhausted.\nEnd",
+		"The router prints > Auto routed to GPT-5 as a hint, then carries on.",
 	} {
 		if got := stripCursorAutoRoute(text); got != text {
 			t.Errorf("strip(%q) = %q", text, got)
@@ -168,6 +169,7 @@ func TestCursorStreamKeepsProseAroundAutoRouteWords(t *testing.T) {
 
 func TestCursorRouteFilterStreamsLikeStrip(t *testing.T) {
 	for _, text := range []string{
+		// i18n:zh-fixture notice glued after a full-width full stop
 		"进度。> Auto routed to GPT-5.6 Luna\n进度。\nOK\nOK",
 		"A\n\n> Auto routed to Grok 4.7\n\n\nA\nB",
 		"A\nAuto routed to Claude 4.5 Sonnet\n\nB\n",
@@ -191,7 +193,7 @@ func TestCursorRouteFilterStreamsLikeStrip(t *testing.T) {
 }
 
 func TestCursorStreamKeepsProseThatMentionsAutoRoute(t *testing.T) {
-	text := "请解释 Auto routed to 这句提示是什么意思"
+	text := "Explain what Auto routed to means in this hint?"
 	lines := translateCursor(cursorPartial(text, 1))
 	deltas, _, _ := cursorVisibleText(lines)
 	if strings.Join(deltas, "") != text {

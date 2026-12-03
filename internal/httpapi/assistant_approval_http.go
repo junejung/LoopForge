@@ -129,7 +129,7 @@ func approvalAllowedEgressPrefixes() []netip.Prefix {
 func checkApprovalEgressAddress(address string, allowed []netip.Prefix, plaintextHTTP bool) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return errApprovalPolicyBlocked{msg: fmt.Sprintf("审查接口连接地址无效 %q", address)}
+		return errApprovalPolicyBlocked{msg: fmt.Sprintf("invalid review endpoint address %q", address)}
 	}
 	ip := ap.Addr().Unmap()
 	for _, prefix := range allowed {
@@ -138,10 +138,10 @@ func checkApprovalEgressAddress(address string, allowed []netip.Prefix, plaintex
 		}
 	}
 	if !approvalIsPublicIP(ip) {
-		return errApprovalPolicyBlocked{msg: fmt.Sprintf("审查接口不允许访问私有或本地地址 %s（如需访问内网网关，请配置 %s）", ip, approvalEgressAllowCIDRsEnv)}
+		return errApprovalPolicyBlocked{msg: fmt.Sprintf("the review endpoint may not access private or local address %s (to reach an internal gateway, set %s)", ip, approvalEgressAllowCIDRsEnv)}
 	}
 	if plaintextHTTP {
-		return errApprovalPolicyBlocked{msg: fmt.Sprintf("审查接口对公网地址 %s 仅允许使用 https://（如需通过 http:// 访问内网网关，请配置 %s）", ip, approvalEgressAllowCIDRsEnv)}
+		return errApprovalPolicyBlocked{msg: fmt.Sprintf("the review endpoint only allows https:// for public address %s (to reach an internal gateway over http://, set %s)", ip, approvalEgressAllowCIDRsEnv)}
 	}
 	return nil
 }
@@ -485,7 +485,7 @@ func postApprovalHTTP(ctx context.Context, target approvalHTTPTarget, payload ma
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			resp.Body.Close()
-			return nil, resp.StatusCode, errApprovalPolicyBlocked{msg: fmt.Sprintf("审查接口返回重定向 HTTP %d，已拒绝跟随跳转", resp.StatusCode)}
+			return nil, resp.StatusCode, errApprovalPolicyBlocked{msg: fmt.Sprintf("the review endpoint returned redirect HTTP %d; refusing to follow it", resp.StatusCode)}
 		}
 		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 		resp.Body.Close()

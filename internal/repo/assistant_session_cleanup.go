@@ -9,6 +9,7 @@ import (
 
 // scheduledAssistantTitlePrefix is how scheduled conversations were named
 // before the source column existed.
+// i18n:zh-compat persisted title prefix, also matched by chatbot/src/session-history.js and migration 021.
 const scheduledAssistantTitlePrefix = "定时 · "
 
 // ListAssistantSessionsBySource returns conversation metadata for one source

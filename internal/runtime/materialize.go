@@ -525,19 +525,19 @@ func mcpUsageHint(servers []domain.MCPServerDefinition) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("## MCP 怎么用\n\n")
-	b.WriteString("本节点的平台 MCP 配置已按 Agent allowlist 严格注入：")
-	b.WriteString(strings.Join(ids, "、"))
-	b.WriteString("。别名：gongfeng-delivery=gongfeng。\n")
-	b.WriteString("这些 MCP 已写入 `--mcp-config .agentflow/config/<agent>/mcp.json`，会以原生工具出现（名称常为 mcp__<server>__*）。直接调原生工具。HTTP MCP 禁止用 curl 打网关，禁止 Bash mcporter：JSON body 容易丢，参数会被静默截断。\n")
+	b.WriteString("## How to use MCP\n\n")
+	b.WriteString("The platform MCP configuration for this node is injected strictly according to the Agent allowlist: ")
+	b.WriteString(strings.Join(ids, ", "))
+	b.WriteString(". Alias: gongfeng-delivery=gongfeng.\n")
+	b.WriteString("These MCP servers are written to `--mcp-config .agentflow/config/<agent>/mcp.json` and appear as native tools (names usually mcp__<server>__*). Call the native tools directly. For HTTP MCP, do not hit the gateway with curl and do not use Bash mcporter: the JSON body is easily lost and arguments get silently truncated.\n")
 	if hasGongfeng {
-		b.WriteString("\n### 工蜂：看 MR / Checkers\n")
-		b.WriteString("真值是 commit status，不是审查报告是否 SUCCESS。\n")
-		b.WriteString("1. 读 mr-body.md，记下 project（group/repo）、iid、head SHA。\n")
-		b.WriteString("2. 原生 `get_commit_combined_status`（sha=当前 HEAD）。这是 Checkers 列表。轮询最多 20 轮、间隔 90s，直到应等项终态。\n")
-		b.WriteString("3. 失败项再 `search_merge_request_notes` 翻页对齐建议；`get_review_intelligent_result` 只表示审查意见，**不等于** MR审查 pipeline 绿。\n")
-		b.WriteString("4. 创建 MR 用 `create_merge_request`；更新已有本轮 MR 才 `update_merge_request`；讨论区回评用 `create_merge_request_note`。\n")
-		b.WriteString("自动代码审查类检查失败若是 401 / no permission 等鉴权错误且没有代码审查结论，记 SKIP_INFRA，不要当成业务缺陷打回。\n")
+		b.WriteString("\n### Gongfeng: checking an MR / Checkers\n")
+		b.WriteString("The source of truth is the commit status, not whether the review report says SUCCESS.\n")
+		b.WriteString("1. Read mr-body.md and note the project (group/repo), iid and head SHA.\n")
+		b.WriteString("2. Call the native `get_commit_combined_status` (sha=current HEAD). This is the Checkers list. Poll for up to 20 rounds at 90s intervals until the expected items reach a final state.\n")
+		b.WriteString("3. For failed items, page through `search_merge_request_notes` to line up the suggestions; `get_review_intelligent_result` only reports review comments and does **not** mean the MR review pipeline is green.\n")
+		b.WriteString("4. Use `create_merge_request` to create an MR; call `update_merge_request` only to update this round's existing MR; reply in the discussion with `create_merge_request_note`.\n")
+		b.WriteString("If an automated code-review check fails with an authentication error such as 401 / no permission and there is no code-review conclusion, record SKIP_INFRA; do not send it back as a business defect.\n")
 	}
 	return b.String()
 }

@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-var ErrBusinessAssignmentForbidden = errors.New("项目 Owner 或归属已变化，当前用户不能设置首次归属")
+var ErrBusinessAssignmentForbidden = errors.New("the project Owner or assignment changed; the current user cannot set the initial assignment")
 
-var ErrBusinessAssignmentConflict = errors.New("项目归属已变化，请刷新后重试")
+var ErrBusinessAssignmentConflict = errors.New("the project assignment changed; refresh and retry")
 
 // SetProjectBusinessDomain atomically validates the active target and records a compare-and-swap assignment.
 func (r *ProjectsRepo) SetProjectBusinessDomain(projectID, expectedID, targetID string, actorID int64, reason string, ownerOnly bool) error {
@@ -34,7 +34,7 @@ func (r *ProjectsRepo) SetProjectBusinessDomain(projectID, expectedID, targetID 
 				return err
 			}
 			if !target.Active {
-				return errors.New("已停用的业务域不能接收项目")
+				return errors.New("a disabled business domain cannot receive projects")
 			}
 		}
 		now := time.Now().UTC()

@@ -127,7 +127,7 @@ func injectBuildCommit(html string) string {
 	// The CSP allows style-src 'unsafe-inline' and forbids inline scripts.
 	label := fmt.Sprintf(
 		`<style>.loopforge-build{position:fixed;right:12px;bottom:8px;z-index:35;margin:0;font:11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.02em;color:#7c7c82;user-select:text}</style><span class="loopforge-build" title="%s">%s</span></body>`,
-		htmlpkg.EscapeString("镜像版本 "+full),
+		htmlpkg.EscapeString("Image version "+full),
 		htmlpkg.EscapeString(short),
 	)
 	return strings.Replace(html, "</body>", label, 1)
@@ -168,8 +168,8 @@ func studioFileServer(static fs.FS) http.Handler {
 			return
 		}
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/vscode.html" {
-			// 每次请求实时读取并重新计算版本哈希，
-			// 保证前端文件修改后无需重启服务即可生效。
+			// Read and recompute the version hash on every request, so edits to the
+			// front-end files take effect without restarting the server.
 			name := "index.html"
 			if r.URL.Path == "/vscode.html" {
 				name = "vscode.html"
@@ -181,7 +181,8 @@ func studioFileServer(static fs.FS) http.Handler {
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
-			// 显式写状态码：gin 的 NoRoute 预设 404，隐式 WriteHeader 会沿用。
+			// Write the status code explicitly: gin presets 404 for NoRoute, and an
+			// implicit WriteHeader would inherit it.
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(stampStudioIndex(static, raw))
 			return

@@ -42,7 +42,7 @@ var (
 // failed because it was missing. The body selects an engine id, not a package.
 func (h *assistantHandlers) installCLI(c *gin.Context) {
 	if _, ok := h.requestUser(c.Request, true); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后再安装 CLI"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sign in before installing a CLI"})
 		return
 	}
 	var body struct {
@@ -53,7 +53,7 @@ func (h *assistantHandlers) installCLI(c *gin.Context) {
 	}
 	engine := assistantInstallEngine(body.Engine)
 	if !runtime.OnDemandInstallable(engine) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "这个 CLI 不能从对话里安装"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "this CLI cannot be installed from a conversation"})
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")
@@ -90,12 +90,12 @@ func (h *assistantHandlers) installCLI(c *gin.Context) {
 // or reloaded. The button reads this instead of remembering the click locally.
 func (h *assistantHandlers) cliInstallStatus(c *gin.Context) {
 	if _, ok := h.requestUser(c.Request, true); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后再安装 CLI"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sign in before installing a CLI"})
 		return
 	}
 	engine := assistantInstallEngine(c.Query("engine"))
 	if !runtime.OnDemandInstallable(engine) && engine != runtime.AgentCLIZCode {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "这个 CLI 不能从对话里安装"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "this CLI cannot be installed from a conversation"})
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")
@@ -158,7 +158,7 @@ func (h *assistantHandlers) runCLIInstall(engine string, job *cliInstallJob) {
 	if err == nil {
 		job.report(runtime.CLIInstallProgress{Phase: runtime.CLIInstallVerifying})
 		if _, resolveErr := resolveAssistantEngineBin(engine); resolveErr != nil {
-			err = fmt.Errorf("安装结束后，会话仍无法找到 %s 可执行文件", assistantEngineLabel(engine))
+			err = fmt.Errorf("after the install finished, the session still cannot find the %s executable", assistantEngineLabel(engine))
 		}
 	}
 	if err != nil {
@@ -204,7 +204,7 @@ func (h *assistantHandlers) noteCLIInstalled(engine string) {
 }
 
 func assistantCLIInstalledNotice(engine string) string {
-	return assistantEngineLabel(engine) + " 已安装，请重新发送。"
+	return assistantEngineLabel(engine) + " 已安装，请重新发送。" // i18n:zh-compat persisted/wire text matched by chatbot/src/cli-install.jsx and repo.ReplaceInstalledCLIFailure
 }
 
 func assistantInstallEngine(id string) string {

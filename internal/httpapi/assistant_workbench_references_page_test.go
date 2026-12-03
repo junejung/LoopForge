@@ -125,14 +125,14 @@ func TestWorkbenchReferencesTypedLookupNamesOneObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, wf := range []domain.WorkflowDefinition{
-		{ID: "sop-lookup-1", Name: "后端交付 LOOP", ProjectID: "workbench"},
-		{ID: "sop-lookup-2", Name: "别的项目 LOOP", ProjectID: "other"},
+		{ID: "sop-lookup-1", Name: "Backend delivery LOOP", ProjectID: "workbench"},
+		{ID: "sop-lookup-2", Name: "Other project LOOP", ProjectID: "other"},
 	} {
 		if err := h.repo.PutWorkflow(wf); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := h.repo.PutAgent(domain.AgentDefinition{ID: "sop-lookup-1-agent", ProjectID: "workbench", Name: "同名前缀角色"}); err != nil {
+	if err := h.repo.PutAgent(domain.AgentDefinition{ID: "sop-lookup-1-agent", ProjectID: "workbench", Name: "Same-prefix role"}); err != nil {
 		t.Fatal(err)
 	}
 	lookup := func(typ, q string) []domain.AssistantReference {
@@ -149,7 +149,7 @@ func TestWorkbenchReferencesTypedLookupNamesOneObject(t *testing.T) {
 		return out
 	}
 	got := lookup("sop", "sop-lookup-1")
-	if len(got) != 1 || got[0].Type != "sop" || got[0].ID != "sop-lookup-1" || got[0].Name != "后端交付 LOOP" {
+	if len(got) != 1 || got[0].Type != "sop" || got[0].ID != "sop-lookup-1" || got[0].Name != "Backend delivery LOOP" {
 		t.Fatalf("sop lookup = %+v", got)
 	}
 	if got := lookup("sop", "sop-lookup-2"); len(got) != 0 {

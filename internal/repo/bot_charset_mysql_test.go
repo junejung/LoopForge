@@ -45,7 +45,7 @@ func TestBotCharsetMySQLMigration(t *testing.T) {
 	if err := store.DB.Exec("ALTER TABLE bot_interactions CONVERT TO CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci").Error; err != nil {
 		t.Fatal(err)
 	}
-	err = store.SaveBotReply(item, lease, "你好 👋", "")
+	err = store.SaveBotReply(item, lease, "你好 👋", "") // i18n:zh-fixture CJK + emoji exercise the utf8mb3 -> utf8mb4 migration
 	var sqlErr *mysql.MySQLError
 	if !errors.As(err, &sqlErr) || (sqlErr.Number != 1366 && sqlErr.Number != 3988) {
 		t.Fatal("utf8mb3 failure not reproduced", err)
@@ -57,7 +57,7 @@ func TestBotCharsetMySQLMigration(t *testing.T) {
 	if err := store.DB.Exec(string(script)).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveBotReply(item, lease, "你好 👋", ""); err != nil {
+	if err := store.SaveBotReply(item, lease, "你好 👋", ""); err != nil { // i18n:zh-fixture
 		t.Fatal(err)
 	}
 	saved, err := store.BotInteraction(item.ID)

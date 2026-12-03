@@ -203,7 +203,8 @@ type NodeRun struct {
 // for a paused or turn-exhausted node that still carries an earlier
 // decision.
 func (n *NodeRun) Question() string {
-	if n == nil || n.Status != "waiting_approval" || n.Activity != "等待人工确认" || n.GateResult == nil || n.GateResult.Decision != "human" {
+	// i18n:zh-compat older runs persisted the Chinese activity text.
+	if n == nil || n.Status != "waiting_approval" || (n.Activity != "等待人工确认" && n.Activity != "Waiting for human confirmation") || n.GateResult == nil || n.GateResult.Decision != "human" {
 		return ""
 	}
 	return strings.TrimSpace(n.GateResult.ActionRequired)
@@ -260,8 +261,8 @@ type TokenUsage struct {
 	CostUSD          float64 `json:"costUsd"`
 	ReasoningTokens  int64   `json:"reasoningTokens,omitempty"`
 	ContextWindow    int64   `json:"contextWindow,omitempty"`
-	// CostStatus 区分"成本为 0"与"成本未知"：reported（适配器上报）、estimated（按 token 估算）、
-	// unknown（未识别，展示为"未识别"而不是 ¥0）。空值视为 unknown，旧数据向后兼容。
+	// CostStatus tells "cost is 0" apart from "cost is unknown": reported (by the adapter), estimated (from token counts),
+	// unknown (not recognized; shown as "Unrecognized" rather than ¥0). An empty value counts as unknown, which keeps old data compatible.
 	CostStatus string `json:"costStatus,omitempty"`
 	// Marks a platform-priced total so a sum of reported and fallback-priced
 	// invocations is not repriced as though it came from one model call.

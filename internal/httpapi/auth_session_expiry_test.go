@@ -12,11 +12,11 @@ import (
 	"agentflow/internal/domain"
 )
 
-// 回归用例：浏览器会话的 AuthTime 超过 authSessionTTL 后，/api/auth/current 必须
-// 回落到访客身份并清掉过期 Cookie，让前端把用户重新送到 SSO 登录页。
-// 修复前这里会用原始 AuthTime 重新签发 Cookie，形成"Cookie 一直续期、AuthTime
-// 早已过期"的半失效状态：/api/auth/current 报告已登录，受保护接口却一律 401，
-// 用户永久卡在「启动失败：authentication required」页面且无法自愈。
+// Regression: once a browser session's AuthTime is older than authSessionTTL, /api/auth/current must
+// fall back to the guest identity and clear the expired cookie, so the frontend sends the user back to the SSO sign-in page.
+// Before the fix this re-issued the cookie with the original AuthTime, producing a "cookie renewed forever, AuthTime
+// long expired" half-dead state: /api/auth/current reported signed in while protected endpoints always answered 401,
+// leaving the user stuck on the "startup failed: authentication required" page with no way to recover.
 func TestAuthCurrent_ExpiredSessionFallsBackToGuest(t *testing.T) {
 	authClient := auth.NewClient(auth.Config{
 		AppDomain:     "loopforge.example.com",
@@ -58,7 +58,7 @@ func TestAuthCurrent_ExpiredSessionFallsBackToGuest(t *testing.T) {
 		t.Errorf("expected loginUrl so the Studio can bounce the user back to the SSO login page")
 	}
 
-	// 必须清掉过期 Cookie，否则浏览器会一直带着它重试，永远走不到访客分支。
+	// The expired cookie must be cleared, otherwise the browser keeps retrying with it and never reaches the guest branch.
 	cleared := false
 	for _, raw := range rec.Header().Values("Set-Cookie") {
 		if !strings.Contains(raw, authCookieName+"=") {
@@ -73,7 +73,7 @@ func TestAuthCurrent_ExpiredSessionFallsBackToGuest(t *testing.T) {
 	}
 }
 
-// 有效会话必须照旧保持登录，并续签 Cookie（防止修复把正常会话也踢成访客）。
+// A valid session must stay signed in as before and have its cookie renewed (so the fix does not kick normal sessions to guest).
 func TestAuthCurrent_FreshSessionStaysAuthenticated(t *testing.T) {
 	authClient := auth.NewClient(auth.Config{
 		AppDomain:     "loopforge.example.com",
@@ -81,7 +81,7 @@ func TestAuthCurrent_FreshSessionStaysAuthenticated(t *testing.T) {
 	})
 	handler, st := newTestAuthServer(t, authClient)
 
-	if err := st.PutUser(domain.User{LoginName: "fresh_user", ChineseName: "有效会话员"}); err != nil {
+	if err := st.PutUser(domain.User{LoginName: "fresh_user", ChineseName: "Valid Session User"}); err != nil {
 		t.Fatalf("seed user failed: %v", err)
 	}
 
@@ -113,13 +113,13 @@ func TestAuthCurrent_FreshSessionStaysAuthenticated(t *testing.T) {
 	}
 }
 
-// requestUser 是受保护接口的 401 判定来源，必须与 authCurrent 使用同一时长。
+// requestUser is the source of the 401 decision for protected endpoints and must use the same duration as authCurrent.
 func TestRequestUser_ExpiredSessionRejected(t *testing.T) {
 	authClient := auth.NewClient(auth.Config{SessionSecret: "secret-session-expiry"})
 	handler, st := newTestAuthServer(t, authClient)
 	_ = handler
 
-	if err := st.PutUser(domain.User{LoginName: "stale_user", ChineseName: "过期会话员"}); err != nil {
+	if err := st.PutUser(domain.User{LoginName: "stale_user", ChineseName: "Expired Session User"}); err != nil {
 		t.Fatalf("seed user failed: %v", err)
 	}
 	d := deps{repo: st, authClient: authClient}

@@ -144,7 +144,7 @@ func (h *assistantHandlers) applyAssistantDrafts(ctx context.Context, user domai
 		} else if assistantExecModeFrom(ctx).DeferSOP && assistantDeferredSOPTool(draft.Tool) {
 			applied.Saved = true
 		} else {
-			// 失败原因随草稿带回前端，供展示并打回给 AI 自动修正。
+			// The failure reason travels back to the frontend with the draft, to display and to hand back to the AI for automatic correction.
 			applied.SaveError = truncateRunes(err.Error(), 300)
 		}
 		out = append(out, applied)

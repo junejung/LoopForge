@@ -1,9 +1,13 @@
--- 050: 成员账号停用 / 启用（users.disabled_at、users.disabled_by）
+-- 050: disable / enable member accounts (users.disabled_at, users.disabled_by)
 --
--- 说明：
--- - disabled_at 非空表示账号已被平台管理员停用：不能登录，已有会话和 API Token 立即失效。
--- - disabled_by 记录执行停用的管理员登录名；启用时两列一起清空。
--- - 停用不删除任何用户数据；gorm 增量迁移（autoMigrateIncremental）同样会补建这两列。
+-- Notes:
+-- - A non-null disabled_at means a platform admin disabled the account: it can
+--   no longer sign in, and its existing sessions and API tokens stop working
+--   immediately.
+-- - disabled_by records the login name of the admin who disabled it; both
+--   columns are cleared together on enable.
+-- - Disabling deletes no user data; the gorm incremental migration
+--   (autoMigrateIncremental) also creates these two columns.
 
 SET @users_disabled_at_ddl = IF(
  (SELECT COUNT(*) FROM information_schema.columns

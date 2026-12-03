@@ -22,12 +22,12 @@ import (
 // earlier workspace of this conversation on the same execution machine). Empty
 // workspaces start empty so the agent clones, branches, commits and pushes with
 // its own git using the requester's Git credentials.
-const workspaceOpenSchema = `{"type":"object","properties":{"sandboxProfileId":{"type":"string","maxLength":128,"description":"运行环境（沙箱配置）id；用于新开或切回本对话在该环境自己的工作区，不填沿用当前工作区的环境（没有工作区时用会话设置、AI 助手设置里倾向的环境或 generic-docker）。传入 workspaceRunId 接入已有工作区/LOOP 时沿用原运行冻结的沙箱环境，不要传不同的 sandboxProfileId"},"workspaceRunId":{"type":"string","maxLength":128,"description":"可选：要直接接入的同项目 LOOP 运行 id（或本对话之前开过的工作区 id）。要求与当前对话在同一执行机器上：会直接绑定并操作该原工作区现场（包括未推送改动与中间产物，改完后也可回 LOOP 从后续节点重跑或继续；已回收工作区会自动恢复快照；传子 LOOP 时自动定位到父工作区）。日常继续当前工作区或只切换对话自身环境时不要传"}},"additionalProperties":false}`
+const workspaceOpenSchema = `{"type":"object","properties":{"sandboxProfileId":{"type":"string","maxLength":128,"description":"Runtime environment (sandbox profile) id; used to open a new workspace for this conversation in that environment, or to switch back to the conversation's own workspace there. If omitted, the current workspace's environment is kept (with no workspace yet, it uses the conversation setting, the environment preferred in AI assistant settings, or generic-docker). When workspaceRunId attaches an existing workspace or LOOP, the sandbox environment frozen by the original run is kept; do not pass a different sandboxProfileId"},"workspaceRunId":{"type":"string","maxLength":128,"description":"Optional: id of a same-project LOOP run (or a workspace this conversation opened earlier) to attach directly. It must be on the same execution machine as the current conversation: the original workspace in its current state is bound and operated on directly (including unpushed changes and intermediate artifacts; after editing you can also go back to the LOOP to rerun or continue from later nodes; a reclaimed workspace restores its snapshot automatically; passing a child LOOP resolves to the parent workspace). Do not pass it for everyday continuation of the current workspace or when only switching the conversation's own environment"}},"additionalProperties":false}`
 
 func workspaceOpenDescriptor() agentToolDescriptor {
 	return agentToolDescriptor{
 		Name:        "workbench_workspace_open",
-		Description: "进入工作区模式：在指定的运行环境（沙箱配置）里打开本对话的工作区，或直接接入某次同项目 LOOP 运行的原工作区，之后用 CLI 原生的文件、补丁和命令工具工作。需要看代码、改代码、跑命令、构建、访问 GitHub 或 GitLab（查 PR/MR、开 PR/MR、合并、评论等）时调用。新开的普通工作区是空白可写目录，可以直接创建文件、运行命令和预览。涉及已有仓库时，自行 git clone、建分支、提交、推送并开 PR/MR。若要在普通新对话里接着某次历史/暂停 LOOP 的原工作区现场干活（保留未推送改动与产物，且支持之后回原 LOOP 重跑节点或继续），传 workspaceRunId 直接接入（需与当前对话在同一执行机器，已回收的快照会自动恢复；删除本对话不会删除借用的 LOOP 工作区）。平台已按本轮发言人的个人凭证配置好 Git（已配置主机的 HTTPS 自动认证，SSH 用个人 SSH 密钥），gh 和 glab 会按仓库所在主机拿到令牌，环境里没有时可以自己安装；其他 API 需要令牌时用 git credential fill 按主机获取。不要打印、回显或写入任何令牌。一个对话同一时间只有一个活动工作区：不传参数或传相同环境时继续用当前工作区，传不同的 sandboxProfileId 就切换过去；切走的工作区解绑，空闲时保存快照后回收。返回 handoff=true 时只回复一句「好的。」结束本阶段，平台会在工作区里续接同一原生会话。项目对话中开好的 GitHub PR 或 GitLab MR 由平台在本轮结束时自动登记到需求并跟踪合入。子 Agent 不能调用本工具。",
+		Description: "Enter workspace mode: open this conversation's workspace in the specified runtime environment (sandbox profile), or attach directly to the original workspace of a same-project LOOP run, then work with the CLI's native file, patch and command tools. Call it when you need to read code, change code, run commands, build, or use GitHub or GitLab (check PRs/MRs, open PRs/MRs, merge, comment and so on). A newly opened ordinary workspace is a blank writable directory where you can create files, run commands and preview directly. For existing repositories, git clone, create a branch, commit, push and open a PR/MR yourself. To continue in an ordinary new conversation on the original workspace of a historical or paused LOOP run (keeping unpushed changes and artifacts, and allowing you to go back to the original LOOP later to rerun nodes or continue), pass workspaceRunId to attach directly (it must be on the same execution machine as the current conversation; a reclaimed snapshot is restored automatically; deleting this conversation does not delete the borrowed LOOP workspace). The platform has already configured Git with the personal credentials of this turn's speaker (HTTPS authentication is automatic for configured hosts, SSH uses the personal SSH key); gh and glab get a token by the repository's host, and you can install them yourself if they are missing from the environment; when another API needs a token, get it by host with git credential fill. Never print, echo or write any token. A conversation has only one active workspace at a time: with no parameters or the same environment the current workspace keeps being used, and passing a different sandboxProfileId switches to it; the workspace switched away from is unbound, and a snapshot is saved when it goes idle before it is reclaimed. When handoff=true is returned, reply with just one line, \"OK.\", to end this phase; the platform resumes the same native session inside the workspace. GitHub PRs or GitLab MRs opened in a project conversation are registered with the issue and tracked until merge automatically by the platform at the end of this turn. Sub-agents cannot call this tool.",
 		InputSchema: json.RawMessage(workspaceOpenSchema),
 		Kind:        "workspace",
 	}
@@ -40,29 +40,29 @@ func (h *agentToolGateway) workspaceOpenDescriptorFor(s *AgentToolSession) agent
 	var b strings.Builder
 	b.WriteString(d.Description)
 	if fixed := strings.TrimSpace(s.SandboxProfileID); fixed != "" {
-		fmt.Fprintf(&b, "\n\n用户已在高级设置中指定运行环境 %s，不要填 sandboxProfileId。", fixed)
+		fmt.Fprintf(&b, "\n\nThe user fixed the runtime environment to %s in advanced settings; do not set sandboxProfileId.", fixed)
 	} else {
 		choices, preferred := h.conversationSandboxChoices(s)
-		fmt.Fprintf(&b, "\n\n可选运行环境（sandboxProfileId，%s）：", workspaceSandboxGuide(choices, preferred))
+		fmt.Fprintf(&b, "\n\nAvailable runtime environments (sandboxProfileId, %s):", workspaceSandboxGuide(choices, preferred))
 		for _, profile := range choices {
 			name := profile.Name
 			if profile.Driver != "" && profile.Driver != domain.SandboxDriverDocker {
-				name += "，" + profile.Driver + " 沙箱"
+				name += ", " + profile.Driver + " sandbox"
 			}
 			if toolchain := strings.TrimSpace(profile.Toolchain); toolchain != "" {
 				name += " · " + toolchain
 			}
-			fmt.Fprintf(&b, "\n- %s：%s", profile.ID, truncateRunes(name, 80))
+			fmt.Fprintf(&b, "\n- %s: %s", profile.ID, truncateRunes(name, 80))
 		}
 	}
 	if s.ProjectID == "" {
-		b.WriteString("\n\n个人对话可直接打开可写工作区，使用共享运行环境。workspaceRunId 只可切回本对话开过的工作区。")
+		b.WriteString("\n\nA personal conversation can open a writable workspace directly, using the shared runtime environment. workspaceRunId can only switch back to a workspace this conversation opened.")
 	} else if repos := workspaceRepositoryHints(h.repo, s.ProjectID); len(repos) > 0 {
 		catalog := jsonObject(repos)
 		if len(catalog) <= workspaceRepositoryInlineBytes {
-			b.WriteString("\n\n当前项目登记的仓库（JSON 数据，供 git clone 参考）\n" + catalog)
+			b.WriteString("\n\nRepositories registered for the current project (JSON data, for git clone reference)\n" + catalog)
 		} else {
-			b.WriteString("\n\n进入工作区后可以读取完整的项目仓库清单。")
+			b.WriteString("\n\nThe full project repository list can be read after entering the workspace.")
 		}
 	}
 	d.Description = b.String()
@@ -119,11 +119,11 @@ func workspaceSandboxGuide(choices []domain.SandboxProfile, preferred string) st
 			continue
 		}
 		if conversationSandboxKind(profile) == domain.SandboxDriverNative {
-			return fmt.Sprintf("用户在 AI 助手设置里倾向 native 沙箱（执行机器上的系统轻量隔离，使用执行机器已装的工具链）：新开工作区且没有特殊要求时用 %s，任务需要的语言或工具链只有其他环境具备时再换", preferred)
+			return fmt.Sprintf("the user prefers the native sandbox in AI assistant settings (lightweight system isolation on the execution machine, using the toolchains installed there): use %s when opening a new workspace with no special requirements, and switch only when the task needs a language or toolchain that only other environments have", preferred)
 		}
-		return fmt.Sprintf("用户在 AI 助手设置里倾向 Docker 沙箱：新开工作区且没有特殊要求时用 %s，任务需要的语言或工具链只有其他环境具备时再换", preferred)
+		return fmt.Sprintf("the user prefers the Docker sandbox in AI assistant settings: use %s when opening a new workspace with no special requirements, and switch only when the task needs a language or toolchain that only other environments have", preferred)
 	}
-	return "按要做的事需要的语言、工具链选择，拿不准用 generic-docker"
+	return "choose by the languages and toolchains the work needs; if unsure, use generic-docker"
 }
 
 type workspaceRepositoryHint struct {
@@ -192,7 +192,7 @@ func parseWorkspaceOpenChoice(args map[string]any) (workspaceOpenChoice, error) 
 	choice := workspaceOpenChoice{}
 	for key := range args {
 		if key != "sandboxProfileId" && key != "workspaceRunId" {
-			return choice, fmt.Errorf("workbench_workspace_open 只接收 sandboxProfileId 和可选的 workspaceRunId：普通工作区不再预先检出仓库或分支，进入工作区后自己 git clone / checkout（收到多余参数 %s）", key)
+			return choice, fmt.Errorf("workbench_workspace_open accepts only sandboxProfileId and the optional workspaceRunId: ordinary workspaces no longer check out repositories or branches in advance, so git clone / checkout yourself after entering the workspace (unexpected parameter %s received)", key)
 		}
 	}
 	readString := func(key string) (string, error) {
@@ -202,7 +202,7 @@ func parseWorkspaceOpenChoice(args map[string]any) (workspaceOpenChoice, error) 
 		}
 		value, ok := raw.(string)
 		if !ok {
-			return "", fmt.Errorf("%s 必须是字符串", key)
+			return "", fmt.Errorf("%s must be a string", key)
 		}
 		return strings.TrimSpace(value), nil
 	}
@@ -230,7 +230,7 @@ func (h *agentToolGateway) openConversationWorkspace(ctx context.Context, s *Age
 	}
 	if s.RunID != "" {
 		if choice.WorkspaceRunID != "" && choice.WorkspaceRunID != s.RunID {
-			return "", fmt.Errorf("任务对话固定使用自身工作区，不能切换到其他运行 %s", choice.WorkspaceRunID)
+			return "", fmt.Errorf("a task conversation always uses its own workspace and cannot switch to another run %s", choice.WorkspaceRunID)
 		}
 		return h.openTaskWorkspace(s)
 	}
@@ -248,34 +248,34 @@ func (h *agentToolGateway) openConversationWorkspace(ctx context.Context, s *Age
 	case !run.IsWorkspace():
 		out["sopRunId"], out["sopStatus"], out["issueId"] = run.ID, run.Status, run.ExecutionContext.IssueID
 		if bound.Reused {
-			fmt.Fprintf(&notice, "继续使用本对话当前绑定的需求 %s 的 LOOP 运行 %s 的工作区。", run.ExecutionContext.IssueID, run.ID)
+			fmt.Fprintf(&notice, "Continuing with the workspace this conversation is bound to: issue %s, LOOP run %s. ", run.ExecutionContext.IssueID, run.ID)
 		} else {
-			fmt.Fprintf(&notice, "已将本对话绑定到需求 %s 的 LOOP 运行 %s 的工作区。", run.ExecutionContext.IssueID, run.ID)
+			fmt.Fprintf(&notice, "Bound this conversation to the workspace of issue %s, LOOP run %s. ", run.ExecutionContext.IssueID, run.ID)
 		}
 		notice.WriteString(borrowedSOPNotice(run))
 	case bound.Created:
-		fmt.Fprintf(&notice, "已在运行环境 %s 中为本对话新开工作区。", run.WorkflowSnapshot.SandboxProfileID)
+		fmt.Fprintf(&notice, "Opened a new workspace for this conversation in runtime environment %s. ", run.WorkflowSnapshot.SandboxProfileID)
 	case bound.Reused:
-		notice.WriteString("继续使用本对话当前的工作区。")
+		notice.WriteString("Continuing with this conversation's current workspace. ")
 		if choice.SandboxID != "" && !h.workspaceSandboxIDsMatch(choice.SandboxID, run.WorkflowSnapshot.SandboxProfileID) {
-			notice.WriteString("本次选择的环境没有生效。")
+			notice.WriteString("The environment you chose did not take effect. ")
 		}
 	default:
-		fmt.Fprintf(&notice, "已切回运行环境 %s 中本对话之前开过的工作区 %s。", run.WorkflowSnapshot.SandboxProfileID, run.ID)
+		fmt.Fprintf(&notice, "Switched back to the workspace this conversation opened earlier in runtime environment %s: %s. ", run.WorkflowSnapshot.SandboxProfileID, run.ID)
 	}
 	if run.IsWorkspace() && bound.Created && len(run.RepositoryContexts()) == 0 {
-		notice.WriteString("工作区已提供空白可写目录，可创建文件、运行命令和预览。有仓库相关任务时，用 git clone 拉取所需仓库。")
+		notice.WriteString("The workspace provides a blank writable directory for creating files, running commands and previewing. For repository tasks, git clone the repositories you need. ")
 	}
 	if previous, ok := h.repo.RunState(bound.Previous); ok {
 		out["previousRunId"] = previous.ID
 		if previous.IsWorkspace() {
-			fmt.Fprintf(&notice, "之前的工作区 %s 已解绑，空闲时保存快照并回收。", previous.ID)
+			fmt.Fprintf(&notice, "The previous workspace %s was unbound; a snapshot is saved when it goes idle and it is then reclaimed. ", previous.ID)
 		} else {
-			fmt.Fprintf(&notice, "之前接入的 LOOP 工作区 %s 已解绑，本对话修改保留在原工作区中。", previous.ID)
+			fmt.Fprintf(&notice, "The previously attached LOOP workspace %s was unbound; this conversation's changes stay in the original workspace. ", previous.ID)
 		}
 		if bound.CheckpointError != "" {
 			out["previousCheckpointError"] = bound.CheckpointError
-			notice.WriteString("切换前保存它的快照没有成功，它的文件仍原样保留，回收前会再次保存，保存成功之前不会回收。")
+			notice.WriteString("Saving its snapshot before the switch did not succeed; its files are kept as they are, the snapshot is retried before reclaiming, and it is not reclaimed until a save succeeds. ")
 		}
 	}
 	// Preparing the workspace restores a reclaimed snapshot and starts the
@@ -286,25 +286,25 @@ func (h *agentToolGateway) openConversationWorkspace(ctx context.Context, s *Age
 		// Reusing the bound workspace switched nothing, so there is no binding
 		// to restore: keep it for the next attempt.
 		if bound.Reused {
-			return "", fmt.Errorf("工作区已绑定（%s），但准备时失败：%w", run.ID, err)
+			return "", fmt.Errorf("the workspace is bound (%s), but preparing it failed: %w", run.ID, err)
 		}
 		active, rollbackErr := h.rollbackConversationWorkspaceBinding(ctx, s, bound)
 		switch {
 		case rollbackErr != nil:
-			return "", fmt.Errorf("工作区 %s 准备失败：%v。恢复绑定失败：%w", run.ID, err, rollbackErr)
+			return "", fmt.Errorf("preparing workspace %s failed: %v; restoring the binding also failed: %w", run.ID, err, rollbackErr)
 		case bound.Created:
-			return "", fmt.Errorf("工作区准备失败（已放弃这个工作区）：%w", err)
+			return "", fmt.Errorf("preparing the workspace failed (this workspace was abandoned): %w", err)
 		case active == bound.Previous:
-			return "", fmt.Errorf("打开工作区 %s 失败（已恢复原绑定）：%w", run.ID, err)
+			return "", fmt.Errorf("opening workspace %s failed (the previous binding was restored): %w", run.ID, err)
 		default:
-			return "", fmt.Errorf("打开工作区 %s 失败：%w", run.ID, err)
+			return "", fmt.Errorf("opening workspace %s failed: %w", run.ID, err)
 		}
 	}
 	out["files"] = json.RawMessage(truncateJSONForTool(tree, 6000))
 	if run.IsWorkspace() || sopStopped(run) {
 		s.requestMode(domain.AssistantModeWorkspace)
 		out["handoff"] = true
-		notice.WriteString("工作区已准备。" + assistantHandoffNotice)
+		notice.WriteString("The workspace is ready. " + assistantHandoffNotice)
 	} else {
 		out["handoff"] = false
 		if s.RuntimeMode == domain.AssistantModeWorkspace {
@@ -313,7 +313,7 @@ func (h *agentToolGateway) openConversationWorkspace(ctx context.Context, s *Age
 			s.requestMode("")
 		}
 	}
-	out["notice"] = notice.String()
+	out["notice"] = strings.TrimSpace(notice.String())
 	raw, _ := json.Marshal(out)
 	return string(raw), nil
 }
@@ -322,12 +322,12 @@ func (h *agentToolGateway) resolveWorkspaceRunTarget(conv domain.AssistantSessio
 	run, ok := h.repo.RunState(targetID)
 	if projectID == "" {
 		if !ok || !run.IsPersonalWorkspace() || !conversationMayBind(conv, run, projectID) {
-			return domain.Run{}, fmt.Errorf("工作区 %s 不存在或不属于当前个人对话", targetID)
+			return domain.Run{}, fmt.Errorf("workspace %s does not exist or does not belong to the current personal conversation", targetID)
 		}
 		return run, nil
 	}
 	if !ok || run.ExecutionContext.ProjectID != projectID {
-		return domain.Run{}, fmt.Errorf("工作区或运行 %s 不存在或不属于当前项目", targetID)
+		return domain.Run{}, fmt.Errorf("workspace or run %s does not exist or does not belong to the current project", targetID)
 	}
 	if !run.IsWorkspace() {
 		if canonicalID := engine.WorkspaceRunID(run); canonicalID != "" && canonicalID != run.ID {
@@ -336,23 +336,23 @@ func (h *agentToolGateway) resolveWorkspaceRunTarget(conv domain.AssistantSessio
 				return parent, nil
 			}
 			if !found || !borrowableSOPRun(parent, projectID) {
-				return domain.Run{}, fmt.Errorf("子 LOOP %s 所属父工作区 %s 不属于当前项目或不可接入", run.ID, canonicalID)
+				return domain.Run{}, fmt.Errorf("the parent workspace of child LOOP %s (%s) does not belong to the current project or cannot be attached", run.ID, canonicalID)
 			}
 			run = parent
 		}
 		if run.HistoricalGroup() {
-			return domain.Run{}, fmt.Errorf("运行 %s 是历史团队协作记录，不支持直接接入工作区", run.ID)
+			return domain.Run{}, fmt.Errorf("run %s is a historical team-collaboration record and cannot be attached as a workspace", run.ID)
 		}
 		if !borrowableSOPRun(run, projectID) {
-			return domain.Run{}, fmt.Errorf("运行 %s 不能作为当前对话的工作区", run.ID)
+			return domain.Run{}, fmt.Errorf("run %s cannot be used as this conversation's workspace", run.ID)
 		}
 		return run, nil
 	}
 	if domain.TerminalRunStatus(run.Status) {
-		return domain.Run{}, fmt.Errorf("工作区 %s 已结束（%s），无法再打开", run.ID, run.Status)
+		return domain.Run{}, fmt.Errorf("workspace %s has ended (%s) and can no longer be opened", run.ID, run.Status)
 	}
 	if !slices.Contains(ownWorkspaceRunIDs(conv), run.ID) {
-		return domain.Run{}, fmt.Errorf("工作区 %s 属于其他对话的私有工作区，不能直接共用；如需基于其中的代码继续开发，请进入本对话工作区后自行 git clone 并 checkout 对应分支", run.ID)
+		return domain.Run{}, fmt.Errorf("workspace %s is another conversation's private workspace and cannot be shared directly; to continue from its code, enter this conversation's workspace, then git clone and check out the branch yourself", run.ID)
 	}
 	return run, nil
 }
@@ -370,12 +370,12 @@ func (h *agentToolGateway) workspaceExecutionRunner(run domain.Run) string {
 func (h *agentToolGateway) executionMachineLabel(runnerID string) string {
 	runnerID = strings.TrimSpace(runnerID)
 	if runnerID == "" {
-		return "平台内置环境（cloud）"
+		return "the built-in platform environment (cloud)"
 	}
 	if r, ok := h.repo.Runner(runnerID); ok && strings.TrimSpace(r.Name) != "" && r.Name != runnerID {
-		return fmt.Sprintf("执行机器 %s（%s）", r.Name, runnerID)
+		return fmt.Sprintf("runner %s (%s)", r.Name, runnerID)
 	}
-	return fmt.Sprintf("执行机器 %s", runnerID)
+	return fmt.Sprintf("runner %s", runnerID)
 }
 
 // openTaskWorkspace hands a task conversation over to its task's workspace.
@@ -385,10 +385,10 @@ func (h *agentToolGateway) openTaskWorkspace(s *AgentToolSession) (string, error
 		return "", errAgentToolForbidden
 	}
 	if !run.IsWorkspace() && !sopStopped(run) {
-		return "", fmt.Errorf("LOOP 运行 %s（%s）执行中，工作区只读：先暂停（runs_pause）或取消（runs_cancel）后再进入工作区", run.ID, run.Status)
+		return "", fmt.Errorf("LOOP run %s (%s) is running and its workspace is read-only: pause it (runs_pause) or cancel it (runs_cancel) before entering the workspace", run.ID, run.Status)
 	}
 	s.requestMode(domain.AssistantModeWorkspace)
-	raw, _ := json.Marshal(map[string]any{"runId": run.ID, "handoff": true, "notice": "进入任务工作区。" + assistantHandoffNotice})
+	raw, _ := json.Marshal(map[string]any{"runId": run.ID, "handoff": true, "notice": "Entering the task workspace. " + assistantHandoffNotice})
 	return string(raw), nil
 }
 
@@ -462,7 +462,7 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 			return conversationWorkspaceBinding{}, errAgentToolForbidden
 		}
 	} else if _, ok := h.repo.Project(s.ProjectID); !ok {
-		return conversationWorkspaceBinding{}, fmt.Errorf("项目不存在")
+		return conversationWorkspaceBinding{}, fmt.Errorf("project not found")
 	}
 	binding := conversationWorkspaceBinding{}
 	if choice.WorkspaceRunID != "" {
@@ -471,7 +471,7 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 			return binding, err
 		}
 		if choice.SandboxID != "" && target.WorkflowSnapshot.SandboxProfileID != "" && !h.workspaceSandboxIDsMatch(choice.SandboxID, target.WorkflowSnapshot.SandboxProfileID) {
-			return binding, fmt.Errorf("接入已有工作区 %s 时沿用其原本冻结的沙箱环境 %s，不能同时切换到 %s", target.ID, target.WorkflowSnapshot.SandboxProfileID, choice.SandboxID)
+			return binding, fmt.Errorf("attaching existing workspace %s keeps the sandbox environment %s it was frozen with, so it cannot also switch to %s", target.ID, target.WorkflowSnapshot.SandboxProfileID, choice.SandboxID)
 		}
 		binding.Run = target
 	} else {
@@ -509,15 +509,15 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 	// This also covers a viewer speaking in a shared conversation that another
 	// member bound to a LOOP.
 	if !binding.Run.IsWorkspace() && !h.speakerProjectWriter(s.ProjectID, s.User, s.UserID) {
-		return binding, fmt.Errorf("只读成员不能接入或进入 LOOP 运行 %s 的工作区：工作区写入需要项目成员、项目 Owner 或平台管理员权限", binding.Run.ID)
+		return binding, fmt.Errorf("read-only members cannot attach to or enter the workspace of LOOP run %s: writing to the workspace requires project member, project owner or platform admin permission", binding.Run.ID)
 	}
 	if runRunner := h.workspaceExecutionRunner(binding.Run); runRunner != conv.Execution().RunnerID {
 		srcMachine := h.executionMachineLabel(runRunner)
 		convMachine := h.executionMachineLabel(conv.Execution().RunnerID)
-		return binding, fmt.Errorf("工作区 %s 位于%s，与当前对话绑定的%s不在同一执行机器上；如需直接操作该工作区，请在「%s」下新建对话后再接入", binding.Run.ID, srcMachine, convMachine, srcMachine)
+		return binding, fmt.Errorf("workspace %s is on %s, which is not on the same runner as %s, the one this conversation is bound to; to operate on that workspace directly, start a new conversation on %s and attach it there", binding.Run.ID, srcMachine, convMachine, srcMachine)
 	}
 	if snapshot := binding.Run.WorkflowSnapshot.SandboxSnapshot; snapshot != nil && !domain.ConversationSandboxDriver(snapshot.Profile.Driver) {
-		return binding, fmt.Errorf("对话工作区只支持 Docker 或 native 沙箱（工作区 %s 使用的是 %s）", binding.Run.ID, snapshot.Profile.Driver)
+		return binding, fmt.Errorf("conversation workspaces support only Docker or native sandboxes (workspace %s uses %s)", binding.Run.ID, snapshot.Profile.Driver)
 	}
 	if binding.Run.ID == s.workspaceRunID {
 		binding.Reused = true
@@ -542,7 +542,7 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 		if binding.Created {
 			h.cancelUnpreparedConversationWorkspace(binding.Run.ID)
 		}
-		return conversationWorkspaceBinding{}, fmt.Errorf("保存对话工作区绑定失败：%w", err)
+		return conversationWorkspaceBinding{}, fmt.Errorf("saving the conversation workspace binding failed: %w", err)
 	}
 	s.workspaceRunID = binding.Run.ID
 	if binding.Previous != "" && h.engine != nil {
@@ -586,9 +586,9 @@ func (h *agentToolGateway) startConversationWorkspace(s *AgentToolSession, conv 
 		return domain.Run{}, err
 	}
 	if h.engine == nil {
-		return domain.Run{}, fmt.Errorf("执行引擎不可用")
+		return domain.Run{}, fmt.Errorf("execution engine unavailable")
 	}
-	title := "对话工作区：" + truncateRunes(sandbox.Name, 80)
+	title := "Conversation workspace: " + truncateRunes(sandbox.Name, 80)
 	target := conv.Execution()
 	return h.engine.StartConversationWorkspace(title, domain.TelemetryContext{
 		ProjectID: s.ProjectID, ResponsibleUserID: s.UserID,

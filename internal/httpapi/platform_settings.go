@@ -15,14 +15,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 平台管理 → 成员账号 and 平台共享 CodeBuddy Key. Only platform
+// Platform admin → Accounts and the shared CodeBuddy Key. Only platform
 // administrators may use these endpoints.
 
 // platformAdminWrite admits a platform administrator's change: an API token,
 // or a same-origin browser request (the session cookie alone is not enough).
 func (d deps) platformAdminWrite(c *gin.Context) bool {
 	if !d.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以执行该操作"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "only platform admins can perform this action"})
 		return false
 	}
 	return requireWriteOrigin(c)
@@ -46,7 +46,7 @@ func (h *usersHandlers) platformAccounts(c *gin.Context) {
 		return
 	}
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以查看成员账号"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "only platform admins can view member accounts"})
 		return
 	}
 	accounts, err := h.repo.ListPlatformAccounts()
@@ -59,7 +59,7 @@ func (h *usersHandlers) platformAccounts(c *gin.Context) {
 
 func validAccountPassword(c *gin.Context, password string) bool {
 	if len(password) < repo.MinPasswordLength || len(password) > repo.MaxPasswordLength {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("密码需 %d–%d 个字符", repo.MinPasswordLength, repo.MaxPasswordLength)})
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("password must be %d-%d characters", repo.MinPasswordLength, repo.MaxPasswordLength)})
 		return false
 	}
 	return true
@@ -81,7 +81,7 @@ func (h *usersHandlers) createPlatformAccount(c *gin.Context) {
 	}
 	input.LoginName = strings.TrimSpace(input.LoginName)
 	if !loginPattern.MatchString(input.LoginName) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名需 2–64 位，以字母或数字开头，只能包含字母、数字、_ . -"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "username must be 2-64 characters, start with a letter or digit, and contain only letters, digits, _ . -"})
 		return
 	}
 	if !validAccountPassword(c, input.Password) {
@@ -94,7 +94,7 @@ func (h *usersHandlers) createPlatformAccount(c *gin.Context) {
 	}
 	registerMu.Unlock()
 	if errors.Is(err, repo.ErrLoginTaken) {
-		c.JSON(http.StatusConflict, gin.H{"error": "该用户名已被使用"})
+		c.JSON(http.StatusConflict, gin.H{"error": "this username is already taken"})
 		return
 	}
 	if err != nil {
@@ -139,11 +139,11 @@ func (h *usersHandlers) resetPlatformAccountPassword(c *gin.Context) {
 	}
 	account := h.platformAccount(id)
 	if account.LoginName == "" {
-		c.JSON(http.StatusNotFound, gin.H{"error": "账号不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "account not found"})
 		return
 	}
 	if !account.Password {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "该账号不是用户名密码账号（例如通过 GitHub 登录），不能在这里设置密码"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "this is not a username/password account (for example, it signs in through GitHub), so a password cannot be set here"})
 		return
 	}
 	if err := h.repo.SetLocalPassword(id, input.Password); err != nil {
@@ -153,7 +153,7 @@ func (h *usersHandlers) resetPlatformAccountPassword(c *gin.Context) {
 	c.JSON(http.StatusOK, account)
 }
 
-// setPlatformAccountDisabled 停用 or 启用 an account. A disabled account
+// setPlatformAccountDisabled disables or enables an account. A disabled account
 // cannot sign in and its sessions and API tokens stop working at once; its
 // data is kept. Administrators cannot disable themselves or the last
 // administrator who can still sign in.
@@ -190,17 +190,17 @@ func (h *usersHandlers) setPlatformAccountDisabled(c *gin.Context) {
 		}
 	}
 	if target == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "账号不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "account not found"})
 		return
 	}
 	actor, _ := h.requestUser(c.Request, true)
 	if *input.Disabled {
 		if actor != nil && (actor.ID == id || actor.LoginName == target.LoginName) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "不能停用自己的账号"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "you cannot disable your own account"})
 			return
 		}
 		if target.Admin && !target.Disabled && activeAdmins <= 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "这是最后一个可用的平台管理员，不能停用"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "this is the last active platform admin and cannot be disabled"})
 			return
 		}
 	}
@@ -230,16 +230,16 @@ func sharedCodeBuddyModels(raw []string) ([]string, error) {
 			continue
 		}
 		if !sharedModelPattern.MatchString(id) {
-			return nil, errors.New("模型 ID 格式不正确：" + id)
+			return nil, errors.New("invalid model ID format: " + id)
 		}
 		seen[id] = true
 		models = append(models, id)
 	}
 	if len(models) == 0 {
-		return nil, errors.New("请至少选择一个允许使用的模型")
+		return nil, errors.New("select at least one allowed model")
 	}
 	if len(models) > repo.MaxSharedCodeBuddyModels {
-		return nil, fmt.Errorf("最多选择 %d 个模型", repo.MaxSharedCodeBuddyModels)
+		return nil, fmt.Errorf("select at most %d models", repo.MaxSharedCodeBuddyModels)
 	}
 	return models, nil
 }
@@ -256,7 +256,7 @@ func (h *usersHandlers) platformCodeBuddyKey(c *gin.Context) {
 	switch c.Request.Method {
 	case http.MethodGet:
 		if !h.isPlatformAdmin(c.Request) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以查看共享 Key"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "only platform admins can view the shared Key"})
 			return
 		}
 		status := h.repo.PlatformCodeBuddyKeyStatus()
@@ -264,7 +264,7 @@ func (h *usersHandlers) platformCodeBuddyKey(c *gin.Context) {
 		if raw, ok := c.GetQuery("environment"); ok {
 			normalized, valid := domain.NormalizeCodeBuddyInternetEnvironment(raw)
 			if !valid {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "CodeBuddy 网络环境只能是国际站（留空）、国内站（internal）或 iOA（ioa）"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "CodeBuddy network environment must be the international site (leave empty), the China site (internal) or iOA (ioa)"})
 				return
 			}
 			environment = normalized
@@ -308,12 +308,12 @@ func (h *usersHandlers) savePlatformCodeBuddyKey(c *gin.Context) {
 	}
 	environment, ok := domain.NormalizeCodeBuddyInternetEnvironment(input.InternetEnvironment)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "CodeBuddy 网络环境只能是国际站（留空）、国内站（internal）或 iOA（ioa）"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "CodeBuddy network environment must be the international site (leave empty), the China site (internal) or iOA (ioa)"})
 		return
 	}
 	key := strings.TrimSpace(input.APIKey)
 	if len(key) > 4096 || strings.ContainsAny(key, " \t\r\n") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "API Key 格式不正确"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "API Key format is invalid"})
 		return
 	}
 	models, err := sharedCodeBuddyModels(input.Models)
@@ -327,7 +327,7 @@ func (h *usersHandlers) savePlatformCodeBuddyKey(c *gin.Context) {
 	}
 	err = h.repo.SetPlatformCodeBuddyKey(repo.PlatformCodeBuddyKeyUpdate{APIKey: key, InternetEnvironment: environment, Models: models}, actorID)
 	if errors.Is(err, repo.ErrSharedCodeBuddyKeyRequired) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请填写 CodeBuddy API Key"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "enter the CodeBuddy API Key"})
 		return
 	}
 	if err != nil {

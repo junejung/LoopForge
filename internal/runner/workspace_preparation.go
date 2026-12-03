@@ -222,14 +222,14 @@ func (d *Daemon) runnerWorkspacePreparationStatus(ctx context.Context, root stri
 	}
 	sb, release := d.acquireExistingTaskSandbox(task)
 	if sb == nil {
-		state.Error = "工作区执行环境需要重新准备"
+		state.Error = "The workspace execution environment needs to be prepared again"
 		return state
 	}
 	defer release()
 	state = runtime.ReadWorkspacePreparationStatus(root, sb.ID())
 	if _, active := d.workspacePreparing.Load(requestGateKey(request)); state.Status == "preparing" && !active {
 		state.Status = "unprepared"
-		state.Error = "上次工作区准备已中断，请重新准备"
+		state.Error = "The previous workspace preparation was interrupted; prepare it again"
 	}
 	if state.Status != "ready" {
 		if state.Status != "preparing" && request.Workflow != nil && runtime.WorkspacePreparationTrivial(*request.Workflow) {
@@ -240,7 +240,7 @@ func (d *Daemon) runnerWorkspacePreparationStatus(ctx context.Context, root stri
 	epoch, err := runtime.ReadSandboxEnvironmentIdentity(ctx, sb)
 	if err != nil || !runtime.WorkspacePreparationReusable(state, *request.Workflow, request.Repositories, epoch) {
 		state.Status = "unprepared"
-		state.Error = "工作区执行环境或准备配置已变化，需要重新准备"
+		state.Error = "The workspace execution environment or preparation settings changed; prepare it again"
 	}
 	return state
 }

@@ -67,7 +67,7 @@ func TestDiagnoseTriageUsesExposureVersionsAndDecay(t *testing.T) {
 		runs = append(runs, testRun(id, "succeeded", map[string]*domain.NodeRun{"plan": {Status: "succeeded"}, "code": {Status: "succeeded"}}))
 	}
 	failed := func(id string, at time.Time) domain.Run {
-		r := testRun(id, "failed", map[string]*domain.NodeRun{"plan": {Status: "succeeded"}, "code": {Status: "failed", Error: "编译失败 第 12 行"}})
+		r := testRun(id, "failed", map[string]*domain.NodeRun{"plan": {Status: "succeeded"}, "code": {Status: "failed", Error: "build failed at line 12"}})
 		r.UpdatedAt = at
 		return r
 	}
@@ -100,7 +100,7 @@ func TestDiagnoseTriageUsesExposureVersionsAndDecay(t *testing.T) {
 	if len(f.Trend) != 14 || f.Trend[13] != 2 || f.Trend[0] != 1 {
 		t.Fatalf("trend buckets by day: %v", f.Trend)
 	}
-	if len(f.Clusters) != 1 || f.Clusters[0].Runs != 3 || f.Clusters[0].Label != "编译失败 第 # 行" {
+	if len(f.Clusters) != 1 || f.Clusters[0].Runs != 3 || f.Clusters[0].Label != "build failed at line #" {
 		t.Fatalf("same error with different numbers should cluster: %+v", f.Clusters)
 	}
 	if f.FirstSeenAt.IsZero() || !f.LastSeenAt.After(f.FirstSeenAt) {

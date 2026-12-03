@@ -140,14 +140,14 @@ func (s *Service) trackerClientForProject(kind, projectID string) (*MCPClient, s
 	}
 	project, ok := s.projectAuth.Project(strings.TrimSpace(projectID))
 	if !ok {
-		return nil, "none", fmt.Errorf("项目 %s 不存在", projectID)
+		return nil, "none", fmt.Errorf("project %s does not exist", projectID)
 	}
 	if project.OwnerID <= 0 {
-		return nil, "none", fmt.Errorf("项目 %s 未设置 Owner", project.ID)
+		return nil, "none", fmt.Errorf("project %s has no Owner set", project.ID)
 	}
 	owner, ok := s.projectAuth.User(project.OwnerID)
 	if !ok {
-		return nil, "none", fmt.Errorf("项目 %s 的 Owner 不存在", project.ID)
+		return nil, "none", fmt.Errorf("the Owner of project %s does not exist", project.ID)
 	}
 	binding, err := bindProjectOwnerTrackerMCP(kind, s.cfg.Get(), s.projectAuth.MCPServers(), project.ID, owner)
 	if err != nil {
@@ -162,14 +162,14 @@ func (s *Service) trackerClientForWriteBack(kind, projectID string, issue domain
 	}
 	project, ok := s.projectAuth.Project(strings.TrimSpace(projectID))
 	if !ok {
-		return nil, "none", fmt.Errorf("项目 %s 不存在", projectID)
+		return nil, "none", fmt.Errorf("project %s does not exist", projectID)
 	}
 	if issue.AssigneeUserID > 0 {
 		user, ok := s.projectAuth.User(issue.AssigneeUserID)
 		if !ok {
-			return nil, "none", fmt.Errorf("需求责任人未关联有效用户，无法写回原单")
+			return nil, "none", fmt.Errorf("the requirement's responsible user is not linked to a valid user, so the original item cannot be updated")
 		}
-		binding, err := bindProjectUserTrackerMCP(kind, s.cfg.Get(), s.projectAuth.MCPServers(), project.ID, user, "责任人")
+		binding, err := bindProjectUserTrackerMCP(kind, s.cfg.Get(), s.projectAuth.MCPServers(), project.ID, user, "responsible user")
 		if err != nil {
 			return nil, binding.Source, err
 		}
@@ -186,7 +186,7 @@ func (s *Service) gongfengClientForRemoteProject(remoteProject string) (*MCPClie
 				return s.trackerClientForProject("gongfeng", repo.ProjectID)
 			}
 		}
-		return nil, "none", fmt.Errorf("工蜂项目 %s 未绑定本地项目", remoteProject)
+		return nil, "none", fmt.Errorf("Gongfeng project %s is not bound to a local project", remoteProject)
 	}
 	return s.trackerClientForProject("gongfeng", "")
 }
@@ -329,7 +329,7 @@ func (s *Service) PullAll(store IssueStoreAdapter) error {
 		}
 		n, err := s.pullGongfengIssues(client, store, repo)
 		if err != nil {
-			lastErr = fmt.Errorf("%s", s.authError("工蜂", source, err))
+			lastErr = fmt.Errorf("%s", s.authError("Gongfeng", source, err))
 		}
 		syncCount += n
 	}
@@ -339,7 +339,7 @@ func (s *Service) PullAll(store IssueStoreAdapter) error {
 		if lastErr == nil {
 			lastErr = err
 		} else {
-			lastErr = fmt.Errorf("%v；%v", lastErr, err)
+			lastErr = fmt.Errorf("%v; %v", lastErr, err)
 		}
 	}
 	syncCount += n
@@ -446,7 +446,7 @@ func (s *Service) pullGongfengIssues(client *MCPClient, store IssueStoreAdapter,
 			args := map[string]any{"project_id": repo.GongfengProjectID, "per_page": 100, "page": page, "state": state, "order_by": "updated_at", "sort": "desc"}
 			raw, err := client.CallTool("search_project_issues", args)
 			if err != nil {
-				s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "gongfeng", Action: "sync_issues", Status: "failed", Message: actionableAuthError("工蜂", err), ProjectID: repo.ProjectID, StartedAt: started, FinishedAt: time.Now().UTC()})
+				s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "gongfeng", Action: "sync_issues", Status: "failed", Message: actionableAuthError("Gongfeng", err), ProjectID: repo.ProjectID, StartedAt: started, FinishedAt: time.Now().UTC()})
 				return 0, err
 			}
 			pageIssues, err := parseGongfengIssues(raw)
@@ -468,7 +468,7 @@ func (s *Service) pullGongfengIssues(client *MCPClient, store IssueStoreAdapter,
 	if len(issues) == 0 {
 		s.addLog(domain.SyncLog{
 			ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "gongfeng",
-			Action: "sync_issues", Status: "success", Message: "工蜂未返回工作项",
+			Action: "sync_issues", Status: "success", Message: "Gongfeng returned no work items",
 			ProjectID: repo.ProjectID,
 			StartedAt: started, FinishedAt: time.Now().UTC(),
 		})
@@ -489,7 +489,7 @@ func (s *Service) pullGongfengIssues(client *MCPClient, store IssueStoreAdapter,
 	s.addLog(domain.SyncLog{
 		ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "gongfeng",
 		Action: "sync_issues", Status: "success", Count: count,
-		Message:   fmt.Sprintf("同步 %d 条工蜂 issue", count),
+		Message:   fmt.Sprintf("Gongfeng issues synced: %d", count),
 		ProjectID: repo.ProjectID,
 		StartedAt: started, FinishedAt: time.Now().UTC(),
 	})
@@ -579,7 +579,7 @@ func (s *Service) CreateGongfengIssue(store IssueStoreAdapter, issue domain.Issu
 	if err != nil {
 		s.addLog(domain.SyncLog{
 			ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "push", Source: "gongfeng",
-			Action: "create_issue", Status: "failed", Message: actionableAuthError("工蜂", err),
+			Action: "create_issue", Status: "failed", Message: actionableAuthError("Gongfeng", err),
 			StartedAt: started, FinishedAt: time.Now().UTC(),
 		})
 		return issue, err
@@ -612,7 +612,7 @@ func (s *Service) CreateGongfengIssue(store IssueStoreAdapter, issue domain.Issu
 	s.addLog(domain.SyncLog{
 		ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "push", Source: "gongfeng",
 		Action: "create_issue", Status: "success", Count: 1,
-		Message:   fmt.Sprintf("创建工蜂 issue #%d: %s", gi.IID, gi.Title),
+		Message:   fmt.Sprintf("Created Gongfeng issue #%d: %s", gi.IID, gi.Title),
 		ProjectID: issue.ProjectID,
 		StartedAt: started, FinishedAt: time.Now().UTC(),
 	})
@@ -791,7 +791,7 @@ func (s *Service) pullTAPDStories(store IssueStoreAdapter) (int, error) {
 			// failure is only visible in that project's sync panel (an
 			// unscoped aggregate would leak one project's misconfiguration
 			// into every other project's diagnostics).
-			lastErr = fmt.Errorf("项目 %s：%s", pool.ProjectID, s.authError("TAPD", source, err))
+			lastErr = fmt.Errorf("project %s: %s", pool.ProjectID, s.authError("TAPD", source, err))
 			s.addLog(domain.SyncLog{
 				ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd",
 				Action: "sync_stories", Status: "failed", Count: n,
@@ -819,7 +819,7 @@ func (s *Service) pullTAPDStories(store IssueStoreAdapter) (int, error) {
 	s.addLog(domain.SyncLog{
 		ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd",
 		Action: "sync_stories", Status: "success", Count: total,
-		Message:   fmt.Sprintf("同步 %d 个需求池：拉取 %d 条（需求+缺陷），清理 %d 条", len(pools), total, removed),
+		Message:   fmt.Sprintf("Pools synced: %d; pulled %d (stories and bugs), removed %d", len(pools), total, removed),
 		StartedAt: started, FinishedAt: time.Now().UTC(),
 	})
 	return total, nil
@@ -972,7 +972,7 @@ func (s *Service) ImportTAPDStory(store IssueStoreAdapter, projectID, rawURL str
 		return domain.Issue{}, fmt.Errorf("projectId is required")
 	}
 	if _, ok := store.Project(projectID); !ok {
-		return domain.Issue{}, fmt.Errorf("项目 %s 不存在", projectID)
+		return domain.Issue{}, fmt.Errorf("project %s does not exist", projectID)
 	}
 	ref, err := ParseTAPDStoryURL(rawURL)
 	if err != nil {
@@ -997,7 +997,7 @@ func (s *Service) ImportTAPDStory(store IssueStoreAdapter, projectID, rawURL str
 		return domain.Issue{}, err
 	}
 	recordLabel := tapdRecordLabel(ref.Kind)
-	s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd", Action: "import_story", Status: "success", Count: 1, Message: fmt.Sprintf("导入 TAPD %s %s: %s", recordLabel, st.ID, st.Name), ProjectID: projectID, StartedAt: started, FinishedAt: time.Now().UTC()})
+	s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd", Action: "import_story", Status: "success", Count: 1, Message: fmt.Sprintf("Imported TAPD %s %s: %s", recordLabel, st.ID, st.Name), ProjectID: projectID, StartedAt: started, FinishedAt: time.Now().UTC()})
 	return issue, nil
 }
 
@@ -1013,7 +1013,7 @@ func (s *Service) ResyncTAPDIssue(store IssueStoreAdapter, issue domain.Issue) (
 	}
 	ref := issue.ExternalRef
 	if issue.Source != "tapd" || ref == nil || strings.TrimSpace(ref.ExternalID) == "" {
-		return domain.Issue{}, fmt.Errorf("仅 TAPD 来源的需求支持重新同步")
+		return domain.Issue{}, fmt.Errorf("only requirements imported from TAPD can be re-synced")
 	}
 	kind := tapdExternalType(issue)
 	workspaceID := tapdWorkspaceFromURL(ref.ExternalURL)
@@ -1023,7 +1023,7 @@ func (s *Service) ResyncTAPDIssue(store IssueStoreAdapter, issue domain.Issue) (
 		}
 	}
 	if workspaceID == "" {
-		return domain.Issue{}, fmt.Errorf("无法确定 TAPD 项目 ID，请先在项目设置中配置 TAPD 工作空间")
+		return domain.Issue{}, fmt.Errorf("cannot determine the TAPD project ID; set a TAPD workspace in the project settings first")
 	}
 	client, _, err := s.trackerClientForProject("tapd", issue.ProjectID)
 	if err != nil {
@@ -1044,7 +1044,7 @@ func (s *Service) ResyncTAPDIssue(store IssueStoreAdapter, issue domain.Issue) (
 		return domain.Issue{}, err
 	}
 	recordLabel := tapdRecordLabel(kind)
-	s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd", Action: "resync", Status: "success", Count: 1, Message: fmt.Sprintf("重新同步 TAPD %s %s: %s", recordLabel, st.ID, st.Name), ProjectID: issue.ProjectID, StartedAt: started, FinishedAt: time.Now().UTC()})
+	s.addLog(domain.SyncLog{ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "pull", Source: "tapd", Action: "resync", Status: "success", Count: 1, Message: fmt.Sprintf("Re-synced TAPD %s %s: %s", recordLabel, st.ID, st.Name), ProjectID: issue.ProjectID, StartedAt: started, FinishedAt: time.Now().UTC()})
 	return updated, nil
 }
 
@@ -1072,7 +1072,7 @@ func pickTAPDRecord(raw, kind, id string) (tapdStory, error) {
 	}
 	st, ok := pickTAPDStory(records, id)
 	if !ok {
-		return tapdStory{}, fmt.Errorf("未找到 TAPD %s %s", tapdRecordLabel(kind), id)
+		return tapdStory{}, fmt.Errorf("TAPD %s %s not found", tapdRecordLabel(kind), id)
 	}
 	return st, nil
 }
@@ -1104,11 +1104,11 @@ func tapdReadTool(kind string) (string, string) {
 func tapdRecordLabel(kind string) string {
 	switch kind {
 	case "bug":
-		return "缺陷"
+		return "bug"
 	case "task":
-		return "任务"
+		return "task"
 	default:
-		return "需求"
+		return "story"
 	}
 }
 
@@ -1142,7 +1142,7 @@ func (s *Service) upsertTAPDTask(store IssueStoreAdapter, projectID, workspaceID
 func (s *Service) upsertTAPDRecord(store IssueStoreAdapter, projectID, workspaceID string, st tapdStory, kind string, fallbackUserID int64, gateClarification bool) (domain.Issue, error) {
 	st.ID = strings.TrimSpace(st.ID)
 	if st.ID == "" {
-		return domain.Issue{}, fmt.Errorf("TAPD 需求缺少 ID")
+		return domain.Issue{}, fmt.Errorf("TAPD story is missing an ID")
 	}
 	externalType := "story"
 	issueKind := kind
@@ -1177,7 +1177,7 @@ func (s *Service) upsertTAPDRecord(store IssueStoreAdapter, projectID, workspace
 		// type to use the same numeric TAPD ID without overwriting it.
 		issueID = fmt.Sprintf("tapd-%s-%s-%s", workspaceID, externalType, st.ID)
 		if _, occupied := store.Issue(issueID); occupied {
-			return domain.Issue{}, fmt.Errorf("TAPD 工作项 %s 的本地 ID 已被占用", st.ID)
+			return domain.Issue{}, fmt.Errorf("the local ID of TAPD item %s is already taken", st.ID)
 		}
 	}
 	if workspaceID == "" && found && existing.ExternalRef != nil {
@@ -1374,7 +1374,7 @@ func (s *Service) CreateTAPDStory(store IssueStoreAdapter, issue domain.Issue) (
 	s.addLog(domain.SyncLog{
 		ID: fmt.Sprintf("sync-%d", started.UnixNano()), Direction: "push", Source: "tapd",
 		Action: "create_story", Status: "success", Count: 1,
-		Message:   fmt.Sprintf("创建 TAPD 需求 %s: %s", st.ID, st.Name),
+		Message:   fmt.Sprintf("Created TAPD story %s: %s", st.ID, st.Name),
 		ProjectID: issue.ProjectID,
 		StartedAt: started, FinishedAt: time.Now().UTC(),
 	})
@@ -1415,7 +1415,11 @@ func parseTAPDRecords(raw, kind string) ([]tapdStory, error) {
 }
 
 func isTAPDEmptyResult(raw string) bool {
-	return strings.Contains(raw, "未找到匹配的需求记录") || strings.Contains(raw, "未找到匹配") || strings.Contains(raw, "未查询到符合条件的")
+	// The TAPD MCP answers in the language of the TAPD account: Chinese texts
+	// first (i18n:zh-compat), English ones for English-locale accounts.
+	lower := strings.ToLower(raw)
+	return strings.Contains(raw, "未找到匹配的需求记录") || strings.Contains(raw, "未找到匹配") || strings.Contains(raw, "未查询到符合条件的") || // i18n:zh-compat
+		strings.Contains(lower, "no matching") || strings.Contains(lower, "no records found")
 }
 
 // isTAPDEmptyError reports whether err is TAPD answering "no records matched"
@@ -1432,28 +1436,28 @@ func compactTAPDMessage(raw string) string {
 	line := strings.SplitN(raw, "\n", 2)[0]
 	line = strings.TrimSpace(line)
 	if line == "" {
-		return "TAPD 返回了无法解析的内容"
+		return "TAPD returned content that cannot be parsed"
 	}
 	runes := []rune(line)
 	if len(runes) > 120 {
 		line = string(runes[:120]) + "…"
 	}
-	return "TAPD：" + line
+	return "TAPD: " + line
 }
 
 func tapdPullMessage(iterationID string, count, removed int) string {
 	switch {
 	case count == 0 && removed == 0:
 		if iterationID == "" {
-			return "该迭代下暂无 TAPD 需求/缺陷"
+			return "No TAPD stories or bugs in this iteration"
 		}
-		return fmt.Sprintf("迭代 %s 下暂无 TAPD 需求/缺陷", iterationID)
+		return fmt.Sprintf("No TAPD stories or bugs in iteration %s", iterationID)
 	case count == 0 && removed > 0:
-		return fmt.Sprintf("迭代 %s 下暂无 TAPD 需求/缺陷，已移除本地 %d 条", iterationID, removed)
+		return fmt.Sprintf("No TAPD stories or bugs in iteration %s; removed %d local items", iterationID, removed)
 	case removed > 0:
-		return fmt.Sprintf("同步 %d 条 TAPD 需求/缺陷，移除 %d 条已不在该迭代中的项", count, removed)
+		return fmt.Sprintf("TAPD stories and bugs synced: %d; removed %d items no longer in the iteration", count, removed)
 	default:
-		return fmt.Sprintf("同步 %d 条 TAPD 需求/缺陷", count)
+		return fmt.Sprintf("TAPD stories and bugs synced: %d", count)
 	}
 }
 
@@ -1614,17 +1618,17 @@ func gongfengPriority(p *int) string {
 
 func tapdStatusToStatus(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "open", "开发中", "开发-中":
+	case "open", "开发中", "开发-中", "developing", "in development": // i18n:zh-compat: TAPD status names
 		return "in_progress"
-	case "resolved", "已解决":
+	case "resolved", "已解决": // i18n:zh-compat
 		return "in_review"
-	case "closed", "已关闭":
+	case "closed", "已关闭": // i18n:zh-compat
 		return "closed"
-	case "done", "status_4", "合入", "已合入", "已完成", "完成":
+	case "done", "status_4", "合入", "已合入", "已完成", "完成", "merged", "completed": // i18n:zh-compat
 		return "done"
-	case "rejected", "已拒绝":
+	case "rejected", "已拒绝": // i18n:zh-compat
 		return "cancelled"
-	case "planned", "规划中":
+	case "planned", "规划中": // i18n:zh-compat
 		return "todo"
 	default:
 		return "backlog"
@@ -1659,21 +1663,21 @@ func tapdTaskPriority(label string) string {
 // resolved / verified / closed / reopened / rejected ...) onto issue statuses.
 func tapdBugStatusToStatus(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "new", "新建":
+	case "new", "新建": // i18n:zh-compat: TAPD bug status names
 		return "todo"
-	case "in_progress", "处理中", "修复中", "开发中":
+	case "in_progress", "处理中", "修复中", "开发中", "in progress", "fixing": // i18n:zh-compat
 		return "in_progress"
-	case "reopened", "重新打开":
+	case "reopened", "重新打开", "re-opened": // i18n:zh-compat
 		return "in_progress"
-	case "resolved", "已解决":
+	case "resolved", "已解决": // i18n:zh-compat
 		return "in_review"
-	case "verified", "已验证":
+	case "verified", "已验证": // i18n:zh-compat
 		return "in_review"
-	case "closed", "已关闭":
+	case "closed", "已关闭": // i18n:zh-compat
 		return "closed"
-	case "rejected", "已拒绝", "invalid", "无效":
+	case "rejected", "已拒绝", "invalid", "无效": // i18n:zh-compat
 		return "cancelled"
-	case "postponed", "挂起", "推迟":
+	case "postponed", "挂起", "推迟", "suspended": // i18n:zh-compat
 		return "backlog"
 	default:
 		return "backlog"
@@ -1689,11 +1693,11 @@ func closeSourceForStatus(status string) string {
 
 func tapdPriority(p string) string {
 	switch strings.ToLower(p) {
-	case "high", "紧急":
+	case "high", "紧急", "urgent": // i18n:zh-compat: TAPD priority labels
 		return "urgent"
-	case "middle", "中":
+	case "middle", "中", "medium": // i18n:zh-compat
 		return "medium"
-	case "low", "低":
+	case "low", "低": // i18n:zh-compat
 		return "low"
 	default:
 		return "medium"
@@ -1703,7 +1707,7 @@ func tapdPriority(p string) string {
 func (s *Service) authError(source, origin string, err error) string {
 	message := actionableAuthError(source, err)
 	if origin != "" && strings.Contains(message, "401") {
-		return message + "（当前鉴权：" + origin + "）"
+		return message + " (current auth: " + origin + ")"
 	}
 	return message
 }
@@ -1727,7 +1731,7 @@ func parseTime(s string) time.Time {
 func actionableAuthError(source string, err error) string {
 	message := err.Error()
 	if strings.Contains(message, "401") || strings.Contains(strings.ToLower(message), "unauthorized") {
-		return source + "认证已失效（HTTP 401）。同步应使用资产目录里对应 HTTP MCP 的 Headers，请检查工蜂/TAPD MCP 资产后重试"
+		return source + " authentication has expired (HTTP 401). Sync should use the Headers of the matching HTTP MCP in the asset catalog; check the Gongfeng/TAPD MCP asset and retry"
 	}
 	return message
 }

@@ -20,10 +20,14 @@ func TestLifecycleResetSettleAndForceTerminate(t *testing.T) {
 		"agent":  {NodeID: "agent", Status: "pending_input", Attempt: 1, SessionID: "agent-session"},
 		"done":   {NodeID: "done", Status: "succeeded"},
 	}}
-	if continuingInterruptedAttempt(nil) || continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Error: "x", Activity: "等待恢复"}) || !continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Activity: "等待恢复"}) {
+	if continuingInterruptedAttempt(nil) || continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Error: "x", Activity: "Waiting to resume"}) || !continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Activity: "Waiting to resume"}) {
 		t.Fatal("continuing attempt")
 	}
-	resetInFlightNodesForResume(&run, "等待恢复")
+	// i18n:zh-fixture: nodes parked before the English default carry the Chinese activity.
+	if !continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Activity: "等待恢复"}) {
+		t.Fatal("legacy continuing attempt")
+	}
+	resetInFlightNodesForResume(&run, "Waiting to resume")
 	if run.Nodes["script"].Status != "pending" || run.Nodes["script"].ResumeSessionID != "" {
 		t.Fatalf("script reset = %+v", run.Nodes["script"])
 	}
@@ -59,7 +63,8 @@ func TestLifecycleResetSettleAndForceTerminate(t *testing.T) {
 	if !scheduledIntegratePending(scheduled) || scheduledIntegratePending(run) {
 		t.Fatal("scheduled integration")
 	}
-	if orphanSettleStatus("用户取消") != "cancelled" || orphanSettleStatus("lost") != "failed" {
+	// i18n:zh-fixture: reasons stored before the English default.
+	if orphanSettleStatus("用户取消") != "cancelled" || orphanSettleStatus("Run terminated manually") != "cancelled" || orphanSettleStatus("lost") != "failed" {
 		t.Fatal("orphan status")
 	}
 
@@ -198,6 +203,7 @@ func TestArtifactFilesValidationCollectionAndRecovery(t *testing.T) {
 }
 
 func TestSOPHandoffArchiveInputsInheritanceAndDiffs(t *testing.T) {
+	// i18n:zh-fixture: multi-byte characters exercise rune-safe chunking.
 	transcript := []byte(strings.Repeat("界", maxArtifactBytes/3+100))
 	artifacts, err := buildSOPHandoffArtifacts("parent", "handoff", "# summary", transcript)
 	if err != nil || len(artifacts) < 4 {
@@ -337,7 +343,7 @@ func TestSafeGitRefAndNodeFormattingHelpers(t *testing.T) {
 			t.Fatalf("domain.SafeGitRefSegment(%q)=%q want %q", in, got, want)
 		}
 	}
-	if dockerImageBuildLabel(nil) != "沙箱镜像" {
+	if dockerImageBuildLabel(nil) != "sandbox image" {
 		t.Fatal("nil docker label")
 	}
 	snap := &domain.RunnerSandboxSpec{Dockerfile: &domain.DockerfileDefinition{ID: "id", Name: " Name "}}
@@ -348,7 +354,7 @@ func TestSafeGitRefAndNodeFormattingHelpers(t *testing.T) {
 	if dockerImageBuildLabel(snap) != "id" || dockerfileID(nil) != "" {
 		t.Fatal("docker ID label")
 	}
-	for d, want := range map[time.Duration]string{-time.Second: "0 秒", 5 * time.Second: "5 秒", time.Minute: "1 分钟", 61 * time.Second: "1 分 1 秒"} {
+	for d, want := range map[time.Duration]string{-time.Second: "0s", 5 * time.Second: "5s", time.Minute: "1m", 61 * time.Second: "1m 1s"} {
 		if got := formatElapsedCN(d); got != want {
 			t.Fatalf("elapsed %v = %q", d, got)
 		}

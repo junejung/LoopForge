@@ -59,11 +59,11 @@ func (r *AssistantRepo) updateAssistantWorkspaceSettings(userID int64, id string
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantSessionRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", assistantRecordID(id), userID).Take(&row).Error; err != nil {
-			return fmt.Errorf("会话不存在")
+			return fmt.Errorf("conversation not found")
 		}
 		s := decodeAssistantSession(row)
 		if s.Shared || s.RunID != "" {
-			return fmt.Errorf("任务会话使用任务的运行环境，不能切换")
+			return fmt.Errorf("task conversations use the task's runtime environment and cannot switch")
 		}
 		var generation assistantGenerationRow
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ?", row.ID).Take(&generation).Error
@@ -71,7 +71,7 @@ func (r *AssistantRepo) updateAssistantWorkspaceSettings(userID int64, id string
 			return err
 		}
 		if err == nil && generation.Status == "running" {
-			return fmt.Errorf("生成期间不能切换运行环境")
+			return fmt.Errorf("the runtime environment cannot be switched while generating")
 		}
 		if err := update(&s); err != nil {
 			return err

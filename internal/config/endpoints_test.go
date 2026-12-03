@@ -23,7 +23,8 @@ func TestLoadEndpointsAPIFollowsListenAddr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// -addr 覆盖端口时，助手工具网关和 OTLP 采集地址要跟着走，不能再假定 8080。
+	// When -addr overrides the port, the assistant tool gateway and the OTLP collector address must follow it
+	// instead of assuming 8080.
 	want := "http://127.0.0.1:18090"
 	if ep.ListenAddr != "0.0.0.0:18090" || ep.APIBase != want || ep.PlatformBase != want || ep.AgentToolGateway != want || ep.CollectorBase != want {
 		t.Fatalf("endpoints = %#v", ep)

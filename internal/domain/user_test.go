@@ -9,11 +9,11 @@ func TestNormalizeCodeBuddyInternetEnvironment(t *testing.T) {
 		"public":        "",
 		"INTL":          "",
 		"international": "",
-		"国际站":           "",
+		"国际站":           "", // i18n:zh-compat
 		"internal":      "internal",
 		" China ":       "internal",
 		"cn":            "internal",
-		"国内站":           "internal",
+		"国内站":           "internal", // i18n:zh-compat
 		"ioa":           "ioa",
 		"iOA":           "ioa",
 	} {
@@ -22,7 +22,7 @@ func TestNormalizeCodeBuddyInternetEnvironment(t *testing.T) {
 		}
 	}
 	// The CLI would silently use the international edition for these.
-	for _, raw := range []string{"intranet", "selfhosted", "cloudhosted", "国内", "io a"} {
+	for _, raw := range []string{"intranet", "selfhosted", "cloudhosted", "国内", "io a"} { // i18n:zh-fixture
 		if got, ok := NormalizeCodeBuddyInternetEnvironment(raw); ok || got != "" {
 			t.Fatalf("NormalizeCodeBuddyInternetEnvironment(%q) = %q, %v; want rejection", raw, got, ok)
 		}

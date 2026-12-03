@@ -48,7 +48,7 @@ const inspectScript = `(function (fx, fy, detail) {
     var tag = node.tagName.toLowerCase(), id = node.id ? "#" + node.id : "";
     var cls = !id && classes(node)[0] ? "." + classes(node)[0] : "";
     var text = clip(node.innerText != null ? node.innerText : node.textContent, 16);
-    return tag + id + cls + (text ? " 「" + text + "」" : "");
+    return tag + id + cls + (text ? ' "' + text + '"' : "");
   };
   var rect = el.getBoundingClientRect();
   var out = {
@@ -150,7 +150,7 @@ const inspectScript = `(function (fx, fy, detail) {
 // inspect reports the element at point (a fraction of the viewport).
 func (v *browserView) inspect(ctx context.Context, point *domain.BrowserPoint, detail bool) (*domain.BrowserInspection, error) {
 	if point == nil {
-		return nil, errors.New("缺少检查位置")
+		return nil, errors.New("missing inspect position")
 	}
 	var out *domain.BrowserInspection
 	expression := fmt.Sprintf("%s(%g, %g, %t)", inspectScript, clampUnit(point.X), clampUnit(point.Y), detail)

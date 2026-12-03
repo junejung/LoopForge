@@ -157,8 +157,8 @@ func structuredAssistantFailure(ctx context.Context, attempts []domain.Assistant
 				}
 				candidate.Code, candidate.Phase = "PROVIDER_HTTP_ERROR", "provider"
 				candidate.StatusCode = e.StatusCode
-				candidate.Message = fmt.Sprintf("模型服务返回 HTTP %d", e.StatusCode)
-				candidate.Suggestion = "请展开诊断查看服务返回的错误，并核对模型和 API 地址。"
+				candidate.Message = fmt.Sprintf("The model service returned HTTP %d", e.StatusCode)
+				candidate.Suggestion = "Expand the diagnostics to see the error the service returned, and check the model and API address."
 			}
 			if !assistantFailureGeneric(candidate.Code) {
 				return candidate, true
@@ -175,7 +175,7 @@ func (d *assistantDiagnosticsCollector) failureForMessage(message string) *domai
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.report.Failure == nil || d.report.Failure.Message != message {
-		d.report.Failure = &domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "orchestration", Message: message, Suggestion: "下载诊断信息交给管理员排查；重试前请检查已执行的操作。"}
+		d.report.Failure = &domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "orchestration", Message: message, Suggestion: "Download the diagnostics and hand them to an administrator; check which actions already ran before retrying."}
 	}
 	f := *d.report.Failure
 	return &f
@@ -468,7 +468,7 @@ func sanitizeAssistantDiagnostic(text string, user domain.User, limit int) strin
 func (h *assistantHandlers) generationDiagnostics(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "sign in first"})
 		return
 	}
 	// Like attachments outside the transcript, error excerpts require project
@@ -481,7 +481,7 @@ func (h *assistantHandlers) generationDiagnostics(c *gin.Context) {
 	id := c.Param("generationId")
 	report, ok := h.repo.AssistantDiagnostics(ownerID, c.Param("id"), id)
 	if !ok {
-		c.JSON(404, gin.H{"error": "该轮次没有可用的诊断记录"})
+		c.JSON(404, gin.H{"error": "no diagnostics are available for this turn"})
 		return
 	}
 	if value, live := assistantLiveGenerations.Load(id); live {

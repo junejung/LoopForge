@@ -287,7 +287,7 @@ func (e *Engine) cleanupWorkspace(run domain.Run, now time.Time) {
 	}
 	message := ""
 	if idleSOPStatus(run) {
-		message = "工作区已达到空闲时限，已归档回收并释放运行名额"
+		message = "Workspace reached its idle limit; it was archived and reclaimed, and the run slot was released"
 	}
 	e.releaseCleanedRunAdmission(run, message)
 	log.Printf("cleaned workspace %s", run.ID)
@@ -476,7 +476,7 @@ func (e *Engine) DeleteRun(runID string) error {
 		return fmt.Errorf("run %s is %s: cancel it before deleting", runID, run.Status)
 	}
 	if run.HasActiveNode() {
-		return fmt.Errorf("运行 %s 仍有未结束的节点，请先停止后再删除", runID)
+		return fmt.Errorf("run %s still has unfinished nodes; stop it before deleting", runID)
 	}
 	if run.IsWorkspace() {
 		inUse, err := e.repo.HasWorkspaceSOPRuns(run.ID)
@@ -484,7 +484,7 @@ func (e *Engine) DeleteRun(runID string) error {
 			return err
 		}
 		if inUse {
-			return fmt.Errorf("工作区仍有关联的 LOOP 运行：%w", repo.ErrWorkspaceInUse)
+			return fmt.Errorf("the workspace still has associated LOOP runs: %w", repo.ErrWorkspaceInUse)
 		}
 	}
 	token, err := e.beginWorkspaceUseAfterCleanup(context.Background(), runID)
@@ -493,7 +493,7 @@ func (e *Engine) DeleteRun(runID string) error {
 	}
 	defer func() { _ = e.repo.FinishWorkspaceUse(runID, token, time.Now().UTC(), nil, "") }()
 	if e.WorkspaceActive != nil && e.WorkspaceActive(run) || e.conversationGenerationRunning(run) {
-		return fmt.Errorf("工作区仍在使用，请先停止")
+		return fmt.Errorf("the workspace is still in use; stop it first")
 	}
 	if err := e.repo.ClaimWorkspaceDeletion(runID, token, run.Revision, time.Now().UTC()); err != nil {
 		return err
@@ -700,7 +700,7 @@ func (e *Engine) settleOrphan(runID, reason string) {
 			if nr.Status == "running" || nr.Status == "pending_input" || (status == "cancelled" && nr.Status == "waiting_approval") {
 				if status == "cancelled" {
 					nr.Status, nr.Error, nr.FinishedAt = "cancelled", "", now
-					nr.Activity = "已由用户取消"
+					nr.Activity = "Cancelled by user"
 				} else {
 					nr.Status, nr.Error, nr.FinishedAt = "failed", reason, now
 				}

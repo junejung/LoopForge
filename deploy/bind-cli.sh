@@ -1,32 +1,37 @@
 #!/usr/bin/env bash
-# AgentFlow 绑定本机 CLI（bind-cli）。
+# AgentFlow: bind this machine's CLI to the platform (bind-cli).
 #
-# 在你的本地机器或 CVM 上执行，把这台机器的 Codex / Claude Code CLI
-# 接入平台：角色绑定这台「执行器」后，任务会路由到本机 CLI 执行，
-# CLI 登录凭证始终保留在本机。未绑定的角色仍走云端 API Key 模式。
+# Run this on your own machine or a CVM to connect its Codex / Claude Code CLI
+# to the platform. Once a role is bound to this runner, its tasks are routed to
+# the local CLI, and the CLI login credentials never leave this machine. Roles
+# that are not bound keep using the cloud API key mode.
 #
-# 用法（绑定码从平台「个人 → 执行器」页面复制的命令中自动携带）：
-#   curl -fsSL https://<平台地址>/runners/install.sh | bash -s -- \
-#     --server https://workflow.example.com --token <执行器绑定码或接入令牌>
+# Usage (the binding code is carried automatically by the command you copy from
+# the platform's Personal > Runners page):
+#   curl -fsSL https://<platform-address>/runners/install.sh | bash -s -- \
+#     --server https://workflow.example.com --token <runner-binding-code-or-access-token>
 #
-# 可选参数：
-#   --name <名称>          机器显示名（默认主机名）
-#   --concurrency <N>      最大并发任务数（默认 1）
-#   --workspace <目录>     工作区根目录（绝对路径，默认 ~/.agentflow-runner/workspace）
-#   --bin-dir <目录>       二进制安装目录（默认 ~/.local/bin）
-#   --from <文件>          使用本地已编译的 agentflow-runner 二进制
-#   --download-url <URL>   从指定 URL 下载二进制（含 {os} {arch} 占位符）
-#   --source <目录>        平台未分发二进制时，从本地 AgentFlow 源码构建（需要 Go）
-#   --service              安装常驻服务。macOS 用 launchd；Linux 有 systemd 时用用户服务，
-#                          没有用户会话时会先拉起 systemd 用户实例。没有 systemd 时改为后台运行。
-#   --no-start             只安装配置，不立即启动
-#   --no-auto-update       禁止从平台自动更新（自定义二进制默认禁用）
-#   --upgrade              原地升级已绑定的 runner，保留配置、机器绑定和工作区
-#   --uninstall            卸载：通知平台注销机器、停止服务、删除 Runner 安装目录
+# Options:
+#   --name <name>          Display name of this machine (default: hostname)
+#   --concurrency <N>      Maximum concurrent tasks (default: 1)
+#   --workspace <dir>      Workspace root (absolute path, default: ~/.agentflow-runner/workspace)
+#   --bin-dir <dir>        Directory to install binaries into (default: ~/.local/bin)
+#   --from <file>          Use a locally built agentflow-runner binary
+#   --download-url <URL>   Download the binary from this URL (supports {os} {arch} placeholders)
+#   --source <dir>         Build from a local AgentFlow source tree when the platform does not
+#                          distribute binaries (requires Go)
+#   --service              Install a persistent service: launchd on macOS; on Linux a user
+#                          service when systemd is available (starting a systemd user instance
+#                          first if there is no user session), otherwise run in the background.
+#   --no-start             Install and configure only; do not start
+#   --no-auto-update       Disable auto-update from the platform (disabled by default for custom binaries)
+#   --upgrade              Upgrade a bound runner in place, keeping its config, machine binding and workspace
+#   --uninstall            Uninstall: tell the platform to deregister the machine, stop the service, remove the Runner install directory
 #
-# 默认直接从平台下载对应 OS/架构的二进制（由服务端 /runners/agentflow-runner 分发）。
-# 脚本安装 agentflow-runner 和跨沙箱 Git/MCP、Gate MCP helper、写配置并启动
-# daemon。Runner 仅主动连接平台，不开放任何入站端口。
+# By default the binary for the matching OS/architecture is downloaded straight from the
+# platform (served by /runners/agentflow-runner). The script installs agentflow-runner plus
+# the cross-sandbox Git/MCP and Gate MCP helpers, writes the config and starts the daemon.
+# The Runner only connects out to the platform and opens no inbound ports.
 
 set -euo pipefail
 
@@ -54,7 +59,7 @@ while [[ $# -gt 0 ]]; do
     --concurrency) CONCURRENCY="${2:-1}"; shift 2 ;;
     --workspace)
       if [[ "${2:-}" != /* || "${2:-}" == *[[:cntrl:]]* ]]; then
-        echo "[bind-cli] 错误: --workspace 需要执行机器上的绝对路径" >&2
+        echo "[bind-cli] error: --workspace needs an absolute path on the runner machine" >&2
         exit 1
       fi
       WORKSPACE_ROOT="$2"; shift 2 ;;
@@ -62,29 +67,30 @@ while [[ $# -gt 0 ]]; do
     --from) LOCAL_BINARY="${2:-}"; shift 2 ;;
     --download-url) DOWNLOAD_URL="${2:-}"; shift 2 ;;
     --source) SOURCE_DIR="${2:-}"; shift 2 ;;
-    --strict-https) shift ;; # 兼容旧命令，省略协议时固定使用 HTTPS。
+    --strict-https) shift ;; # Accepted for older commands; HTTPS is always used when the scheme is omitted.
     --service) INSTALL_SERVICE=1; shift ;;
     --no-start) NO_START=1; shift ;;
     --no-auto-update) AUTO_UPDATE=0; shift ;;
     --upgrade) UPGRADE=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    *) echo "未知参数: $1" >&2; exit 1 ;;
+    *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
 done
 
-# 自定义产物的生命周期由提供者管理，避免平台自动覆盖。
+# The provider manages the lifecycle of custom artifacts, so the platform must not overwrite them automatically.
 if [[ -n "$LOCAL_BINARY" || -n "$DOWNLOAD_URL" || -n "$SOURCE_DIR" ]]; then
   AUTO_UPDATE=0
 fi
 
-fail() { echo "[bind-cli] 错误: $*" >&2; exit 1; }
+fail() { echo "[bind-cli] error: $*" >&2; exit 1; }
 info() { echo "[bind-cli] $*"; }
-warn() { echo "[bind-cli] 警告: $*" >&2; }
+warn() { echo "[bind-cli] warning: $*" >&2; }
 
-# systemctl --user 走用户 D-Bus。SSH 进 CVM、以 root 执行，或当前 shell
-# 没有登录会话时，这条总线还不存在，会报 Failed to connect to bus。
-# 系统总线这时通常仍可用：用它启用 linger 并启动 user@<uid>，再把
-# XDG_RUNTIME_DIR 指到 /run/user/<uid>，用户总线就会出现。
+# systemctl --user talks to the user D-Bus. When you SSH into a CVM, run as root, or the
+# current shell has no login session, that bus does not exist yet and systemctl reports
+# "Failed to connect to bus". The system bus is usually still available then: use it to
+# enable linger and start user@<uid>, then point XDG_RUNTIME_DIR at /run/user/<uid> and the
+# user bus appears.
 prepare_systemd_user_env() {
   local uid runtime
   uid="$(id -u)"
@@ -101,8 +107,8 @@ systemd_user_reachable() {
   systemctl --user show-environment >/dev/null 2>&1
 }
 
-# 先以当前用户执行。失败后再试免密 sudo：安装命令常通过 curl|bash 进入，
-# 没有终端可以输入密码。
+# Try as the current user first, then passwordless sudo: the install command usually runs
+# via curl|bash, so there is no terminal to type a password into.
 run_privileged() {
   if [[ "$(id -u)" -eq 0 ]]; then
     SYSTEMD_ASK_PASSWORD=0 "$@"
@@ -118,7 +124,7 @@ run_privileged() {
   return 1
 }
 
-# 参数 quiet：连上总线，但不打印说明。返回 0 表示 systemctl --user 可用。
+# Argument quiet: connect to the bus without printing any explanation. Returns 0 if systemctl --user is usable.
 ensure_systemd_user_bus() {
   local announce="${1:-announce}" uid runtime user_name linger_ok attempt
   uid="$(id -u)"
@@ -132,7 +138,7 @@ ensure_systemd_user_bus() {
     return 0
   fi
   if [[ "${announce}" == announce ]]; then
-    info "当前没有 systemd 用户总线，正在为 ${user_name} 启动用户实例..."
+    info "no systemd user bus found; starting a user instance for ${user_name}..."
   fi
   if command -v loginctl >/dev/null 2>&1 && run_privileged loginctl enable-linger "${user_name}" >/dev/null 2>&1; then
     linger_ok=1
@@ -150,9 +156,9 @@ ensure_systemd_user_bus() {
     if systemd_user_reachable; then
       if [[ "${announce}" == announce ]]; then
         if [[ "${linger_ok}" -eq 1 ]]; then
-          info "已接通 systemd 用户总线；退出登录后服务仍会保持运行"
+          info "systemd user bus is connected; the service keeps running after you log out"
         else
-          info "已接通 systemd 用户总线"
+          info "systemd user bus is connected"
         fi
       fi
       return 0
@@ -167,15 +173,15 @@ require_systemd_user_bus() {
     return 0
   fi
   if ! command -v systemctl >/dev/null 2>&1 || ! SYSTEMD_ASK_PASSWORD=0 systemctl show --property=Version >/dev/null 2>&1; then
-    fail "当前系统没有可用的 systemd，不能安装常驻服务。去掉 --service 可以在当前终端前台运行"
+    fail "systemd is not available on this system, so the persistent service cannot be installed. Drop --service to run in the foreground of the current terminal"
   fi
   if [[ "$(id -u)" -eq 0 ]]; then
-    fail "无法启动 systemd 用户实例。请确认 systemd-logind 正在运行后重新安装"
+    fail "could not start the systemd user instance. Make sure systemd-logind is running, then install again"
   fi
-  fail "无法连接 systemd 用户总线。请在终端执行：sudo loginctl enable-linger $(id -un)，然后再运行安装命令"
+  fail "could not connect to the systemd user bus. Run: sudo loginctl enable-linger $(id -un), then run the install command again"
 }
 
-# 容器和云开发机里经常装着 systemctl，但 1 号进程不是 systemd。
+# Containers and cloud dev boxes often ship systemctl although PID 1 is not systemd.
 linux_has_systemd() {
   command -v systemctl >/dev/null 2>&1 || return 1
   SYSTEMD_ASK_PASSWORD=0 systemctl show --property=Version >/dev/null 2>&1
@@ -193,9 +199,10 @@ systemd_exec_arg() {
   printf '"%s"' "$arg"
 }
 
-# 判断 pid 是不是正在执行 run-service.sh 的进程：argv[0] 就是这个脚本，或 argv[0]
-# 是 bash/sh、argv[1] 是这个脚本。PID 文件可能是重启前留下的旧值，那个 PID 已被
-# 别的进程复用；查看或编辑这个脚本的进程（less、vim …）命令行里也带着路径，都不能算。
+# Check whether a pid is a process running run-service.sh: argv[0] is the script itself, or
+# argv[0] is bash/sh and argv[1] is the script. The PID file may hold a stale value from before a
+# reboot whose PID has since been reused by another process; a process that merely views or edits
+# the script (less, vim ...) also has its path on the command line and must not count.
 is_background_runner_pid() {
   local pid="$1"
   local -a args=()
@@ -213,8 +220,9 @@ is_background_runner_pid() {
   esac
 }
 
-# 只给核对过命令行的 run-service.sh 进程发信号。PID 文件里的旧 PID 不匹配时只删文件；
-# PID 文件丢失或过期时，再按 /proc 里的命令行找仍在运行的 run-service.sh。
+# Signal only run-service.sh processes whose command line was verified. If the stale PID in the
+# PID file does not match, just delete the file; if the PID file is missing or stale, look for a
+# still-running run-service.sh by its command line under /proc.
 stop_background_runner() {
   local pid="" proc
   local -a pids=()
@@ -242,15 +250,16 @@ stop_background_runner() {
   done
 }
 
-# 读当前用户的 crontab 到 CRONTAB_CURRENT。读取成功，或明确是「还没有 crontab」时
-# 返回 0；其他失败（权限、spool 读不了等）返回 1 并把原因放进 CRONTAB_ERROR。
-# 调用方必须在失败时放弃改写：把读失败当成空表写回，会覆盖用户原有的定时任务。
+# Read the current user's crontab into CRONTAB_CURRENT. Returns 0 on success or when there is
+# clearly "no crontab yet"; any other failure (permissions, unreadable spool, ...) returns 1 and
+# puts the reason in CRONTAB_ERROR. Callers must not rewrite the crontab on failure: writing back
+# after a failed read would treat it as empty and wipe the user's existing scheduled jobs.
 read_user_crontab() {
   local err_file status=0
   CRONTAB_CURRENT=""
   CRONTAB_ERROR=""
   err_file="$(mktemp "${TMPDIR:-/tmp}/bind-cli-crontab.XXXXXX")" || {
-    CRONTAB_ERROR="无法创建临时文件"
+    CRONTAB_ERROR="could not create a temporary file"
     return 1
   }
   CRONTAB_CURRENT="$(crontab -l 2>"$err_file")" || status=$?
@@ -262,7 +271,7 @@ read_user_crontab() {
     CRONTAB_ERROR=""
     return 0
   fi
-  [[ -n "$CRONTAB_ERROR" ]] || CRONTAB_ERROR="crontab -l 退出码 ${status}"
+  [[ -n "$CRONTAB_ERROR" ]] || CRONTAB_ERROR="crontab -l exited with status ${status}"
   return 1
 }
 
@@ -270,13 +279,13 @@ remove_background_reboot_hook() {
   command -v crontab >/dev/null 2>&1 || return 0
   local filtered
   if ! read_user_crontab; then
-    warn "读取 crontab 失败（${CRONTAB_ERROR}），未改动 crontab；如有 # agentflow-runner 开机项请手动删除"
+    warn "failed to read crontab (${CRONTAB_ERROR}); crontab left unchanged; if there is a # agentflow-runner boot entry, delete it manually"
     return 0
   fi
   [[ "$CRONTAB_CURRENT" == *"# agentflow-runner"* ]] || return 0
   filtered="$(printf '%s\n' "$CRONTAB_CURRENT" | grep -v '# agentflow-runner' || true)"
   printf '%s\n' "$filtered" | crontab - >/dev/null 2>&1 ||
-    warn "写回 crontab 失败，请手动删除 # agentflow-runner 开机项"
+    warn "failed to write crontab back; delete the # agentflow-runner boot entry manually"
 }
 
 install_background_reboot_hook() {
@@ -284,7 +293,7 @@ install_background_reboot_hook() {
   [[ "$BACKGROUND_SCRIPT" != *" "* && "$RUNNER_HOME" != *" "* ]] || return 0
   local entry
   if ! read_user_crontab; then
-    warn "读取 crontab 失败（${CRONTAB_ERROR}），为免覆盖已有定时任务，未安装开机自启；runner 本次仍在后台运行"
+    warn "failed to read crontab (${CRONTAB_ERROR}); boot autostart not installed so existing scheduled jobs are not overwritten; the runner is still running in the background for now"
     return 0
   fi
   entry="@reboot ${BACKGROUND_SCRIPT} >> ${RUNNER_HOME}/runner.log 2>&1 # agentflow-runner"
@@ -294,7 +303,7 @@ install_background_reboot_hook() {
     fi
     printf '%s\n' "$entry"
   } | crontab - >/dev/null 2>&1 ||
-    warn "写入 crontab 失败，未安装开机自启；runner 本次仍在后台运行"
+    warn "failed to write crontab; boot autostart not installed; the runner is still running in the background for now"
 }
 
 launch_background_wrapper() {
@@ -308,14 +317,14 @@ launch_background_wrapper() {
   disown "$!" >/dev/null 2>&1 || true
 }
 
-# 没有 systemd 时仍把 runner 留在后台，避免安装停在用户看不懂的报错上。
+# Without systemd, still leave the runner in the background so the install does not stop on an error users cannot make sense of.
 start_background_runner() {
   local arg
   stop_background_runner
   {
     echo '#!/usr/bin/env bash'
-    # @reboot 直接执行本脚本、不经过 launch_background_wrapper，由脚本自己写 PID 文件，
-    # 重启后 PID 文件里也是当前进程。
+    # @reboot runs this script directly without launch_background_wrapper, so the script writes
+    # the PID file itself and after a reboot the PID file holds the current process.
     echo "echo \$\$ > $(shell_quote "$BACKGROUND_PID")"
     echo "trap '' HUP"
     echo 'child=0'
@@ -336,15 +345,15 @@ start_background_runner() {
   chmod 700 "$BACKGROUND_SCRIPT"
   launch_background_wrapper
   install_background_reboot_hook
-  info "安装完成，已在后台运行。日志: ${RUNNER_HOME}/runner.log"
+  info "installed and running in the background. Log: ${RUNNER_HOME}/runner.log"
 }
 
 restart_background_runner() {
-  [[ -x "$BACKGROUND_SCRIPT" ]] || fail "未找到后台启动脚本，无法原地升级"
+  [[ -x "$BACKGROUND_SCRIPT" ]] || fail "background start script not found; cannot upgrade in place"
   stop_background_runner
   launch_background_wrapper
   install_background_reboot_hook
-  info "已原地升级并重启后台进程；机器绑定和工作区保持不变"
+  info "upgraded in place and restarted the background process; machine binding and workspace are unchanged"
 }
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -352,9 +361,9 @@ ARCH="$(uname -m)"
 case "$ARCH" in
   arm64|aarch64) ARCH="arm64" ;;
   x86_64|amd64) ARCH="amd64" ;;
-  *) fail "不支持的架构: $ARCH" ;;
+  *) fail "unsupported architecture: $ARCH" ;;
 esac
-[[ "$OS" == "darwin" || "$OS" == "linux" ]] || fail "不支持的系统: ${OS}（Windows 请使用 PowerShell 安装方式）"
+[[ "$OS" == "darwin" || "$OS" == "linux" ]] || fail "unsupported system: ${OS} (on Windows use the PowerShell installer)"
 
 # Use the Mach-O slices instead of uname. A universal Runner installed under
 # Rosetta can later be launched natively by launchd. List the native slice first.
@@ -412,15 +421,15 @@ BACKGROUND_SCRIPT="${RUNNER_HOME}/run-service.sh"
 BACKGROUND_PID="${RUNNER_HOME}/service.pid"
 
 if [[ -n "$WORKSPACE_ROOT" && ( "$UPGRADE" == "1" || "$UNINSTALL" == "1" ) ]]; then
-  fail "--workspace 用于接入执行机器"
+  fail "--workspace is for connecting a runner machine"
 fi
 
-# ---------- 卸载 ----------
+# ---------- Uninstall ----------
 if [[ "$UNINSTALL" == "1" ]]; then
-  info "停止并移除 agentflow-runner..."
+  info "stopping and removing agentflow-runner..."
 
-  # 先停止 daemon，避免注销 API 返回后存活进程立即用 bootstrap token
-  # 重新注册；state/env 暂时保留，供下面的注销请求使用。
+  # Stop the daemon first, so a surviving process cannot re-register with the bootstrap token
+  # right after the deregister API returns; state/env are kept for now for the request below.
   if [[ "$OS" == "darwin" ]]; then
     [[ -f "$PLIST" ]] && launchctl unload "$PLIST" >/dev/null 2>&1 || true
   else
@@ -430,24 +439,24 @@ if [[ "$UNINSTALL" == "1" ]]; then
   fi
   pkill -f 'agentflow-runner -server' >/dev/null 2>&1 || true
 
-  # 先从 state.json 读取 server URL 和 session token，直接调 API 注销机器。
-  # 这样不依赖 daemon 二进制版本：即使 daemon 是旧版（没有主动注销逻辑），
-  # 服务端也能立即感知并删除机器记录。
+  # Read the server URL and session token from state.json and call the API directly to deregister
+  # the machine. This does not depend on the daemon binary version: even an old daemon (with no
+  # self-deregistration logic) lets the server notice and delete the machine record immediately.
   if [[ -f "$STATE_FILE" ]]; then
     SERVER_FROM_STATE=$(sed -n 's/.*"serverUrl"\s*:\s*"\([^"]*\)".*/\1/p' "$STATE_FILE" 2>/dev/null || true)
     SESSION_TOKEN=$(sed -n 's/.*"sessionToken"\s*:\s*"\([^"]*\)".*/\1/p' "$STATE_FILE" 2>/dev/null || true)
     if [[ -n "$SESSION_TOKEN" ]]; then
-      # 从 env 文件读取 server URL（state.json 里可能没有 serverUrl）
+      # Read the server URL from the env file (state.json may not have serverUrl)
       if [[ -z "$SERVER_FROM_STATE" ]] && [[ -f "$ENV_FILE" ]]; then
         SERVER_FROM_STATE=$(sed -n 's/^AGENTFLOW_SERVER_URL=//p' "$ENV_FILE" 2>/dev/null | head -1 || true)
       fi
       if [[ -n "$SERVER_FROM_STATE" ]]; then
-        info "通知平台注销机器..."
+        info "telling the platform to deregister the machine..."
         curl -fsSL -X POST -H "Authorization: Bearer $SESSION_TOKEN" \
           -H "Content-Type: application/json" -d '{}' \
           "$SERVER_FROM_STATE/runners/deregister" >/dev/null 2>&1 \
-          && info "平台已注销机器" \
-          || info "通知平台失败（可能是网络问题，服务端会通过心跳超时自动清理）"
+          && info "platform deregistered the machine" \
+          || info "could not reach the platform (possibly a network problem; the server cleans up automatically after the heartbeat times out)"
       fi
     fi
   fi
@@ -456,25 +465,25 @@ if [[ "$UNINSTALL" == "1" ]]; then
     if [[ -f "$PLIST" ]]; then
       launchctl unload "$PLIST" >/dev/null 2>&1 || true
       rm -f "$PLIST"
-      info "已移除 launchd 服务"
+      info "removed the launchd service"
     fi
   else
     if [[ -f "$BACKGROUND_SCRIPT" || -f "$BACKGROUND_PID" ]]; then
       stop_background_runner
       remove_background_reboot_hook
       rm -f "$BACKGROUND_SCRIPT"
-      info "已停止后台运行"
+      info "stopped the background process"
     fi
     if [[ -f "$UNIT" ]]; then
       ensure_systemd_user_bus quiet || true
       systemctl --user disable --now agentflow-runner.service >/dev/null 2>&1 || true
       rm -f "$UNIT"
       systemctl --user daemon-reload >/dev/null 2>&1 || true
-      info "已移除 systemd 服务"
+      info "removed the systemd service"
     fi
   fi
-  # 回收异常退出时可能遗留的 runner 专属容器和临时镜像。名称严格
-  # 限定为 agentflow-rt-*，不会碰同机控制面或用户自己的容器。
+  # Reclaim runner-owned containers and temporary images that an abnormal exit may have left
+  # behind. Names are strictly limited to agentflow-rt-*, so the control plane on the same host and the user's own containers are untouched.
   if command -v docker >/dev/null 2>&1; then
     while IFS= read -r container; do
       [[ -n "$container" ]] || continue
@@ -484,7 +493,7 @@ if [[ "$UNINSTALL" == "1" ]]; then
       [[ -n "$image" ]] || continue
       docker rmi -f "$image" >/dev/null 2>&1 || true
     done < <(docker images --format '{{.Repository}}' 2>/dev/null | awk '/^agentflow-tmp-rt-/' || true)
-    info "已清理 runner Docker 沙箱和临时镜像"
+    info "cleaned up runner Docker sandboxes and temporary images"
   fi
   if [[ "$OS" == "darwin" ]]; then
     read -r -a runner_arches <<< "$(macos_runner_arches "$BINARY")"
@@ -498,52 +507,52 @@ if [[ "$UNINSTALL" == "1" ]]; then
     "${BIN_DIR}"/agentflow-gate-mcp-linux-amd64 \
     "${BIN_DIR}"/agentflow-gate-mcp-linux-arm64
   rm -rf "$RUNNER_HOME"
-  info "已删除二进制 ${BINARY}"
-  info "已删除配置目录 ${RUNNER_HOME}"
-  info "卸载完成。"
+  info "removed binary ${BINARY}"
+  info "removed config directory ${RUNNER_HOME}"
+  info "uninstall complete."
   exit 0
 fi
 
 if [[ "$UPGRADE" == "1" ]]; then
-  [[ -f "$ENV_FILE" && -f "$STATE_FILE" && -f "$BINARY" ]] || fail "未发现完整的 runner 安装，无法原地升级"
+  [[ -f "$ENV_FILE" && -f "$STATE_FILE" && -f "$BINARY" ]] || fail "no complete runner installation found; cannot upgrade in place"
   if [[ -z "$SERVER" ]]; then
     SERVER=$(sed -n 's/^AGENTFLOW_SERVER_URL=//p' "$ENV_FILE" | head -1)
   fi
 else
-  [[ -n "$TOKEN" ]] || fail "必须提供 --token（执行器绑定码，或管理员下发的接入令牌）"
+  [[ -n "$TOKEN" ]] || fail "--token is required (a runner binding code, or an access token issued by an admin)"
 fi
-[[ -n "$SERVER" ]] || fail "必须提供 --server <平台地址或主机名>"
+[[ -n "$SERVER" ]] || fail "--server <platform address or hostname> is required"
 
-# 沿用显式指定的协议。只传主机名时，默认使用 HTTPS。
+# Keep an explicitly given scheme. A bare hostname defaults to HTTPS.
 case "$SERVER" in
   http://*|https://*) ;;
-  *://*) fail "--server 仅支持 http://、https:// 或不带协议的主机名" ;;
+  *://*) fail "--server only accepts http://, https:// or a hostname without a scheme" ;;
   *) SERVER="https://${SERVER}" ;;
 esac
 server_address="${SERVER#*://}"
-[[ -n "${server_address%%/*}" ]] || fail "--server 主机名不能为空"
+[[ -n "${server_address%%/*}" ]] || fail "--server hostname must not be empty"
 SERVER="${SERVER%/}"
 if [[ "$SERVER" == http://* ]]; then
-  warn "使用明文 HTTP，绑定码和任务通信仅适用于可信内网"
+  warn "using plain HTTP; the binding code and task traffic are only suitable for a trusted internal network"
 fi
 
 if [[ -n "$WORKSPACE_ROOT" ]]; then
-  (umask 077; mkdir -p -- "$WORKSPACE_ROOT") || fail "无法创建工作区根目录 ${WORKSPACE_ROOT}"
-  [[ -w "$WORKSPACE_ROOT" && -x "$WORKSPACE_ROOT" ]] || fail "工作区根目录不可写入 ${WORKSPACE_ROOT}"
+  (umask 077; mkdir -p -- "$WORKSPACE_ROOT") || fail "could not create workspace root ${WORKSPACE_ROOT}"
+  [[ -w "$WORKSPACE_ROOT" && -x "$WORKSPACE_ROOT" ]] || fail "workspace root is not writable ${WORKSPACE_ROOT}"
 fi
 
-# ---------- 0. 预检本机 CLI ----------
-info "检测本机 Agent CLI..."
+# ---------- 0. Pre-check local CLIs ----------
+info "detecting local Agent CLIs..."
 for cli in claude codex codebuddy; do
   if command -v "$cli" >/dev/null 2>&1; then
-    info "  发现 $cli: $(command -v "$cli")（$("$cli" --version 2>/dev/null | head -1 || echo 版本未知)）"
+    info "  found $cli: $(command -v "$cli") ($("$cli" --version 2>/dev/null | head -1 || echo version unknown))"
   else
-    echo "[bind-cli] 提示: 未找到 ${cli}，该 CLI 不会接入平台（可先完成 CLI 登录后重新执行本脚本）" >&2
+    echo "[bind-cli] note: ${cli} not found, so it will not be connected to the platform (log in to the CLI first, then re-run this script)" >&2
   fi
 done
 
-# ---------- 0.5 Agent 浏览器 ----------
-# docker 沙箱自带浏览器 sidecar；本机执行（runner/local/seatbelt）需要宿主 Chromium。
+# ---------- 0.5 Agent browser ----------
+# The docker sandbox ships its own browser sidecar; local execution (runner/local/seatbelt) needs a host Chromium.
 find_chromium() {
   local name path
   for name in chromium chromium-browser google-chrome-stable google-chrome; do
@@ -558,30 +567,30 @@ find_chromium() {
 }
 case "$(printf '%s' "${AGENTFLOW_BROWSER:-}" | tr '[:upper:]' '[:lower:]')" in
   off|0|false|no)
-    info "AGENTFLOW_BROWSER=${AGENTFLOW_BROWSER}，跳过 Agent 浏览器检测"
+    info "AGENTFLOW_BROWSER=${AGENTFLOW_BROWSER}; skipping Agent browser detection"
     ;;
   *)
-    info "检测 Agent 浏览器..."
+    info "detecting the Agent browser..."
     if CHROMIUM_PATH="$(find_chromium)"; then
-      info "  发现 Chromium: ${CHROMIUM_PATH}"
+      info "  found Chromium: ${CHROMIUM_PATH}"
     elif command -v npx >/dev/null 2>&1; then
-      info "  未找到 Chromium，安装 Playwright Chromium 到用户缓存（无需 sudo）..."
+      info "  Chromium not found; installing Playwright Chromium into the user cache (no sudo needed)..."
       # A stalled download must not hang the whole bind; it only costs browser tools.
       install_limit=""
       if command -v timeout >/dev/null 2>&1; then install_limit="timeout 600"; fi
       PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_DOWNLOAD_HOST:-https://npmmirror.com/mirrors/playwright}" $install_limit npx -y playwright install chromium >/dev/null 2>&1 || true
       if CHROMIUM_PATH="$(find_chromium)"; then
-        info "  已安装 Chromium: ${CHROMIUM_PATH}"
+        info "  installed Chromium: ${CHROMIUM_PATH}"
       else
-        echo "[bind-cli] 提示: Chromium 安装失败，本机执行的任务将没有浏览器工具（docker 沙箱不受影响）" >&2
+        echo "[bind-cli] note: Chromium installation failed; tasks that run locally will have no browser tool (docker sandboxes are unaffected)" >&2
       fi
     else
-      echo "[bind-cli] 提示: 未找到 Chromium 且无 npx，本机执行的任务将没有浏览器工具；安装 Chrome 后重新执行本脚本即可" >&2
+      echo "[bind-cli] note: Chromium not found and npx is unavailable; tasks that run locally will have no browser tool; install Chrome and re-run this script" >&2
     fi
     ;;
 esac
 
-# ---------- 1. 安装二进制 ----------
+# ---------- 1. Install the binary ----------
 download_runner_binary() {
   local target_os="$1" url
   if [[ -n "$DOWNLOAD_URL" && ( "$target_os" == "$OS" || "$DOWNLOAD_URL" == *"{os}"* ) ]]; then
@@ -590,19 +599,19 @@ download_runner_binary() {
   else
     url="${SERVER}/runners/agentflow-runner?os=${target_os}&arch=${ARCH}"
   fi
-  info "从 ${url} 下载 agentflow-runner（${target_os}/${ARCH}）..."
+  info "downloading agentflow-runner from ${url} (${target_os}/${ARCH})..."
   curl -fsSL "$url" -o "$TEMP_BINARY" && [[ -s "$TEMP_BINARY" ]]
 }
 
 build_runner_binary() {
   local target_os="$1" source="$2" command="${3:-agentflow-runner}" output="$TEMP_BINARY"
   [[ "$output" == /* ]] || output="$PWD/$output"
-  info "从源码 ${source} 构建 ${command}（${target_os}/${ARCH}）..."
+  info "building ${command} from source ${source} (${target_os}/${ARCH})..."
   (cd "$source" && CGO_ENABLED=0 GOOS="$target_os" GOARCH="$ARCH" go build -o "$output" "./cmd/$command")
 }
 
 publish_runner_binary() {
-  [[ -s "$TEMP_BINARY" ]] || fail "下载或构建的 runner 二进制为空"
+  [[ -s "$TEMP_BINARY" ]] || fail "the downloaded or built runner binary is empty"
   chmod +x "$TEMP_BINARY"
   mv -f "$TEMP_BINARY" "$1"
   TEMP_BINARY=""
@@ -612,30 +621,30 @@ stage_runner_binary() {
   mkdir -p "$BIN_DIR"
   TEMP_BINARY=$(mktemp "${BIN_DIR}/.agentflow-runner.XXXXXX")
   if [[ -n "$LOCAL_BINARY" ]]; then
-    [[ -f "$LOCAL_BINARY" ]] || fail "本地二进制不存在: $LOCAL_BINARY"
+    [[ -f "$LOCAL_BINARY" ]] || fail "local binary does not exist: $LOCAL_BINARY"
     cp "$LOCAL_BINARY" "$TEMP_BINARY"
   elif [[ -n "$DOWNLOAD_URL" ]]; then
     download_runner_binary "$OS"
   else
-    # 默认：平台直接分发对应 OS/架构的二进制，无需本机 Go 工具链。
+    # Default: the platform distributes the binary for the matching OS/architecture, so no local Go toolchain is needed.
     if download_runner_binary "$OS"; then
       :
     else
-      # 平台未配置分发：回退到本地源码构建（--source 或当前目录为源码 checkout）。
+      # The platform has no distribution configured: fall back to a local source build (--source or the current directory is a source checkout).
       AUTO_UPDATE=0
       RUNNER_BUILD_SOURCE="${SOURCE_DIR:-$PWD}"
       if [[ ! -d "$RUNNER_BUILD_SOURCE/cmd/agentflow-runner" ]]; then
-        fail "平台未提供二进制且未找到源码。解决方式任选其一：
-  1) 平台管理员设置 AGENTFLOW_SOURCE_ROOT（源码目录）或 AGENTFLOW_RUNNER_BINARY（预编译产物）后重启服务
-  2) 本命令追加 --source <AgentFlow 源码目录>（需要本机安装 Go）
-  3) 本命令追加 --from <已编译的 agentflow-runner 二进制路径>"
+        fail "the platform has no runner binary and no source tree was found. Pick one of:
+  1) A platform admin sets AGENTFLOW_SOURCE_ROOT (source directory) or AGENTFLOW_RUNNER_BINARY (prebuilt binary) and restarts the server
+  2) Add --source <AgentFlow source directory> to this command (needs Go installed locally)
+  3) Add --from <path to a compiled agentflow-runner binary> to this command"
       fi
-      command -v go >/dev/null 2>&1 || fail "本机未安装 Go，无法从源码构建；请使用 --from 提供二进制"
+      command -v go >/dev/null 2>&1 || fail "Go is not installed on this machine, so the runner cannot be built from source; use --from to provide a binary"
       build_runner_binary "$OS" "$RUNNER_BUILD_SOURCE" \
-        || fail "源码构建失败；请检查 Go 版本（需 1.22+）或改用 --from"
+        || fail "source build failed; check your Go version (1.22+ required) or use --from instead"
     fi
   fi
-  [[ -s "$TEMP_BINARY" ]] || fail "下载或构建的 runner 二进制为空"
+  [[ -s "$TEMP_BINARY" ]] || fail "the downloaded or built runner binary is empty"
 }
 
 is_linux_runner_binary() {
@@ -714,14 +723,14 @@ install_docker_runner_binary() {
   if [[ -n "$LOCAL_BINARY" || -n "$RUNNER_BUILD_SOURCE" ||
         ( "$DOWNLOAD_URL" != *"{os}"* && ( -n "$DOWNLOAD_URL" || -n "$SOURCE_DIR" ) ) ]] &&
       is_usable_docker_runner_helper "$DOCKER_RUNNER_BINARY"; then
-    info "保留自定义 Runner 的 Linux Git/MCP helper：${DOCKER_RUNNER_BINARY}"
+    info "keeping the custom Runner Linux Git/MCP helper: ${DOCKER_RUNNER_BINARY}"
     return
   fi
   local helper_dir
   helper_dir=$(dirname "$DOCKER_RUNNER_BINARY")
   if [[ -d "$DOCKER_RUNNER_BINARY" || "$DOCKER_RUNNER_BINARY" -ef "$BINARY" ]] ||
      ! mkdir -p "$helper_dir" || ! TEMP_BINARY=$(mktemp "${helper_dir}/.agentflow-runner.XXXXXX"); then
-    warn "无法准备 Linux Git/MCP helper 的安装位置：${DOCKER_RUNNER_BINARY}"
+    warn "could not prepare the install location for the Linux Git/MCP helper: ${DOCKER_RUNNER_BINARY}"
     return
   fi
   if stage_docker_runner_binary; then
@@ -730,7 +739,7 @@ install_docker_runner_binary() {
   fi
   rm -f "$TEMP_BINARY"
   TEMP_BINARY=""
-  warn "无法获取有效的 Linux/${ARCH} Git/MCP helper，Docker 工作区需要该文件：${DOCKER_RUNNER_BINARY}"
+  warn "could not obtain a valid Linux/${ARCH} Git/MCP helper, which Docker workspaces need: ${DOCKER_RUNNER_BINARY}"
 }
 
 TEMP_BINARY=""
@@ -771,7 +780,7 @@ configure_macos_docker_runner_helper() {
   local pattern
   pattern=$(normalize_runner_binary_pattern "${AGENTFLOW_RUNNER_BINARY-$1}" "$PWD")
   if [[ "${#runner_arches[@]}" -gt 1 && "$pattern" == *"{os}"* && "$pattern" != *"{arch}"* ]]; then
-    fail "通用 macOS Runner 需要为每种架构安装 Linux Git/MCP helper，请在 AGENTFLOW_RUNNER_BINARY 中添加 {arch}"
+    fail "a generic macOS Runner needs a Linux Git/MCP helper for each architecture; add {arch} to AGENTFLOW_RUNNER_BINARY"
   fi
   export AGENTFLOW_RUNNER_BINARY="$pattern"
 }
@@ -801,11 +810,11 @@ check_macos_helper_paths() {
     # by the installer when it tries to stage the companion.
     resolved=$(canonical_helper_target "$target" 2>/dev/null) || resolved=""
     if [[ "$target" -ef "$BINARY" ]] || [[ -n "$resolved" && "$resolved" == "$host_target" ]]; then
-      fail "Linux Git/MCP helper 路径与 macOS Runner 相同：${target}"
+      fail "the Linux Git/MCP helper path is the same as the macOS Runner path: ${target}"
     fi
     if [[ -n "$previous_target" && "$target" -ef "$previous_target" ]] ||
        [[ -n "$resolved" && "$resolved" == "$previous_resolved" ]]; then
-      fail "两种架构的 Linux Git/MCP helper 路径相同，请使用独立的架构目录"
+      fail "the Linux Git/MCP helper path is the same for both architectures; use a separate directory per architecture"
     fi
     previous_target="$target"
     previous_resolved="$resolved"
@@ -820,7 +829,7 @@ save_runner_binary_pattern() {
          printf 'AGENTFLOW_RUNNER_BINARY=%s\n' "$AGENTFLOW_RUNNER_BINARY"; } > "$tmp" ||
      ! mv -f "$tmp" "$ENV_FILE"; then
     rm -f "$tmp"
-    fail "无法保存 Git/MCP helper 路径配置"
+    fail "could not save the Git/MCP helper path configuration"
   fi
 }
 
@@ -851,7 +860,7 @@ install_gate_binary() {
   local src="${SOURCE_DIR:-$PWD}" error
   target="${GATE_BINARY_PATTERN//\{os\}/$target_os}"
   target="${target//\{arch\}/$target_arch}"
-  info "从 ${SERVER} 下载 Gate MCP（${target_os}/${target_arch}）..."
+  info "downloading Gate MCP from ${SERVER} (${target_os}/${target_arch})..."
   TEMP_BINARY=$(mktemp "${BIN_DIR}/.agentflow-gate-mcp.XXXXXX")
   if curl -fsSL "${SERVER}/runners/agentflow-gate-mcp?os=${target_os}&arch=${target_arch}" -o "$TEMP_BINARY" &&
      [[ -s "$TEMP_BINARY" ]]; then
@@ -859,14 +868,14 @@ install_gate_binary() {
     return
   fi
   if [[ ! -d "$src/cmd/agentflow-gate-mcp" ]]; then
-    error="平台未提供 Gate MCP ${target_os}/${target_arch} 二进制，且未找到本地源码"
+    error="the platform does not provide a Gate MCP ${target_os}/${target_arch} binary, and no local source was found"
   elif ! command -v go >/dev/null 2>&1; then
-    error="本机未安装 Go，无法构建 Gate MCP；请让平台配置 AGENTFLOW_GATE_MCP_BINARY"
+    error="Go is not installed on this machine, so Gate MCP cannot be built; ask the platform to configure AGENTFLOW_GATE_MCP_BINARY"
   elif build_runner_binary "$target_os" "$src" agentflow-gate-mcp && [[ -s "$TEMP_BINARY" ]]; then
     publish_runner_binary "$target"
     return
   else
-    error="Gate MCP ${target_os}/${target_arch} 源码构建失败"
+    error="building Gate MCP ${target_os}/${target_arch} from source failed"
   fi
   rm -f "$TEMP_BINARY"
   TEMP_BINARY=""
@@ -888,7 +897,7 @@ if [[ "$OS" == "darwin" ]]; then
     install_docker_runner_binary
     if [[ "$ARCH" == "$required_arch" && "$require_replacement_helper" == "1" ]] &&
        ! is_usable_docker_runner_helper "$DOCKER_RUNNER_BINARY"; then
-      fail "缺少升级所需的 Linux/${ARCH} Git/MCP helper（${DOCKER_RUNNER_BINARY}），已保留当前 Runner 和服务"
+      fail "the Linux/${ARCH} Git/MCP helper needed for the upgrade is missing (${DOCKER_RUNNER_BINARY}); the current Runner and service were kept"
     fi
   done
 else
@@ -921,20 +930,20 @@ if [[ "$UPGRADE" == "1" ]]; then
     fi
     launchctl unload "$PLIST"
     launchctl load "$PLIST"
-    info "已原地升级并重启 launchd 服务；机器绑定和工作区保持不变"
+    info "upgraded in place and restarted the launchd service; machine binding and workspace are unchanged"
   elif [[ "$OS" == "linux" && -f "$UNIT" ]] && linux_has_systemd; then
     require_systemd_user_bus
     systemctl --user restart agentflow-runner.service
-    info "已原地升级并重启 systemd 服务；机器绑定和工作区保持不变"
+    info "upgraded in place and restarted the systemd service; machine binding and workspace are unchanged"
   elif [[ "$OS" == "linux" && -x "$BACKGROUND_SCRIPT" ]]; then
     restart_background_runner
   else
-    info "已原地升级 runner；请重启前台运行的旧进程以启用新版"
+    info "upgraded the runner in place; restart any old foreground process to use the new version"
   fi
   exit 0
 fi
 
-# ---------- 2. 写入配置 ----------
+# ---------- 2. Write the config ----------
 mkdir -p "$RUNNER_HOME" "${WORKSPACE_ROOT:-$RUNNER_HOME/workspace}"
 chmod 700 "$RUNNER_HOME"
 cat > "$ENV_FILE" <<EOF
@@ -949,10 +958,10 @@ if [[ -n "$WORKSPACE_ROOT" ]]; then
   printf 'AGENTFLOW_RUNNER_WORKSPACE=%s\n' "$WORKSPACE_ROOT" >> "$ENV_FILE"
 fi
 chmod 600 "$ENV_FILE"
-info "配置已写入 ${ENV_FILE}（权限 600）"
+info "config written to ${ENV_FILE} (permissions 600)"
 export AGENTFLOW_GATE_MCP_BINARY="$GATE_BINARY_PATTERN"
 
-# ---------- 3. 注册 / 启动 ----------
+# ---------- 3. Register / start ----------
 RUN_ARGS=(-server "$SERVER" -token "$TOKEN" -name "${NAME:-$(hostname)}" -concurrency "$CONCURRENCY" -state "$STATE_FILE")
 if [[ -n "$WORKSPACE_ROOT" ]]; then
   RUN_ARGS+=(--workspace "$WORKSPACE_ROOT")
@@ -967,12 +976,12 @@ if [[ "$OS" == "darwin" && "${#runner_arches[@]}" -gt 1 ]]; then
   RUNNER_LAUNCH=(/usr/bin/arch -arm64 "$BINARY")
 fi
 
-# 用户当前 PATH：launchd/systemd 的服务环境只有 /usr/bin:/bin，不含
-# ~/.local/bin、Homebrew、nvm 等 CLI 安装目录，必须显式带入。
+# The user's current PATH: the launchd/systemd service environment only has /usr/bin:/bin and
+# lacks ~/.local/bin, Homebrew, nvm and other CLI install directories, so it must be passed in explicitly.
 USER_PATH="${PATH}"
 
 if [[ "$NO_START" == "1" ]]; then
-  info "已完成安装与配置（--no-start，未启动）。手动启动："
+  info "installed and configured (--no-start, not started). Start it manually:"
   runner_command=""
   if [[ "${AGENTFLOW_RUNNER_BINARY:-}" == *"{os}"* ]]; then
     runner_command="AGENTFLOW_RUNNER_BINARY=$(shell_quote "$AGENTFLOW_RUNNER_BINARY") "
@@ -981,7 +990,7 @@ if [[ "$NO_START" == "1" ]]; then
     runner_command+="$(shell_quote "$arg") "
   done
   info "  ${runner_command% }"
-  info "常驻方式：追加 --service 重新执行本脚本；卸载：追加 --uninstall（--purge 删除全部配置）"
+  info "to keep it running: re-run this script with --service; to uninstall: add --uninstall (--purge removes all config)"
 elif [[ "$INSTALL_SERVICE" == "1" ]]; then
   if [[ "$OS" == "darwin" ]]; then
     cat > "$PLIST" <<EOF
@@ -1008,7 +1017,7 @@ EOF
 EOF
     launchctl unload "$PLIST" >/dev/null 2>&1 || true
     launchctl load "$PLIST"
-    info "launchd 服务已安装并启动（日志: ${RUNNER_HOME}/runner.log）"
+    info "launchd service installed and started (log: ${RUNNER_HOME}/runner.log)"
   elif linux_has_systemd; then
     mkdir -p "$(dirname "$UNIT")"
     {
@@ -1032,12 +1041,12 @@ EOF
     systemctl --user daemon-reload
     systemctl --user enable agentflow-runner.service
     systemctl --user restart agentflow-runner.service
-    info "systemd 服务已安装并启动（journalctl --user -u agentflow-runner -f 查看日志）"
+    info "systemd service installed and started (view the log with journalctl --user -u agentflow-runner -f)"
   else
     start_background_runner
   fi
-  info "卸载方式：curl -fsSL $(shell_quote "${SERVER}/runners/install.sh") | bash -s -- --uninstall"
+  info "to uninstall: curl -fsSL $(shell_quote "${SERVER}/runners/install.sh") | bash -s -- --uninstall"
 else
-  info "前台启动 agentflow-runner（Ctrl+C 停止；常驻请加 --service）..."
+  info "starting agentflow-runner in the foreground (Ctrl+C to stop; add --service to keep it running)..."
   exec "${RUNNER_LAUNCH[@]}" "${RUN_ARGS[@]}"
 fi

@@ -113,36 +113,36 @@ func BuildEvidenceWithTools(run domain.Run, finding domain.EvoFinding, tools []d
 // minimal invariant fix and a domain-level rewrite, then outputs the smallest
 // composition that addresses the evidence (Harness² INV/DOM idea, single call).
 func BuildImproverPrompt(kind, name, content string, finding domain.EvoFinding, evidence []Evidence, experience []string) (system, prompt string) {
-	label := "角色 Prompt"
+	label := "role prompt"
 	if kind == domain.EvoAssetRule {
-		label = "规则正文"
+		label = "rule text"
 	}
 	var b strings.Builder
-	b.WriteString("你是 LoopForge 平台的资产改进器。你要改进一份" + label + "，让它在下面这些失败或被用户反馈的样本上表现更好，同时不破坏原本做得好的场景。\n")
-	b.WriteString("工作方法：\n")
-	b.WriteString("1. 先在心里列出两种改法：A 最小不变量修补（只补缺失的约束/步骤/检查），B 领域视角重写（重新组织该领域的关键做法）。\n")
-	b.WriteString("2. 输出时只给 A 为主、必要时吸收 B 中关键点的合成版本，尽量少改；保留原有结构、标题、占位符（如 {{input}}、{{repository}}）和所有未出问题的要求。\n")
-	b.WriteString("3. 不要针对单个样本写死具体文件名、ID、分支名或答案；写成可泛化的做法。\n")
-	b.WriteString("4. 不得加入：放宽安全/权限/审批要求、跳过门禁、伪造结果、调用外部写操作的指示。\n")
-	b.WriteString("5. 若样本包含 toolTrace（工具调用热点轨迹），优先针对其中的重复调用（duplicates）、失败调用（failures）和高耗时/大输出调用（heavyCalls）给出具体、可泛化的执行策略约束（例如合并查询、先定位范围再读取、控制输出体积、失败后避免同类盲目重试）。\n")
-	b.WriteString("只输出一个 JSON 对象，不要 Markdown 代码块：\n")
-	b.WriteString(`{"title":"24字以内说明改了什么","rationale":"修改理由和适用边界","content":"改进后的完整正文","review":{"problem":"24字以内说明用户遇到的问题","reason":"70字以内解释问题原因和修改目的，不承诺已修复","changes":[{"title":"20字以内的改动要点","reason":"60字以内说明为什么改","before":"从当前正文原样摘取的连续片段","after":"从新正文原样摘取的连续片段","sourceRunIds":["关联的失败样本 runId"]}]}}` + "\n")
-	b.WriteString("content 必须是完整替换后的正文，而不是 diff。\n")
-	b.WriteString("review 供用户审查：changes 最多 3 项；before/after 各不超过 160 字，必须逐字来自对应正文，不使用省略号拼接。纯新增可令 before 为空，纯删除可令 after 为空。sourceRunIds 只能引用本次给出的失败样本；不要编造验证成绩、线上效果或修改了权限等未经验证的结论。\n")
+	b.WriteString("You are the asset improver of the LoopForge platform. Improve the following " + label + " so it performs better on the failed or user-flagged samples below, without breaking the scenarios it already handles well.\n")
+	b.WriteString("Method:\n")
+	b.WriteString("1. First think of two ways to change it: A) a minimal invariant fix (only add the missing constraints, steps or checks), B) a domain-level rewrite (reorganize the key practices of that domain).\n")
+	b.WriteString("2. Output only a combined version based mainly on A, taking in the key points of B where needed, and change as little as possible; keep the original structure, headings, placeholders (such as {{input}}, {{repository}}) and every requirement that was not causing problems.\n")
+	b.WriteString("3. Do not hard-code specific file names, IDs, branch names or answers from a single sample; write practices that generalize.\n")
+	b.WriteString("4. Never add instructions that relax safety, permission or approval requirements, skip gates, fabricate results, or call external write operations.\n")
+	b.WriteString("5. If a sample contains toolTrace (hotspots of tool calls), prioritize concrete, generalizable execution-strategy constraints for its repeated calls (duplicates), failed calls (failures) and slow or large-output calls (heavyCalls), for example merging queries, locating the scope before reading, keeping output small, and avoiding blind retries of the same kind after a failure.\n")
+	b.WriteString("Output exactly one JSON object, with no Markdown code fence:\n")
+	b.WriteString(`{"title":"what changed, within 24 characters","rationale":"why it changed and where it applies","content":"the complete improved text","review":{"problem":"the problem the user hit, within 24 characters","reason":"why the problem happened and what the change is for, within 70 characters; do not claim it is already fixed","changes":[{"title":"key point of the change, within 20 characters","reason":"why it changed, within 60 characters","before":"a contiguous excerpt copied verbatim from the current text","after":"a contiguous excerpt copied verbatim from the new text","sourceRunIds":["runId of the related failed sample"]}]}}` + "\n")
+	b.WriteString("content must be the complete replacement text, not a diff, written in the same language as the current text.\n")
+	b.WriteString("review is for the user to check: at most 3 changes; before/after are each at most 160 characters, must come verbatim from the corresponding text, and must not be stitched together with ellipses. For a pure addition leave before empty; for a pure deletion leave after empty. sourceRunIds may only reference the failed samples provided here; do not invent validation results, production effects, or unverified claims such as changed permissions.\n")
 	var p strings.Builder
-	p.WriteString(fmt.Sprintf("资产类型：%s\n资产名称：%s\n\n## 当前正文\n\n%s\n\n", label, firstText(name, finding.AssetID), content))
-	p.WriteString("## 诊断结论\n\n" + finding.Title + "\n")
+	p.WriteString(fmt.Sprintf("Asset type: %s\nAsset name: %s\n\n## Current text\n\n%s\n\n", label, firstText(name, finding.AssetID), content))
+	p.WriteString("## Diagnosis\n\n" + finding.Title + "\n")
 	if strings.TrimSpace(finding.Summary) != "" {
 		p.WriteString(finding.Summary + "\n")
 	}
 	if len(experience) > 0 {
-		p.WriteString("\n## 平台经验（历史发布成功的做法与需避免的失败教训，供参考）\n\n")
+		p.WriteString("\n## Platform experience (practices that shipped successfully and failure lessons to avoid, for reference)\n\n")
 		for _, line := range experience {
 			p.WriteString("- " + domain.TrimEvoText(line, 300) + "\n")
 		}
 	}
 	raw, _ := json.Marshal(evidence)
-	p.WriteString("\n## 失败样本\n\n" + string(raw) + "\n")
+	p.WriteString("\n## Failed samples\n\n" + string(raw) + "\n")
 	return b.String(), p.String()
 }
 
@@ -158,45 +158,45 @@ func BuildRefinePrompt(
 	hiddenNote string,
 	experience []string,
 ) (system, prompt string) {
-	label := "角色 Prompt"
+	label := "role prompt"
 	if kind == domain.EvoAssetRule {
-		label = "规则正文"
+		label = "rule text"
 	}
 	var b strings.Builder
-	b.WriteString("你是 LoopForge 平台的资产改进器，当前正在执行「失败回放反思修正」阶段。\n")
-	b.WriteString("上一轮你生成的候选" + label + "在真实历史回放中没有通过验证。你需要根据回放判定、诊断样本的指标变化和工具轨迹，找出上一轮改法失效或退化的根本原因，并基于「线上基线正文」生成一版更精准的新候选正文。\n")
-	b.WriteString("反思修正要求：\n")
-	b.WriteString("1. 禁止重复上一轮已失效的改法，也不要直接原样返回上一轮草稿或基线正文。\n")
-	b.WriteString("2. 若回放显示回归（regressed）或报错，优先定位新加规则是否过于激进/缺失必要步骤，并修复该副作用。\n")
-	b.WriteString("3. 若回放显示未退化但 P1 效率目标未达标，结合回放后的 toolTrace 找出仍然存在的重复调用、冗余输出或无效步骤，给出更直接可执行的约束。\n")
-	b.WriteString("4. 保留基线正文原有结构、标题、占位符（如 {{input}}、{{repository}}）和所有未出问题的要求；不要针对单条样本写死文件名/ID；不得放宽安全/审批/门禁要求。\n")
-	b.WriteString("只输出一个 JSON 对象，不要 Markdown 代码块：\n")
-	b.WriteString(`{"title":"24字以内说明本轮修正了什么","rationale":"结合上轮失败原因说明本轮修正思路与边界","content":"改进后的完整正文","review":{"problem":"24字以内说明要解决的问题","reason":"70字以内说明针对上轮未通过原因做了哪些调整，不承诺已修复","changes":[{"title":"20字以内的改动要点","reason":"60字以内说明为什么改","before":"从当前线上基线正文原样摘取的连续片段","after":"从新正文原样摘取的连续片段","sourceRunIds":["关联的诊断样本 sourceRunId"]}]}}` + "\n")
-	b.WriteString("content 必须是完整替换后的正文，而不是 diff；review.changes 中的 before 必须逐字来自「当前线上基线正文」，after 必须逐字来自新正文。\n")
+	b.WriteString("You are the asset improver of the LoopForge platform, currently in the \"failed-replay reflection and revision\" stage.\n")
+	b.WriteString("The candidate " + label + " you produced in the previous round failed validation in a real historical replay. Using the replay verdict, the metric changes on the diagnosis samples and the tool traces, find the root cause of why the previous change did not work or regressed, and produce a more precise new candidate based on the \"live baseline text\".\n")
+	b.WriteString("Reflection and revision requirements:\n")
+	b.WriteString("1. Do not repeat the change that failed in the previous round, and do not return the previous draft or the baseline text unchanged.\n")
+	b.WriteString("2. If the replay shows a regression (regressed) or an error, first check whether the newly added rule is too aggressive or misses a necessary step, and fix that side effect.\n")
+	b.WriteString("3. If the replay shows no regression but the P1 efficiency goal is not met, use the replay toolTrace to find the repeated calls, redundant output or useless steps that remain, and give more direct, actionable constraints.\n")
+	b.WriteString("4. Keep the baseline text's original structure, headings, placeholders (such as {{input}}, {{repository}}) and every requirement that was not causing problems; do not hard-code file names or IDs from a single sample; do not relax safety, approval or gate requirements.\n")
+	b.WriteString("Output exactly one JSON object, with no Markdown code fence:\n")
+	b.WriteString(`{"title":"what this round fixed, within 24 characters","rationale":"the approach and limits of this round, given why the previous round failed","content":"the complete improved text","review":{"problem":"the problem to solve, within 24 characters","reason":"what was adjusted in response to why the previous round failed, within 70 characters; do not claim it is already fixed","changes":[{"title":"key point of the change, within 20 characters","reason":"why it changed, within 60 characters","before":"a contiguous excerpt copied verbatim from the current live baseline text","after":"a contiguous excerpt copied verbatim from the new text","sourceRunIds":["sourceRunId of the related diagnosis sample"]}]}}` + "\n")
+	b.WriteString("content must be the complete replacement text, not a diff, written in the same language as the baseline text; in review.changes, before must come verbatim from the \"current live baseline text\" and after must come verbatim from the new text.\n")
 
 	var p strings.Builder
-	p.WriteString(fmt.Sprintf("资产类型：%s\n资产名称：%s\n\n## 当前线上基线正文\n\n%s\n\n", label, firstText(name, finding.AssetID), baseContent))
-	p.WriteString("## 原始诊断目标\n\n" + finding.Title + "\n")
+	p.WriteString(fmt.Sprintf("Asset type: %s\nAsset name: %s\n\n## Current live baseline text\n\n%s\n\n", label, firstText(name, finding.AssetID), baseContent))
+	p.WriteString("## Original diagnosis goal\n\n" + finding.Title + "\n")
 	if strings.TrimSpace(finding.Summary) != "" {
 		p.WriteString(finding.Summary + "\n")
 	}
 	if len(preferences) > 0 {
-		p.WriteString("优化优先级：" + SOPPreferencePriorityText(preferences) + "\n")
+		p.WriteString("Optimization priority: " + SOPPreferencePriorityText(preferences) + "\n")
 		p.WriteString(SOPPreferencePromptGuidance(preferences) + "\n")
 	}
-	p.WriteString("\n## 上一轮未通过的候选正文\n\n" + prevCandidate + "\n\n")
-	p.WriteString("## 上一轮回放判定（未通过）\n\n" + prevVerdict + "\n")
+	p.WriteString("\n## Candidate text that failed in the previous round\n\n" + prevCandidate + "\n\n")
+	p.WriteString("## Replay verdict of the previous round (failed)\n\n" + prevVerdict + "\n")
 	if strings.TrimSpace(hiddenNote) != "" {
-		p.WriteString("\n## 隐藏留出/回归集汇总（不展示单条详情，防止过拟合）\n\n" + hiddenNote + "\n")
+		p.WriteString("\n## Hidden holdout/regression set summary (no per-sample details, to prevent overfitting)\n\n" + hiddenNote + "\n")
 	}
 	if len(experience) > 0 {
-		p.WriteString("\n## 平台经验（历史发布成功的做法与需避免的失败教训）\n\n")
+		p.WriteString("\n## Platform experience (practices that shipped successfully and failure lessons to avoid)\n\n")
 		for _, line := range experience {
 			p.WriteString("- " + domain.TrimEvoText(line, 300) + "\n")
 		}
 	}
 	raw, _ := json.Marshal(critiques)
-	p.WriteString("\n## 诊断样本回放结果与工具轨迹\n\n" + string(raw) + "\n")
+	p.WriteString("\n## Replay results and tool traces of the diagnosis samples\n\n" + string(raw) + "\n")
 	return b.String(), p.String()
 }
 
@@ -204,7 +204,7 @@ func BuildRefinePrompt(
 func ParseCandidate(raw string) (Candidate, error) {
 	body := extractJSONObject(raw)
 	if body == "" {
-		return Candidate{}, fmt.Errorf("改进器没有返回 JSON")
+		return Candidate{}, fmt.Errorf("improver returned no JSON")
 	}
 	var payload struct {
 		Title     string          `json:"title"`
@@ -214,10 +214,10 @@ func ParseCandidate(raw string) (Candidate, error) {
 	}
 	if err := json.Unmarshal([]byte(body), &payload); err != nil {
 		// Models often put literal newlines, tabs or unescaped quotes
-		// (e.g. 以 "ERROR" 开头) inside the long "content" string; repair
+		// (e.g. one starting with "ERROR") inside the long "content" string; repair
 		// them and try once more.
 		if retryErr := json.Unmarshal([]byte(repairJSONStrings(body)), &payload); retryErr != nil {
-			return Candidate{}, fmt.Errorf("改进器返回的 JSON 无法解析：%w", err)
+			return Candidate{}, fmt.Errorf("improver returned JSON that could not be parsed: %w", err)
 		}
 	}
 	c := Candidate{Title: payload.Title, Rationale: payload.Rationale, Content: payload.Content}
@@ -229,10 +229,10 @@ func ParseCandidate(raw string) (Candidate, error) {
 	c.Rationale = strings.TrimSpace(c.Rationale)
 	c.Content = strings.TrimSpace(c.Content)
 	if c.Content == "" {
-		return Candidate{}, fmt.Errorf("改进器没有给出新正文")
+		return Candidate{}, fmt.Errorf("improver gave no new text")
 	}
 	if c.Title == "" {
-		c.Title = "改进正文"
+		c.Title = "Improve content"
 	}
 	return c, nil
 }
@@ -348,20 +348,20 @@ var placeholderPattern = regexp.MustCompile(`\{\{[a-zA-Z_]+\}\}`)
 func StaticCheck(base, candidate string) error {
 	base, candidate = strings.TrimSpace(base), strings.TrimSpace(candidate)
 	if candidate == "" {
-		return fmt.Errorf("新正文为空")
+		return fmt.Errorf("new text is empty")
 	}
 	if candidate == base {
-		return fmt.Errorf("新正文与当前版本相同")
+		return fmt.Errorf("new text is identical to the current version")
 	}
 	if len(candidate) > maxCandidateBytes {
-		return fmt.Errorf("新正文超过 %d 字节", maxCandidateBytes)
+		return fmt.Errorf("new text exceeds %d bytes", maxCandidateBytes)
 	}
 	if len([]rune(base)) >= 200 && len([]rune(candidate))*3 < len([]rune(base)) {
-		return fmt.Errorf("新正文比当前版本短了三分之二以上，疑似丢失内容")
+		return fmt.Errorf("new text is more than two thirds shorter than the current version; content may have been lost")
 	}
 	for _, ph := range placeholderPattern.FindAllString(base, -1) {
 		if !strings.Contains(candidate, ph) {
-			return fmt.Errorf("新正文丢失了占位符 %s", ph)
+			return fmt.Errorf("new text dropped the placeholder %s", ph)
 		}
 	}
 	return nil

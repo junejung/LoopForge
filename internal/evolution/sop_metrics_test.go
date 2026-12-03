@@ -23,7 +23,7 @@ func TestNormalizeSOPPreferencesAndBatchSize(t *testing.T) {
 
 func TestSummarizeSOPRunsAndVersions(t *testing.T) {
 	now := time.Now().UTC()
-	wf := domain.WorkflowDefinition{ID: "wf-1", Name: "Bug 修复", Version: 2}
+	wf := domain.WorkflowDefinition{ID: "wf-1", Name: "Bug fix", Version: 2}
 	runs := []domain.Run{
 		{
 			ID: "r1", WorkflowID: "wf-1", Status: "succeeded", CreatedAt: now.Add(-4 * time.Hour),
@@ -119,11 +119,11 @@ func TestDetermineSOPStageAndChangeFiles(t *testing.T) {
 func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 	now := time.Now().UTC()
 	prefs := []string{domain.EvoPrefTools, domain.EvoPrefDuration, domain.EvoPrefTokens}
-	if got := SOPPreferencePriorityText(prefs); got != "P1 减少工具调用次数 > P2 缩短执行耗时 > P3 减少 Token 消耗" {
+	if got := SOPPreferencePriorityText(prefs); got != "P1 Reduce tool calls > P2 Shorten execution time > P3 Reduce token usage" {
 		t.Fatalf("unexpected priority text: %q", got)
 	}
 	guidance := SOPPreferencePromptGuidance(prefs)
-	if !strings.Contains(guidance, "P1 减少工具调用次数") || !strings.Contains(guidance, "冲突") {
+	if !strings.Contains(guidance, "P1 Reduce tool calls") || !strings.Contains(guidance, "conflict") {
 		t.Fatalf("expected tiered conflict guidance, got: %q", guidance)
 	}
 
@@ -134,8 +134,8 @@ func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 	}
 	finding := BuildSOPPreferenceFinding(
 		"p1",
-		domain.WorkflowDefinition{ID: "wf-1", Name: "测试 SOP"},
-		domain.EvoAssetAgent, "a1", "角色 A", "n1",
+		domain.WorkflowDefinition{ID: "wf-1", Name: "Test SOP"},
+		domain.EvoAssetAgent, "a1", "Role A", "n1",
 		domain.EvoSOPPolicy{Preferences: prefs},
 		runs,
 		SummarizeSOPRuns(runs, nil),
@@ -147,7 +147,7 @@ func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 	if finding.SampleRunIDs[0] != "r-tie-tools-slow" || finding.SampleRunIDs[1] != "r-tie-tools-fast" || finding.SampleRunIDs[2] != "r-low-tools-high-tok" {
 		t.Fatalf("expected P1>P2 sample ordering, got %+v", finding.SampleRunIDs)
 	}
-	if !strings.Contains(finding.Title, "P1 减少工具调用次数 > P2 缩短执行耗时") {
+	if !strings.Contains(finding.Title, "P1 Reduce tool calls > P2 Shorten execution time") {
 		t.Fatalf("expected priority chain in finding title, got %q", finding.Title)
 	}
 }
@@ -155,7 +155,7 @@ func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 func TestSplitSOPVersionsByAssetHistoryHandlesMultipleEditsRollbackAndReadOnly(t *testing.T) {
 	now := time.Now().UTC()
 	wf := domain.WorkflowDefinition{ID: "wf-1", Name: "Test SOP", Version: 2}
-	asset := domain.EvoSOPAssetRef{Kind: domain.EvoAssetAgent, ID: "coder", Name: "开发工程师", CurrentVersion: 4}
+	asset := domain.EvoSOPAssetRef{Kind: domain.EvoAssetAgent, ID: "coder", Name: "Developer", CurrentVersion: 4}
 	v1Hash := domain.ContentHash("prompt v1")
 	v2Hash := domain.ContentHash("prompt v2")
 	v3Hash := domain.ContentHash("prompt v3")

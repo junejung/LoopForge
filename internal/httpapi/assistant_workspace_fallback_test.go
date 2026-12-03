@@ -28,18 +28,19 @@ func TestConversationWorkspaceStartupRecovery(t *testing.T) {
 		wantFailure   string
 	}{
 		{name: "Docker mount failure during handoff on an older runner", startError: "docker start: invalid mount configuration", fromHandoff: true},
+		// i18n:zh-compat runner-side error text (internal/runtime) that the failure classifier matches.
 		{name: "CLI install timeout in saved workspace", startError: "准备 codebuddy 原生CLI失败：context deadline exceeded", errorCode: domain.WorkspaceErrorConversationSetup},
 		{name: "runner upgrade required", runnerVersion: domain.RunnerVersionConversationWorkspace, wantFailure: "EXECUTION_MACHINE_UPDATE_REQUIRED"},
 		{name: "shared runner process setup failure", startError: "原生工具审批需要 Python3", errorCode: domain.WorkspaceErrorConversationProcess, wantFailure: "GENERATION_FAILED"},
-		{name: "runner without the conversation CLI", startError: "执行机器未安装 CLI opencode", errorCode: domain.WorkspaceErrorConversationProcess, wantFailure: "EXECUTION_MACHINE_CLI_MISSING"},
+		{name: "runner without the conversation CLI", startError: "执行机器未安装 CLI opencode", errorCode: domain.WorkspaceErrorConversationProcess, wantFailure: "EXECUTION_MACHINE_CLI_MISSING"}, // i18n:zh-compat
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, user, target, workspaceID := workspaceStartupFixture(t, tc.runnerVersion)
 			const chatID = "workspace-fallback"
-			const question = "请查询当前项目的需求"
+			const question = "Look up the requirements of the current project"
 			conversation := domain.AssistantSession{ID: chatID, ProjectID: "workbench", WorkspaceRunID: workspaceID, ExecutionTarget: &target}
 			if !tc.fromHandoff {
-				conversation.Messages = []assistantMessage{{Role: "user", Content: "旧问题"}, {Role: "assistant", Content: "旧回复"}}
+				conversation.Messages = []assistantMessage{{Role: "user", Content: "Old question"}, {Role: "assistant", Content: "Old reply"}}
 			}
 			if err := h.repo.PutAssistantSession(user.ID, conversation); err != nil {
 				t.Fatal(err)
@@ -94,9 +95,9 @@ func TestConversationWorkspaceStartupRecovery(t *testing.T) {
 						t.Errorf("fallback phase allowed another workspace handoff: %v", err)
 					}
 				case "poll":
-					reply := `{"type":"result","result":"已查询项目需求。"}`
+					reply := `{"type":"result","result":"Queried the project requirements."}`
 					if tc.fromHandoff && len(starts) == 1 {
-						reply = `{"type":"result","result":"好的。"}`
+						reply = `{"type":"result","result":"OK."}`
 					}
 					result.Done = true
 					result.Sequence = 1
@@ -128,7 +129,7 @@ func TestConversationWorkspaceStartupRecovery(t *testing.T) {
 				return
 			}
 			if g.Status != "completed" || g.RuntimeMode != domain.AssistantModePlatform || g.WorkspaceRunID != workspaceID ||
-				!strings.Contains(string(g.Reply), "已查询项目需求。") {
+				!strings.Contains(string(g.Reply), "Queried the project requirements.") {
 				t.Fatalf("generation did not continue in platform mode: %+v", g)
 			}
 			if !slices.ContainsFunc(g.Events, func(event domain.AssistantGenerationEvent) bool {
@@ -239,7 +240,7 @@ func TestConversationWorkspaceImageInputFailureDoesNotTriggerFallback(t *testing
 	}
 	command := runtime.CommandSpec{Argv: []string{"claude"}, Provider: assistantEngineClaude, Stdin: input}
 	_, err := h.conversationExecutor(session, root)(t.Context(), "", command, runtime.RunCredentials{}, nil)
-	if !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "Claude Code 输入超过限制") {
+	if !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "Claude Code input exceeds the limit") {
 		t.Fatalf("expected the original pre-launch input failure, got %v", err)
 	}
 	if assistantWorkspaceStartupFailed(t.Context(), err) {

@@ -54,12 +54,13 @@ func TestAssistantSearchThenAnswer(t *testing.T) {
 	calls := 0
 	h := &assistantHandlers{deps: &deps{repo: st}, generate: func(ctx context.Context, prompt string, user domain.User) (string, error) {
 		calls++
-		if strings.Contains(prompt, "你是 AgentFlow") {
+		// i18n:zh-compat the Chinese system-prompt opening must not leak into -p either
+		if strings.Contains(prompt, "你是 AgentFlow") || strings.Contains(prompt, "You are LoopForge") {
 			t.Fatal("system prompt must stay on --system-prompt, not -p")
 		}
-		return "旧版本写入会被拒绝，见 save.go:2。", nil
+		return "Writes from the old version are rejected; see save.go:2.", nil
 	}}
-	req := httptest.NewRequest("POST", "/api/assistant/chat", strings.NewReader(`{"messages":[{"role":"user","content":"版本冲突如何处理"}]}`))
+	req := httptest.NewRequest("POST", "/api/assistant/chat", strings.NewReader(`{"messages":[{"role":"user","content":"how are version conflicts handled"}]}`))
 	req = req.WithContext(context.WithValue(req.Context(), requestUserContextKey{}, domainUserToAuth(u)))
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)

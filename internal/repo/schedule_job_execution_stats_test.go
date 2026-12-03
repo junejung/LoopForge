@@ -167,23 +167,23 @@ func TestScheduleJobExecutionSearchMatchesEscapedCharacters(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			put(domain.ScheduleJobExecution{JobID: jobID, JobName: `构建 & 发布 "日报"`, TraceID: fmt.Sprintf("esc-%d-a", suffix), Status: "failed",
-				Error: `open "C:\tmp\report.md": <nil>`, AssistantMessage: "第一行\n第二行 a<b"})
-			put(domain.ScheduleJobExecution{JobID: plainID, JobName: "构建 发布 日报", TraceID: fmt.Sprintf("esc-%d-b", suffix), Status: "success", Error: "tmp report"})
+			put(domain.ScheduleJobExecution{JobID: jobID, JobName: `Build & Release "Report"`, TraceID: fmt.Sprintf("esc-%d-a", suffix), Status: "failed",
+				Error: `open "C:\tmp\report.md": <nil>`, AssistantMessage: "line one\nline two a<b"})
+			put(domain.ScheduleJobExecution{JobID: plainID, JobName: "Build Release Report", TraceID: fmt.Sprintf("esc-%d-b", suffix), Status: "success", Error: "tmp report"})
 			jobs := []string{jobID, plainID}
 			for query, want := range map[string]int{
-				"构建 & 发布":            1,
-				`"日报"`:               1,
-				`发布 "日`:              1,
+				"Build & Release":    1,
+				`"Report"`:           1,
+				`Release "Rep`:       1,
 				`C:\tmp\REPORT`:      1,
 				"<nil>":              1,
 				"&":                  1,
-				"第一行\n第二行":           1,
+				"line one\nline two": 1,
 				"A<B":                1,
-				"构建":                 2,
+				"Build":              2,
 				"tmp":                2,
-				"构建 & 不存在":           0,
-				`"构建`:                0,
+				"Build & missing":    0,
+				`"Build`:             0,
 				"report.md\": <nil>": 1,
 			} {
 				items, total := st.ScheduleJobExecutionPage(ScheduleJobExecutionPageQuery{JobIDs: jobs, Search: query, Limit: 10})

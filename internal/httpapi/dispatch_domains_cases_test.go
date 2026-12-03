@@ -37,8 +37,8 @@ func TestDispatchEarlyErrorsAndHandoff(t *testing.T) {
 	if _, err := dispatchIssue(d, dispatchRequest{IssueID: invalidRepo.ID}); cvBHTTPStatusRound2(err) != http.StatusBadRequest {
 		t.Fatalf("invalid repository = %v", err)
 	}
-	// 存量需求没有责任人（保存与项目设 Owner 都会回填，这里直接清空列模拟旧数据）：
-	// 派发时按项目 Owner 回填责任人（PatchIssue 写回已存在的行）。
+	// The legacy requirement has no owner (saving and setting the project owner both backfill it, so the column is cleared here to simulate old data):
+	// dispatch backfills the owner from the project owner (PatchIssue writes back the existing row).
 	if err := f.s.PutProject(domain.Project{ID: "cvb-r2-owned", Name: "Owned", OwnerID: f.user.ID}); err != nil {
 		t.Fatal(err)
 	}

@@ -213,7 +213,7 @@ func TestStudioPagesShowShortBuildCommit(t *testing.T) {
 		"vscode.html": {Data: []byte(`<html><body><div id="workbench"></div></body></html>`)},
 	}
 	h := studioFileServer(static)
-	want := `class="loopforge-build" title="镜像版本 60fc455aabbccddeeff001122334455667788990">60fc455</span>`
+	want := `class="loopforge-build" title="Image version 60fc455aabbccddeeff001122334455667788990">60fc455</span>`
 	for _, path := range []string{"/", "/login.html", "/vscode.html"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -303,7 +303,7 @@ func TestStudioServesGongfengOAuthDonePage(t *testing.T) {
 	if strings.Contains(page, "<script>") || !strings.Contains(page, `<script src="/gongfeng-oauth-done.js" defer></script>`) {
 		t.Fatalf("done page must load only its same-origin script: %s", snippet(page, "<script"))
 	}
-	for _, want := range []string{"工蜂授权已完成", "可以关闭此页面回到原页面继续", `id="closePage"`, "关闭页面", `href="/"`, "打开平台"} {
+	for _, want := range []string{"Gongfeng authorization complete", "You can close this page and return to the original one", `id="closePage"`, "Close page", `href="/"`, "Open platform"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("done page misses %q", want)
 		}

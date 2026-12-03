@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-var ErrBotBindingChallenge = errors.New("绑定请求已失效，请回到聊天中重新发送消息获取链接")
+var ErrBotBindingChallenge = errors.New("the binding request expired; send a message in the chat again to get a new link")
 
 // ErrBotBindingPending: a valid link was already sent; point to it instead of
 // issuing another. ErrBotBindingRateLimited: too many links recently.
@@ -40,7 +40,7 @@ func MaskBotSender(sender string) string {
 	return string(r[:2]) + "***" + string(r[len(r)-2:])
 }
 
-var ErrBotBindingCode = errors.New("确认码无效、已过期或不属于当前发送者，请重新确认")
+var ErrBotBindingCode = errors.New("the confirmation code is invalid, expired, or does not belong to the current sender; confirm again")
 
 func botIdentityID(bot, sender string) string { return BotMessageID(bot, sender) }
 func botBindingNonce(n int) (string, error) {
@@ -104,7 +104,7 @@ func (r *UsersRepo) NewBotBindingChallenge(bot domain.NotificationBot, sender st
 			return err
 		}
 		if existing.UserID > 0 {
-			return errors.New("当前聊天账号已绑定，请在个人配置解除后重新绑定")
+			return errors.New("this chat account is already bound; unbind it in Personal settings before binding again")
 		}
 		var active int64
 		if err := tx.Model(&domain.BotBindingChallenge{}).Where("binding_id = ? AND status IN ? AND expires_at > ?", id, []string{"pending", "claimed"}, now).Count(&active).Error; err != nil {
@@ -153,7 +153,7 @@ func (r *UsersRepo) BotBindingChallengeStatus(token string, userID int64, now ti
 		return "", ErrBotBindingChallenge
 	}
 	if out.UserID != 0 && out.UserID != userID {
-		return "", errors.New("链接已由其他平台账号确认，请回企业微信重新获取绑定链接")
+		return "", errors.New("the link was already confirmed by another platform account; get a new binding link in WeCom")
 	}
 	return out.Status, nil
 }
@@ -180,7 +180,7 @@ func (r *UsersRepo) ClaimBotBindingChallenge(token string, userID int64, now tim
 			return ErrBotBindingChallenge
 		}
 		if challenge.UserID != 0 && challenge.UserID != userID {
-			return errors.New("链接已由其他平台账号确认，请回到聊天中重新获取绑定链接")
+			return errors.New("the link was already confirmed by another platform account; get a new binding link in the chat")
 		}
 		if challenge.Status == "claimed" {
 			return nil
@@ -203,7 +203,7 @@ func (r *UsersRepo) ConfirmBotUserBinding(bot domain.NotificationBot, sender, co
 			return ErrBotBindingCode
 		}
 		if binding.UserID > 0 {
-			return errors.New("当前账号已经绑定，请在个人配置查看")
+			return errors.New("this account is already bound; check Personal settings")
 		}
 		var challenge domain.BotBindingChallenge
 		if err = tx.Where("binding_id = ? AND status = ?", binding.ID, "claimed").Order("created_at DESC").First(&challenge).Error; err != nil {
@@ -249,7 +249,7 @@ func (r *UsersRepo) RevokeBotUserBinding(id string, userID int64, now time.Time)
 		if err = tx.Model(&row).Updates(map[string]any{"user_id": 0, "target_verified_at": nil, "sender_name": "", "updated_at": now}).Error; err != nil {
 			return err
 		}
-		if err = cancelBotDraftsWhere(tx, "账号绑定已解除", "identity_scope = ? AND sender_id = ?", row.BotID, row.SenderID); err != nil {
+		if err = cancelBotDraftsWhere(tx, "account binding removed", "identity_scope = ? AND sender_id = ?", row.BotID, row.SenderID); err != nil {
 			return err
 		}
 		return tx.Model(&domain.BotBindingChallenge{}).Where("binding_id = ?", id).Updates(map[string]any{"status": "expired", "code_hash": ""}).Error
@@ -280,7 +280,7 @@ func (r *UsersRepo) DeleteExpiredBotBindingChallenges(ctx context.Context, now t
 // ID) is revoked only when no other configuration keeps using it.
 func (r *UsersRepo) revokeBotConfigIdentities(tx *gorm.DB, bot domain.NotificationBot) error {
 	scope := bot.IdentityScope()
-	if err := cancelBotDraftsWhere(tx, "机器人已删除", "config_id = ?", bot.ID); err != nil {
+	if err := cancelBotDraftsWhere(tx, "the bot was deleted", "config_id = ?", bot.ID); err != nil {
 		return err
 	}
 	if bot.ChannelKind() == domain.BotChannelWeCom {

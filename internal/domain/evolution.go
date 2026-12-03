@@ -786,7 +786,7 @@ type EvoSOPGrayRound struct {
 	RecentRuns  []EvoSOPGrayRunEvent `json:"recentRuns,omitempty"`
 }
 
-// EvoSOPChangeFile is one modified asset/file diff shown in the "本次修改" tab.
+// EvoSOPChangeFile is one modified asset/file diff shown in the "This change" tab.
 type EvoSOPChangeFile struct {
 	Path      string      `json:"path"`
 	AssetKind string      `json:"assetKind,omitempty"`
@@ -861,7 +861,7 @@ type EvoSOPDetail struct {
 	LatestScoreTrace []EvoScoreDeduction  `json:"latestScoreTrace,omitempty"`
 }
 
-// EvoOverview is the 进化中心 dashboard payload.
+// EvoOverview is the Evolution Center dashboard payload.
 type EvoOverview struct {
 	SOPDetection EvoSOPDetectionSetting `json:"sopDetection"`
 	Budget       EvoBudgetStatus        `json:"budget"`

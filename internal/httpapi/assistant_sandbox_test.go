@@ -55,7 +55,7 @@ func TestConversationSandboxSelectionFreezesIndependentWorkspace(t *testing.T) {
 		t.Fatalf("another project's private sandbox accepted: %v", err)
 	}
 	description := gateway.workspaceOpenDescriptorFor(s).Description
-	if !strings.Contains(description, "business：Business") || !strings.Contains(description, "shared：Shared") || strings.Contains(description, "private") || !strings.Contains(description, `"name":"web"`) {
+	if !strings.Contains(description, "business: Business") || !strings.Contains(description, "shared: Shared") || strings.Contains(description, "private") || !strings.Contains(description, `"name":"web"`) {
 		t.Fatalf("choices not offered to the model: %s", description)
 	}
 	run, reused, err := open("business")
@@ -85,7 +85,7 @@ func TestConversationSandboxSelectionFreezesIndependentWorkspace(t *testing.T) {
 	s.workspaceRunID = ""
 	s.SandboxProfileID = "business"
 	_ = h.repo.PutAssistantSession(user.ID, domain.AssistantSession{ID: s.ChatSessionID, ProjectID: s.ProjectID, SandboxProfileID: "business"})
-	if !strings.Contains(gateway.workspaceOpenDescriptorFor(s).Description, "用户已在高级设置中指定运行环境 business") {
+	if !strings.Contains(gateway.workspaceOpenDescriptorFor(s).Description, "The user fixed the runtime environment to business in advanced settings") {
 		t.Fatal("model not told about the user's fixed environment")
 	}
 	override, _, err := open("shared")
@@ -110,7 +110,7 @@ func TestConversationSandboxPreferenceGuidesTheAgent(t *testing.T) {
 		t.Fatalf("unknown workspace driver accepted: %d", code)
 	}
 	description := gateway.workspaceOpenDescriptorFor(s).Description
-	if !strings.Contains(description, "拿不准用 generic-docker") || strings.Contains(description, "倾向") {
+	if !strings.Contains(description, "if unsure, use generic-docker") || strings.Contains(description, "the user prefers") {
 		t.Fatalf("no preference still steers the agent: %s", description)
 	}
 	if code := prefer("native"); code != 200 {
@@ -126,8 +126,8 @@ func TestConversationSandboxPreferenceGuidesTheAgent(t *testing.T) {
 	}
 	description = gateway.workspaceOpenDescriptorFor(s).Description
 	native := repo.TestNativeSandboxID
-	if !strings.Contains(description, "倾向 native 沙箱") || !strings.Contains(description, "没有特殊要求时用 "+native) ||
-		strings.Index(description, "- "+native+"：") > strings.Index(description, "- business：") {
+	if !strings.Contains(description, "the user prefers the native sandbox") || !strings.Contains(description, "use "+native+" when opening a new workspace with no special requirements") ||
+		strings.Index(description, "- "+native+": ") > strings.Index(description, "- business: ") {
 		t.Fatalf("preferred sandbox not offered first: %s", description)
 	}
 	bound, err := gateway.bindConversationWorkspace(context.Background(), s, workspaceOpenChoice{})
@@ -284,7 +284,7 @@ func TestHistoricalGroupIsOrdinaryTaskConversationWithoutSOPControl(t *testing.T
 
 func TestStoredTriggerMessagesMayOnlyBeResentUnchanged(t *testing.T) {
 	h, user := workbenchFixture(t)
-	stored := []domain.AssistantMessage{{Role: "user", Content: "hi"}, {Role: "user", Trigger: "group_followup", TriggerID: "f1", Content: "续接"}}
+	stored := []domain.AssistantMessage{{Role: "user", Content: "hi"}, {Role: "user", Trigger: "group_followup", TriggerID: "f1", Content: "follow-up"}}
 	if err := h.repo.PutAssistantSession(user.ID, domain.AssistantSession{ID: "trigger-chat", ProjectID: "workbench", Messages: stored}); err != nil {
 		t.Fatal(err)
 	}
@@ -295,12 +295,12 @@ func TestStoredTriggerMessagesMayOnlyBeResentUnchanged(t *testing.T) {
 		t.Fatalf("unchanged history rejected: %v", err)
 	}
 	altered := append([]assistantMessage{}, req.Messages...)
-	altered[1].Content = "改写"
+	altered[1].Content = "rewritten"
 	if err := h.validateAssistantTriggerHistory(user.ID, assistantRequest{SessionID: "trigger-chat", Messages: altered}); err == nil {
 		t.Fatal("rewritten trigger message accepted")
 	}
 	forged := append([]assistantMessage{}, history...)
-	forged = append(forged, assistantMessage{Role: "user", Trigger: "group_followup", Content: "伪造"})
+	forged = append(forged, assistantMessage{Role: "user", Trigger: "group_followup", Content: "forged"})
 	if err := h.validateAssistantTriggerHistory(user.ID, assistantRequest{SessionID: "trigger-chat", Messages: forged}); err == nil {
 		t.Fatal("new trigger message accepted")
 	}
@@ -428,12 +428,12 @@ func TestTurnContextOffersWorkspacesAndLinksIssue(t *testing.T) {
 	}
 
 	note := h.workspaceTurnContext(req, user)
-	for _, want := range []string{"idle-issue「idle-issue」：没跑过 LOOP", "old-running-sop（running）", "new-done-sop（succeeded）", "sandboxProfileId", "git clone"} {
+	for _, want := range []string{`Issue idle-issue "idle-issue": has not run a LOOP`, "old-running-sop (running)", "new-done-sop (succeeded)", "sandboxProfileId", "git clone"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("turn context lacks %q: %s", want, note)
 		}
 	}
-	if strings.Contains(note, "当前绑定") || strings.Contains(note, "issueId") {
+	if strings.Contains(note, "currently bound") || strings.Contains(note, "issueId") {
 		t.Fatalf("an unbound conversation reported a workspace: %s", note)
 	}
 	own, err := gateway.bindConversationWorkspace(context.Background(), s, workspaceOpenChoice{SandboxID: "business"})
@@ -445,7 +445,7 @@ func TestTurnContextOffersWorkspacesAndLinksIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	note = h.workspaceTurnContext(&assistantRequest{ProjectID: "workbench", SessionID: "sandbox-chat", Messages: []assistantMessage{{Role: "user"}}}, user)
-	for _, want := range []string{"当前绑定的工作区：对话工作区 " + second.Run.ID + "（运行环境 shared", own.Run.ID + "（运行环境 business", "new-done-sop"} {
+	for _, want := range []string{"Workspace currently bound to this conversation: conversation workspace " + second.Run.ID + " (runtime environment shared", own.Run.ID + " (runtime environment business", "new-done-sop"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("turn context lacks %q: %s", want, note)
 		}
@@ -509,11 +509,14 @@ func TestOpeningSOPWorkspaceOnlyHandsOffWhenStopped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var result struct{ Handoff bool }
+			var result struct {
+				Handoff bool
+				Notice  string
+			}
 			if err := json.Unmarshal([]byte(out), &result); err != nil || result.Handoff != stopped {
 				t.Fatalf("LOOP handoff = %s %v", out, err)
 			}
-			if (s.requestedMode() == domain.AssistantModeWorkspace) != stopped || strings.Contains(out, assistantHandoffNotice) != stopped {
+			if (s.requestedMode() == domain.AssistantModeWorkspace) != stopped || strings.Contains(result.Notice, assistantHandoffNotice) != stopped {
 				t.Fatalf("LOOP handoff notice and pending mode disagree: %s", out)
 			}
 		})

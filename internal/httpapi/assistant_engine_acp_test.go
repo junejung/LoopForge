@@ -15,7 +15,7 @@ import (
 )
 
 func TestAssistantACPConversationInput(t *testing.T) {
-	prompt := strings.Repeat("完整的对话内容 λ\n", 12_000)
+	prompt := strings.Repeat("完整的对话内容 λ\n", 12_000) // i18n:zh-fixture UTF-8 multi-byte text passthrough
 	for _, resume := range []string{"", "old-session"} {
 		name := "new"
 		if resume != "" {

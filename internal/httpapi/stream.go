@@ -25,8 +25,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// streamHandlers 持有 SSE 流式端点与 clarify 会话状态（取消登记、
-// 每仓库串行锁）。issues 领域经注入的指针发起 clarify。
+// streamHandlers holds the SSE streaming endpoints and the clarify session
+// state (cancellation registry, per-repository serial lock). The issues
+// domain starts a clarification through an injected pointer.
 type streamHandlers struct {
 	*deps
 	clarifyMu       stdsync.Mutex
@@ -206,17 +207,17 @@ func resolveCodeBuddyBin() (string, error) {
 	if root := strings.TrimSpace(os.Getenv("AGENTFLOW_MANAGED_CLI_ROOT")); root != "" {
 		inventory, err := managedcli.ReadInventory(root)
 		if err != nil {
-			return "", fmt.Errorf("读取托管 CodeBuddy 清单失败: %w", err)
+			return "", fmt.Errorf("read managed CodeBuddy inventory: %w", err)
 		}
 		if binary, ok := inventory.BinaryFor("codebuddy"); ok {
 			return binary, nil
 		}
 		providers, err := managedcli.EnabledProviders()
 		if err != nil {
-			return "", fmt.Errorf("读取托管 CLI 配置失败: %w", err)
+			return "", fmt.Errorf("read managed CLI configuration: %w", err)
 		}
 		if slices.Contains(providers, "codebuddy") {
-			return "", fmt.Errorf("托管 CodeBuddy 尚未安装，请检查 worker 的 CLI 安装状态")
+			return "", fmt.Errorf("managed CodeBuddy is not installed yet; check the CLI installation status on the worker")
 		}
 	}
 	if p, err := exec.LookPath("codebuddy"); err == nil {
@@ -357,7 +358,7 @@ func (h *streamHandlers) prepareClarifyRepo(ctx context.Context, repo domain.Rep
 			// Degrade to the previous (possibly stale) checkout.
 			return cacheDir, true, ""
 		}
-		return "", false, "仓库代码拉取失败：" + stripGitCLINoise(err.Error())
+		return "", false, "failed to pull repository code: " + stripGitCLINoise(err.Error())
 	}
 	return cacheDir, true, ""
 }
@@ -422,7 +423,7 @@ func (h *streamHandlers) clarifyUser(issue domain.Issue, request chatClarifyRequ
 	}
 	user, ok := h.repo.User(request.ActorUserID)
 	if !ok || user.ID == 0 {
-		return domain.User{}, errors.New("发起澄清的平台账号不可用")
+		return domain.User{}, errors.New("the platform account that started the clarification is unavailable")
 	}
 	return user, nil
 }
@@ -431,7 +432,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	emit("thought", map[string]string{"kind": "status", "text": "正在准备分析…"})
+	emit("thought", map[string]string{"kind": "status", "text": "Preparing the analysis…"})
 	responsible, responsibleErr := h.clarifyUser(issue, request)
 	if responsibleErr != nil {
 		return nil, "", nil, responsibleErr
@@ -456,11 +457,11 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	}
 	extras := clarifyRequestTexts(request)
 	hydrateClarifyIssueFromText(&issue, extras...)
-	workItemType := "需求"
-	focus := "这条需求具体要改什么、改到什么程度、怎样验收"
+	workItemType := "requirement"
+	focus := "what exactly this requirement should change, how far the change should go, and how it will be accepted"
 	if isBugStyleWorkItem(issue) {
 		workItemType = "Issue"
-		focus = "实际现象、复现条件、期望行为和怎样验证已修复"
+		focus = "the actual symptoms, reproduction conditions, expected behavior, and how to verify the fix"
 	}
 	modelCtx, cancelModel := context.WithCancel(ctx)
 	defer cancelModel()
@@ -474,49 +475,49 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	}
 	defer toolSession.Close()
 	defer toolFiles.Cleanup()
-	intro := fmt.Sprintf("你是研发工作项分析师，正在澄清一张已有的%s。这是多轮澄清：结合「对话」里已经问过和回答过的内容继续，不要重复已问过的问题。", workItemType)
-	mcpStep := "2. 若下文列出了可用 MCP 工具：必须先用这些工具读取外部原单及其评论；正文或评论里的文档链接在对应工具可用时也要同步读取。不要声称看不到评论或文档。"
+	intro := fmt.Sprintf("You are a software work-item analyst clarifying an existing %s. This is a multi-round clarification: continue from what has already been asked and answered in the Conversation section, and do not repeat questions that were already asked.", workItemType)
+	mcpStep := "2. If MCP tools are listed below: you must first use them to read the external original ticket and its comments; also read any document links in the body or comments when the matching tool is available. Do not claim you cannot see the comments or documents."
 	if strings.TrimSpace(issue.ID) == "" {
-		intro = "你是研发工作项分析师，正在澄清一条尚未建单的需求草稿。这是多轮澄清：结合「对话」里已经问过和回答过的内容继续，不要重复已问过的问题。"
+		intro = "You are a software work-item analyst clarifying a requirement draft that has not been filed yet. This is a multi-round clarification: continue from what has already been asked and answered in the Conversation section, and do not repeat questions that were already asked."
 		if issue.ExternalRef == nil {
-			mcpStep = "2. 若下文列出了可用 MCP 工具：描述或对话里出现外部需求、Issue 或文档链接时必须先调用对应工具读取，并同步读评论。没有链接不要为了找原单去 list。不要声称看不到评论或文档。"
+			mcpStep = "2. If MCP tools are listed below: when the description or conversation contains an external requirement, issue or document link, you must first call the matching tool to read it, and read the comments too. When there is no link, do not call list just to look for the original ticket. Do not claim you cannot see the comments or documents."
 		}
 	}
 	systemPrompt := clarifySystemPrompt(intro, mcpStep, focus)
 	if !useCodeBuddy {
-		systemPrompt = strings.Replace(systemPrompt, "用 Read/Grep/Glob 读取当前工作目录代码", "用 clarify_list_files 和 clarify_read_file 阅读本轮可用的仓库代码", 1)
+		systemPrompt = strings.Replace(systemPrompt, "Use Read/Grep/Glob to read the code in the current working directory", "Use clarify_list_files and clarify_read_file to read the repository code available this round", 1)
 	}
 	var prompt strings.Builder
 	prompt.WriteString(systemPrompt)
-	prompt.WriteString("\n\n## 需求\n标题：")
+	prompt.WriteString("\n\n## Requirement\nTitle: ")
 	prompt.WriteString(issue.Title)
-	prompt.WriteString("\n描述：")
+	prompt.WriteString("\nDescription: ")
 	prompt.WriteString(issue.Description)
 	if len(request.History) > 0 {
-		prompt.WriteString("\n\n## 对话（按时间）\n")
+		prompt.WriteString("\n\n## Conversation (chronological)\n")
 		for _, h := range request.History {
-			role := "用户"
+			role := "User"
 			if strings.EqualFold(h.Role, "assistant") {
-				role = "分析师"
+				role = "Analyst"
 			}
 			content := strings.TrimSpace(h.Content)
 			if len(content) > 4000 {
 				content = content[:4000] + "…"
 			}
 			prompt.WriteString(role)
-			prompt.WriteString("：")
+			prompt.WriteString(": ")
 			prompt.WriteString(content)
 			prompt.WriteString("\n")
 		}
 	} else if strings.TrimSpace(request.Message) != "" {
-		prompt.WriteString("\n\n## 对话\n用户：")
+		prompt.WriteString("\n\n## Conversation\nUser: ")
 		prompt.WriteString(request.Message)
 		prompt.WriteString("\n")
 	}
 	prompt.WriteString(clarifyRoundBudgetHint(clarifyAssistantRounds(request.History)))
-	prompt.WriteString("\n请基于以上对话继续澄清，只围绕「## 需求」本身，完成后调用 submit_clarification。")
+	prompt.WriteString("\nContinue clarifying based on the conversation above, focusing only on the \"## Requirement\" section itself, and call submit_clarification when done.")
 	workDir := ""
-	repoInfo := map[string]any{"analyzed": false, "reason": "该 Issue 未绑定代码仓库"}
+	repoInfo := map[string]any{"analyzed": false, "reason": "this issue is not bound to a code repository"}
 	// Resolve the analysis repository list: repositoryIds (multi-repository
 	// aware) with the legacy single repositoryId / project default fallback.
 	repoIDs := issue.RepositoryIDs
@@ -529,7 +530,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 		}
 	}
 	if len(repoIDs) > 0 {
-		emit("thought", map[string]string{"kind": "status", "text": "正在检出代码仓库…"})
+		emit("thought", map[string]string{"kind": "status", "text": "Checking out the code repository…"})
 	}
 	type repoAnalysis struct {
 		id, name, dirName, dir, reason string
@@ -540,7 +541,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	for _, id := range repoIDs {
 		repo, ok := h.repo.Repository(id)
 		if !ok {
-			analyses = append(analyses, repoAnalysis{id: id, reason: "仓库不存在"})
+			analyses = append(analyses, repoAnalysis{id: id, reason: "repository not found"})
 			continue
 		}
 		baseBranch := issue.WorkBranchForRepository(id)
@@ -551,19 +552,19 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 		}
 		if resolvedBranch != "" && !useLocalSnapshot {
 			codeBaselines = append(codeBaselines, repo.Name+": "+resolvedBranch)
-			fmt.Fprintf(&prompt, "\n\n## 代码基准\n本次需求基于仓库 %s 的 %s 分支继续开发，请依据该分支代码分析。", repo.Name, resolvedBranch)
+			fmt.Fprintf(&prompt, "\n\n## Code baseline\nThis requirement continues development of repository %s on branch %s; analyze the code of that branch.", repo.Name, resolvedBranch)
 		}
 		switch {
 		case useLocalSnapshot:
 			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, dir: repo.LocalPath, analyzed: true})
 		case strings.TrimSpace(repo.CloneURL) != "":
-			emit("thought", map[string]string{"kind": "status", "text": "正在检出 " + repo.Name + "…"})
+			emit("thought", map[string]string{"kind": "status", "text": "Checking out " + repo.Name + "…"})
 			dir, analyzed, reason := h.prepareClarifyRepo(ctx, repo, baseBranch, responsible.ID, len(request.History) == 0)
 			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, dir: dir, analyzed: analyzed, reason: reason})
 		case repo.LocalPath != "":
-			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, reason: "仓库本地副本不可访问"})
+			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, reason: "the local copy of the repository is not accessible"})
 		default:
-			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, reason: "仓库未配置本地路径或克隆地址"})
+			analyses = append(analyses, repoAnalysis{id: repo.ID, name: repo.Name, reason: "the repository has no local path or clone URL configured"})
 		}
 	}
 	var analyzedRepos []*repoAnalysis
@@ -592,7 +593,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	}
 	resume := sessionID != ""
 	if resume && !canResumeClarifySession(homeDir, sessionID, issue.Clarification.SessionUserID, responsible.ID) {
-		emit("thought", map[string]string{"kind": "status", "text": "分析环境已变化，正在结合已有回答重新分析…"})
+		emit("thought", map[string]string{"kind": "status", "text": "The analysis environment changed; re-analyzing with the existing answers…"})
 		sessionID = ""
 	}
 	if sessionID == "" {
@@ -641,16 +642,19 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 				dest := filepath.Join(ws, a.dirName)
 				if err := materializeClarifyRepo(a.dir, dest, refreshMirrors); err != nil {
 					a.analyzed = false
-					a.reason = "仓库目录准备失败"
+					a.reason = "failed to prepare the repository directory"
 					a.dirName = ""
 				}
 			}
 			workDir = ws
 		}
 	}
-	// 拉不到代码时绝不能让 AI 落在 /tmp 里读到无关残留文件并"假装分析过代码"：
-	// 1) 换成隔离的空工作目录，物理上杜绝读到垃圾；
-	// 2) 在提示词里明确告知无代码可用，禁止声称已读代码，结论需注明未基于代码分析。
+	// When the code cannot be pulled, the AI must never be left in /tmp, where it
+	// could read unrelated leftover files and "pretend it analyzed the code":
+	// 1) switch to an isolated empty working directory so it physically cannot
+	// read junk;
+	// 2) tell it in the prompt that no code is available, forbid claiming it read
+	// code, and require the conclusion to state it is not based on code analysis.
 	if len(analyzedRepos) == 0 {
 		if useCodeBuddy {
 			if dir, mkErr := ensureClarifyWorkspace(responsible.ID, wsKey+"-empty"); mkErr == nil {
@@ -660,24 +664,24 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 			}
 		}
 		reason, _ := repoInfo["reason"].(string)
-		prompt.WriteString("\n\n## 重要限制\n本次未能读取代码仓库（原因：" + reason + "）。不要调用代码读取工具，也不要假设或声称已阅读任何代码；请仅基于需求描述与对话历史进行澄清，并在 summary 开头注明「未基于代码分析」。")
+		prompt.WriteString("\n\n## Important limitation\nThe code repository could not be read this time (reason: " + reason + "). Do not call code-reading tools, and do not assume or claim you have read any code; clarify using only the requirement description and the conversation history, and begin the summary with \"Not based on code analysis\".")
 	}
 	// Multi-repository analysis: every selected repository is checked out as a
 	// real sibling directory in the analysis workspace; the prompt lists each
 	// directory plus the repos that could not be prepared.
 	if len(analyzedRepos) > 1 {
 		var b strings.Builder
-		b.WriteString("\n\n## 多仓库分析\n以下仓库已检出供分析：")
+		b.WriteString("\n\n## Multi-repository analysis\nThe following repositories are checked out for analysis:")
 		for _, a := range analyzedRepos {
 			if a.dirName != "" {
 				if useCodeBuddy {
-					fmt.Fprintf(&b, "\n- %s: 目录 ./%s", a.name, a.dirName)
+					fmt.Fprintf(&b, "\n- %s: directory ./%s", a.name, a.dirName)
 				} else {
 					fmt.Fprintf(&b, "\n- %s: repository=%s", a.name, a.dirName)
 				}
 			}
 		}
-		b.WriteString("\n只澄清本需求实际要改动的仓库；summary 分别说明涉及的每个仓库各自需要什么，不涉及的仓库不必展开。")
+		b.WriteString("\nClarify only the repositories this requirement actually changes; in the summary, say what each involved repository needs, and do not elaborate on repositories that are not involved.")
 		for _, a := range analyses {
 			if a.analyzed && a.dirName != "" {
 				continue
@@ -686,15 +690,15 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 			if name == "" {
 				name = a.id
 			}
-			fmt.Fprintf(&b, "\n- %s 未能检出（原因：%s），请勿声称已分析该仓库代码", name, a.reason)
+			fmt.Fprintf(&b, "\n- %s could not be checked out (reason: %s); do not claim you analyzed that repository's code", name, a.reason)
 		}
 		prompt.WriteString(b.String())
 	} else if len(analyzedRepos) == 1 && len(analyses) > 1 {
 		a := analyzedRepos[0]
-		prompt.WriteString(fmt.Sprintf("\n\n## 多仓库范围\n本次需求还涉及其他仓库，但仅 %s 成功检出（当前工作目录），其余未能分析，请勿声称已阅读其代码。summary 需说明本需求涉及的其他仓库各自需要什么。", a.name))
+		prompt.WriteString(fmt.Sprintf("\n\n## Multi-repository scope\nThis requirement also involves other repositories, but only %s was checked out successfully (the current working directory); the rest could not be analyzed, so do not claim you read their code. The summary must say what each of the other involved repositories needs.", a.name))
 	}
 	if !useCodeBuddy && len(analyzedRepos) > 0 {
-		prompt.WriteString("\n用 clarify_list_files 获取可分析的仓库名及文件，再用 clarify_read_file 阅读相关代码。")
+		prompt.WriteString("\nUse clarify_list_files to get the repository names and files available for analysis, then use clarify_read_file to read the relevant code.")
 	}
 	if mcpHint := h.clarifyMCPInstructionsFor(issue, responsible, len(request.History) > 0, extras...); mcpHint != "" {
 		prompt.WriteString(mcpHint)
@@ -712,11 +716,11 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	if resume {
 		turnPrompt = clarifyResumeTurnPrompt(issue.Title, request.Message, clarifyAssistantRounds(request.History))
 		if len(codeBaselines) > 0 {
-			turnPrompt += "\n\n本次各仓库代码基准为 " + strings.Join(codeBaselines, "；") + "。请重新确认当前工作目录的代码，不要沿用其他分支的代码结论。"
+			turnPrompt += "\n\nThe code baselines for this turn are " + strings.Join(codeBaselines, "; ") + ". Re-check the code in the current working directory and do not reuse conclusions from the code of other branches."
 		}
 		if len(analyzedRepos) == 0 {
 			reason, _ := repoInfo["reason"].(string)
-			turnPrompt += "\n\n本轮未能读取代码仓库（原因：" + reason + "）。不要使用 Read/Grep/Glob 或声称已分析当前代码；请仅基于需求与已有回答继续，并在 summary 开头注明「未基于代码分析」。"
+			turnPrompt += "\n\nThe code repository could not be read this round (reason: " + reason + "). Do not use Read/Grep/Glob or claim you analyzed the current code; continue using only the requirement and the existing answers, and begin the summary with \"Not based on code analysis\"."
 		}
 	}
 	sessionContext := userMsg
@@ -726,7 +730,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 	}
 	repoInfo["sessionId"] = sessionID
 	emit("open", map[string]any{"repository": repoInfo, "model": modelID, "sessionId": sessionID})
-	emit("thought", map[string]string{"kind": "status", "text": "正在分析需求…"})
+	emit("thought", map[string]string{"kind": "status", "text": "Analyzing the requirement…"})
 	turnOpts := clarifyTurnOpts{Native: true, MCPConfig: toolFiles.MCPConfig, Settings: toolFiles.Settings}
 	runTurn := func(prompt string, resume bool) (string, string, error) {
 		if useCodeBuddy {
@@ -738,7 +742,7 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 			SessionRoot: invocationRoot, SessionID: sessionID, Resume: resume, Native: true, MCPConfig: toolFiles.MCPConfig,
 		}, responsible, func(event assistantStreamEvent) {
 			if event.Kind == "tool" && event.Tool != "" {
-				emit("thought", map[string]string{"kind": "tool", "tool": event.Tool, "text": "正在调用 " + event.Tool})
+				emit("thought", map[string]string{"kind": "tool", "tool": event.Tool, "text": "Calling " + event.Tool})
 			} else if event.Kind == "thinking" && event.Text != "" {
 				emit("thought", map[string]string{"kind": "thinking", "text": redactAssistantSecrets(event.Text, responsible)})
 			}
@@ -781,20 +785,20 @@ func (h *streamHandlers) executeClarify(ctx context.Context, issue domain.Issue,
 				toolSession.SetTerminalOnly()
 			}
 			turnOpts.SubmitOnly = true
-			emit("thought", map[string]string{"kind": "status", "text": "正在提交澄清结论…"})
+			emit("thought", map[string]string{"kind": "status", "text": "Submitting the clarification result…"})
 			turnPrompt = clarifyNativeRetryPrompt()
 			resume = true
 			continue
 		}
 		if recoveredParsed != nil {
-			emit("thought", map[string]string{"kind": "status", "text": "已生成本轮结论…"})
+			emit("thought", map[string]string{"kind": "status", "text": "Generated this round's result…"})
 			return recoveredParsed, recoveredRaw, repoInfo, nil
 		}
 		if err != nil {
 			return nil, "", repoInfo, err
 		}
 		logAgentProtocolFailure(AgentToolClarify, modelID, "missing_terminal", fmt.Errorf("submit_clarification not called"))
-		return nil, "", repoInfo, fmt.Errorf("本轮未生成可回答的澄清问题，请重新分析或补充说明后再试")
+		return nil, "", repoInfo, fmt.Errorf("this round produced no clarification questions to answer; re-run the analysis or add more detail and try again")
 	}
 }
 

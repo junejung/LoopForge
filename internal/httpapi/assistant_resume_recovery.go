@@ -18,7 +18,7 @@ const (
 	assistantHistoryCompactRunes           = 16000
 	assistantHistoryCompactMessageMaxRunes = 3000
 
-	assistantContextCompactStatus = "对话上下文接近上限，已自动压缩早期历史并重建会话继续回答。"
+	assistantContextCompactStatus = "The conversation context is near its limit; earlier history was compressed automatically and the session was rebuilt to continue the reply."
 )
 
 type assistantHistoryBudget struct {
@@ -74,7 +74,7 @@ func fitAssistantHistoryForPrompt(messages []assistantMessage, maxRunes, maxMess
 	for i := len(cleaned) - 2; i >= 0; i-- {
 		msg := cleaned[i]
 		if maxMessageRunes > 0 && utf8.RuneCountInString(msg.Content) > maxMessageRunes {
-			msg.Content = truncateRunes(msg.Content, maxMessageRunes) + "\n…（历史消息过长，已截断）"
+			msg.Content = truncateRunes(msg.Content, maxMessageRunes) + "\n…(history message too long, truncated)"
 		}
 		cost := utf8.RuneCountInString(msg.Content) + 64
 		if used+cost > maxRunes {
@@ -94,7 +94,7 @@ func formatAssistantHistoryForPrompt(messages []assistantMessage, maxRunes, maxM
 	kept, omitted := fitAssistantHistoryForPrompt(messages, maxRunes, maxMessageRunes)
 	history, _ := json.Marshal(kept)
 	if omitted > 0 {
-		return fmt.Sprintf("（为避免超出模型上下文上限，已省略更早的 %d 条历史消息；以下为最近对话，请基于最新内容和工作区实际状态继续。）\n", omitted) + string(history)
+		return fmt.Sprintf("(To stay within the model's context limit, %d earlier history messages were omitted; below is the recent conversation. Continue from the latest content and the actual state of the workspace.)\n", omitted) + string(history)
 	}
 	return string(history)
 }
@@ -136,15 +136,15 @@ func (h *assistantHandlers) freshPhasePromptWithCompactLevel(req assistantReques
 	maxRunes, maxMsgRunes := assistantHistoryBudgetForLevel(compactLevel)
 	prompt := h.turnPromptWithBudget(req, sourceRoot, false, maxRunes, maxMsgRunes)
 	if compactLevel > 0 {
-		prompt += "\n（原原生会话因上下文过长已自动压缩并重建，请基于保留的近期对话与当前状态继续完成用户请求。）"
+		prompt += "\n(The original native session was compressed and rebuilt because its context grew too long; continue the user's request from the retained recent conversation and the current state.)"
 	}
 	if switches > 0 {
 		// The fresh session has no record of the switch it continues from.
-		prompt += "\n本轮之前的阶段已执行过操作。先核对工作区实际文件与状态，避免重复执行。"
+		prompt += "\nEarlier phases of this turn already performed operations. First check the actual files and state of the workspace to avoid repeating work."
 		if req.workspaceMode {
-			prompt += "本轮已经进入工作区模式，你现在就在工作区里：直接用原生文件与命令工具继续，不要再调用 workbench_workspace_open 或 workbench_platform_mode，除非任务确实需要换运行环境或回到平台管理。"
+			prompt += " This turn has already entered workspace mode and you are in the workspace now: continue directly with the native file and command tools, and do not call workbench_workspace_open or workbench_platform_mode again unless the task really needs a different runtime environment or a return to platform management."
 		} else {
-			prompt += "本轮已经切回平台模式：直接用平台工具继续，不要为重做上一阶段的操作再切换模式。"
+			prompt += " This turn has switched back to platform mode: continue directly with the platform tools, and do not switch modes again to redo the previous phase's operations."
 		}
 	}
 	return prompt
@@ -204,9 +204,9 @@ func assistantResumeRecoverable(ctx context.Context, err error) bool {
 	return failure.Code == "MISSING_RESULT" || failure.Code == "CLI_EXIT_NONZERO"
 }
 
-const assistantWorkspaceFallbackStatus = "工作区启动失败，已回到平台模式，继续本轮对话。"
+const assistantWorkspaceFallbackStatus = "The workspace failed to start. Back in platform mode, continuing this turn."
 
-const assistantWorkspaceFallbackPrompt = "工作区启动失败。本轮请用平台工具继续处理用户请求，如实说明仍需工作区的步骤。后续轮次有需要时可重新打开工作区。"
+const assistantWorkspaceFallbackPrompt = "The workspace failed to start. For this turn, continue the user's request with the platform tools and state honestly which steps still need a workspace. The workspace can be reopened in a later turn if needed."
 
 // Recovery requires a workspace-specific failure and confirmation that the
 // CLI did not run. A lost runner response cannot provide that confirmation.

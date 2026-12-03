@@ -101,7 +101,7 @@ func TestCheckReferenceErrorSurfacesUnderlyingMessage(t *testing.T) {
 		t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "知识库 MCP 服务不可用或调用失败") {
+	if !strings.Contains(body, "知识库 MCP 服务不可用或调用失败") && !strings.Contains(body, "knowledge MCP server unavailable or call failed") { // i18n:zh-compat
 		t.Fatalf("underlying error not surfaced: %s", body)
 	}
 }

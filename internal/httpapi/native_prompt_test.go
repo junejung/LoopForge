@@ -17,24 +17,34 @@ func TestNativePromptsAreToolFirst(t *testing.T) {
 		agentToolInstructions(AgentToolClarify),
 		agentToolInstructions(AgentToolAssistant),
 		agentToolInstructions(AgentToolScheduled),
-		clarifyResumeTurnPrompt("标题", "hello", 4),
+		clarifyResumeTurnPrompt("Title", "hello", 4),
 	}
 	forbidden := []string{
-		"不要再打印",
-		"不要输出 JSON",
-		"不要输出 json",
+		"do not print again",
+		"do not output JSON",
 		"mcpCalls",
-		"只返回 JSON",
-		"只返回协议 JSON",
-		"不要使用 drafts",
-		"不要使用 mcpCalls",
-		"走 mcpCalls",
+		"return only JSON",
+		"return only the protocol JSON",
+		"do not use drafts",
+		"do not use mcpCalls",
+		"use mcpCalls",
 		`{"message"`,
 		`"drafts":`,
 		"Dockerfile body",
-		"参数为：",
-		"参数：message",
-		"参数：summary",
+		"arguments are:",
+		"arguments: message",
+		"arguments: summary",
+		// Patch wording from earlier Chinese prompts must stay out too.
+		"不要再打印",         // i18n:zh-compat
+		"不要输出 JSON",     // i18n:zh-compat
+		"只返回 JSON",      // i18n:zh-compat
+		"只返回协议 JSON",    // i18n:zh-compat
+		"不要使用 drafts",   // i18n:zh-compat
+		"不要使用 mcpCalls", // i18n:zh-compat
+		"走 mcpCalls",    // i18n:zh-compat
+		"参数为：",          // i18n:zh-compat
+		"参数：message",    // i18n:zh-compat
+		"参数：summary",    // i18n:zh-compat
 	}
 	for i, prompt := range prompts {
 		lower := strings.ToLower(prompt)
@@ -47,7 +57,7 @@ func TestNativePromptsAreToolFirst(t *testing.T) {
 	if !strings.Contains(assistantSystemPromptText(), "submit_assistant_reply") {
 		t.Fatal("native assistant prompt must require submit_assistant_reply")
 	}
-	if prompt := assistantSystemPromptText(); !strings.Contains(prompt, "自动把它登记到需求") || strings.Contains(prompt, "workbench_delivery_register") || !strings.Contains(prompt, "只在用户明确要求时做") || strings.Contains(prompt, "workbench_github_") || strings.Contains(prompt, "submit_mr") {
+	if prompt := assistantSystemPromptText(); !strings.Contains(prompt, "automatically registers it on the requirement") || strings.Contains(prompt, "workbench_delivery_register") || !strings.Contains(prompt, "only when the user explicitly asks") || strings.Contains(prompt, "workbench_github_") || strings.Contains(prompt, "submit_mr") {
 		t.Fatalf("native assistant prompt must teach own-git delivery with explicit consent for shared branches:\n%s", prompt)
 	}
 	if !strings.Contains(clarifySystemPrompt("i", "m", "f"), "submit_clarification") {
@@ -57,21 +67,22 @@ func TestNativePromptsAreToolFirst(t *testing.T) {
 
 func TestClarifyPromptsAnchorScopeWithoutScoring(t *testing.T) {
 	system := clarifySystemPrompt("i", "m", "f")
-	for _, want := range []string{"范围规则", "就是本次范围的边界", "不要提出会扩大范围的问题或选项", "不在本次范围", "没有阻塞开工的缺口就设 ready=true"} {
+	for _, want := range []string{"Scope rules", "are the boundary of this scope", "Do not ask questions or offer options that widen the scope", "Out of scope", "set ready=true when no gap blocks starting work"} {
 		if !strings.Contains(system, want) {
 			t.Fatalf("system prompt missing %q:\n%s", want, system)
 		}
 	}
-	for _, banned := range []string{"assessment", "打分", "0-100", "主要改哪个"} {
+	// i18n:zh-compat: the Chinese tokens guard against earlier Chinese prompt wording
+	for _, banned := range []string{"assessment", "scoring", "0-100", "which one to change mainly", "打分", "主要改哪个"} {
 		if strings.Contains(system, banned) || strings.Contains(clarifyNativeRetryPrompt(), banned) {
 			t.Fatalf("clarify prompts must not mention %q", banned)
 		}
 	}
-	resume := clarifyResumeTurnPrompt("国际站绑定对齐", "顺便把国内站也改了", 1)
-	if !strings.Contains(resume, "「国际站绑定对齐」") || !strings.Contains(resume, "不在本次范围") || strings.Contains(resume, "已经澄清了") {
+	resume := clarifyResumeTurnPrompt("Align international site binding", "Also change the China site while you are at it", 1)
+	if !strings.Contains(resume, `"Align international site binding"`) || !strings.Contains(resume, "Out of scope") || strings.Contains(resume, "rounds of clarification so far") {
 		t.Fatalf("resume prompt must re-anchor on the title:\n%s", resume)
 	}
-	if late := clarifyResumeTurnPrompt("x", "y", 3); !strings.Contains(late, "已经澄清了 3 轮") || !strings.Contains(late, "ready=true") {
+	if late := clarifyResumeTurnPrompt("x", "y", 3); !strings.Contains(late, "3 rounds of clarification so far") || !strings.Contains(late, "ready=true") {
 		t.Fatalf("resume prompt must push for a conclusion after several rounds:\n%s", late)
 	}
 }
@@ -88,29 +99,29 @@ func TestNativeShouldRetryTerminal(t *testing.T) {
 	if nativeShouldRetryTerminal(ctx, errors.New("canceled")) {
 		t.Fatal("canceled context must not retry")
 	}
-	if nativeShouldRetryTerminal(context.Background(), errors.New("请先配置 CodeBuddy API Key")) {
+	if nativeShouldRetryTerminal(context.Background(), errors.New("configure the CodeBuddy API Key first")) {
 		t.Fatal("credential errors must not retry")
 	}
 }
 
 func TestRecoverNativeAssistantReply(t *testing.T) {
-	if reply, ok := recoverNativeAssistantReply("submit_assistant_reply 用于提交待确认草稿。", ""); !ok || reply.Message == "" {
+	if reply, ok := recoverNativeAssistantReply("submit_assistant_reply submits drafts that are waiting for confirmation.", ""); !ok || reply.Message == "" {
 		t.Fatal("tool explanations are ordinary answers")
 	}
-	reply, ok := recoverNativeAssistantReply("角色是执行者，LOOP 是执行剧本。", "")
+	reply, ok := recoverNativeAssistantReply("A role is an executor and a LOOP is an execution playbook.", "")
 	if !ok || !strings.Contains(reply.Message, "LOOP") {
 		t.Fatalf("recover text: %+v %v", reply, ok)
 	}
-	if _, ok := recoverNativeAssistantReply("submit_assistant_reply 被调用，参数如下：", ""); ok {
+	if _, ok := recoverNativeAssistantReply("submit_assistant_reply was called, the arguments are as follows:", ""); ok {
 		t.Fatal("tool-call dump must not be recovered as the user answer")
 	}
-	reply, ok = recoverNativeAssistantReply(`{"message":"已查到待办","drafts":[]}`, "")
-	if !ok || reply.Message != "已查到待办" || strings.Contains(reply.Message, `"drafts"`) {
+	reply, ok = recoverNativeAssistantReply(`{"message":"Found the to-do items","drafts":[]}`, "")
+	if !ok || reply.Message != "Found the to-do items" || strings.Contains(reply.Message, `"drafts"`) {
 		t.Fatalf("recover structured: %+v %v", reply, ok)
 	}
-	raw := "本轮只读工具不可用\n```json\n{\"message\":\"已生成角色草稿\",\"drafts\":[{\"tool\":\"agents_save\",\"body\":{\"id\":\"p-role\",\"name\":\"评审\",\"projectId\":\"p\"}}]}\n```"
+	raw := "Read-only tools are unavailable this round\n```json\n{\"message\":\"Role draft generated\",\"drafts\":[{\"tool\":\"agents_save\",\"body\":{\"id\":\"p-role\",\"name\":\"Review\",\"projectId\":\"p\"}}]}\n```"
 	reply, ok = recoverNativeAssistantReply(raw, "p")
-	if !ok || reply.Message != "已生成角色草稿" || len(reply.Drafts) != 1 || reply.Drafts[0].Tool != "agents_save" {
+	if !ok || reply.Message != "Role draft generated" || len(reply.Drafts) != 1 || reply.Drafts[0].Tool != "agents_save" {
 		t.Fatalf("recover drafts from fence: %+v %v", reply, ok)
 	}
 	if strings.Contains(reply.Message, "```") || strings.Contains(reply.Message, `"drafts"`) {
@@ -119,13 +130,13 @@ func TestRecoverNativeAssistantReply(t *testing.T) {
 }
 
 func TestRecoverNativeClarification(t *testing.T) {
-	raw := `{"summary":"需要补充验收","questions":[{"id":"q1","question":"怎么验收？","options":["接口回归","手工验收"],"multiSelect":false}],"ready":false}`
+	raw := `{"summary":"Acceptance criteria are needed","questions":[{"id":"q1","question":"How should it be accepted?","options":["API regression","Manual acceptance"],"multiSelect":false}],"ready":false}`
 	parsed, _, ok := recoverNativeClarification(raw)
 	if !ok {
 		t.Fatal("expected recovered clarification")
 	}
 	m, _ := parsed.(map[string]any)
-	if m["summary"] != "需要补充验收" {
+	if m["summary"] != "Acceptance criteria are needed" {
 		t.Fatalf("parsed=%v", parsed)
 	}
 }

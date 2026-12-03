@@ -472,7 +472,7 @@ func TestConversationDispatchRechecksRunnerShareBeforeStarting(t *testing.T) {
 			payload, _ := json.Marshal(runtime.ConversationProcessResult{Root: root})
 			hub.resolveWorkspace(conn, message.RequestID, domain.RunnerWorkspaceResponse{Status: 200, Payload: payload})
 		case err := <-done:
-			if !revoked || !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "会话绑定的执行机器") {
+			if !revoked || !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "the runner bound to this conversation") {
 				t.Fatalf("revoked = %t, dispatch error = %v", revoked, err)
 			}
 			return
@@ -485,6 +485,7 @@ func TestConversationDispatchRechecksRunnerShareBeforeStarting(t *testing.T) {
 // This input represents one JSON line containing an attachment path and base64 data.
 func TestConversationImageInputChunkPreservesRemotePathAndUTF8(t *testing.T) {
 	const root = "/loopforge/source/session"
+	// i18n:zh-fixture — a multi-byte rune must not be split across input chunks
 	for name, part := range map[string]string{"path": root, "UTF8": "图"} {
 		t.Run(name, func(t *testing.T) {
 			input := strings.Repeat("x", maxConversationInputChunk-1) + part + strings.Repeat("z", maxConversationInputChunk)

@@ -161,7 +161,7 @@ func shouldRecordLog(event domain.TelemetryEvent) bool {
 }
 
 // isNoisyWorkerLog drops tool-lifecycle heartbeats. Worker logs are for humans:
-// keep "Bash git status" / "Read foo.go", not "Bash 完成" / "工具完成".
+// keep "Bash git status" / "Read foo.go", not "Bash completed" / "tool completed".
 func isNoisyWorkerLog(event domain.TelemetryEvent) bool {
 	if event.Level == "error" {
 		return false
@@ -177,18 +177,21 @@ func toolCompletionMessage(msg string) bool {
 	if s == "" {
 		return false
 	}
+	// i18n:zh-compat: older runtimes and stored logs emit the Chinese wording.
 	switch s {
-	case "工具完成", "tool result", "工具返回结果", "工具结果":
+	case "工具完成", "tool result", "工具返回结果", "工具结果", "tool completed", "tool finished":
 		return true
 	}
-	if strings.HasPrefix(s, "工具完成 ") {
+	if strings.HasPrefix(s, "工具完成 ") || strings.HasPrefix(s, "tool completed ") { // i18n:zh-compat
 		return true
 	}
 	name, rest, ok := strings.Cut(s, " ")
 	if !ok || !looksLikeToolName(name) {
 		return false
 	}
-	return rest == "完成" || strings.HasPrefix(rest, "完成:") || strings.HasPrefix(rest, "完成：") || rest == "结果" || strings.HasPrefix(rest, "结果")
+	// i18n:zh-compat
+	return rest == "完成" || strings.HasPrefix(rest, "完成:") || strings.HasPrefix(rest, "完成：") || rest == "结果" || strings.HasPrefix(rest, "结果") ||
+		rest == "completed" || strings.HasPrefix(rest, "completed:") || rest == "result" || strings.HasPrefix(rest, "result:")
 }
 
 func looksLikeToolName(name string) bool {

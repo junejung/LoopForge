@@ -74,7 +74,8 @@ func latestArtifact(run domain.Run, nodeID, name string) (domain.Artifact, bool)
 	return found, ok
 }
 
-// 执行机器上报产物后，控制面直接用上报内容登记和交接，不再往自己的工作区副本写文件。
+// After a runner reports its outputs, the control plane registers and hands them over straight from the report
+// instead of writing files into its own workspace copy.
 func TestRunnerReportedOutputsDriveArtifactsAndHandoff(t *testing.T) {
 	server, s, e := newDaemonTestServer(t)
 	remote := bareRemoteWithBaseline(t)
@@ -82,10 +83,10 @@ func TestRunnerReportedOutputsDriveArtifactsAndHandoff(t *testing.T) {
 	wf := domain.WorkflowDefinition{
 		ID: "runner-reported-outputs", Name: "Runner reported outputs", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{
-			{ID: "plan", Name: "方案", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
+			{ID: "plan", Name: "Plan", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
 				Script:          "printf 'plan body\\n' > plan.md && for f in README.md */README.md; do if [ -f \"$f\" ]; then printf 'changed\\n' >> \"$f\"; fi; done",
 				ArtifactOutputs: []domain.ArtifactContract{{Name: "plan", Path: "plan.md", MediaType: "text/markdown", Required: true}}},
-			{ID: "review", Name: "评审", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
+			{ID: "review", Name: "Review", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
 				Script:          "cat .agentflow/inputs/plan/plan.md > review.md && test -f human-context.md || true",
 				ArtifactOutputs: []domain.ArtifactContract{{Name: "review", Path: "review.md", MediaType: "text/markdown", Required: true}}},
 		},
@@ -116,14 +117,14 @@ func TestRunnerReportedOutputsDriveArtifactsAndHandoff(t *testing.T) {
 	}
 }
 
-// 节点失败时，执行机器已经写出的产物也要登记，方便排查。
+// When a node fails, the outputs the runner already wrote are registered too, to help with debugging.
 func TestRunnerReportedOutputsKeepFailedNodeArtifacts(t *testing.T) {
 	server, s, e := newDaemonTestServer(t)
 	startReportingRunner(t, s, server.URL)
 	wf := domain.WorkflowDefinition{
 		ID: "runner-reported-failure", Name: "Runner reported failure", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{
-			{ID: "diagnose", Name: "诊断", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
+			{ID: "diagnose", Name: "Diagnose", Type: "script", ScriptLanguage: "shell", MaxAttempts: 1,
 				Script:          "printf 'what went wrong\\n' > diagnosis.md && exit 3",
 				ArtifactOutputs: []domain.ArtifactContract{{Name: "diagnosis", Path: "diagnosis.md", MediaType: "text/markdown", Required: true}}},
 		},

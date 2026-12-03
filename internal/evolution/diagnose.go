@@ -213,7 +213,7 @@ func Diagnose(in DiagnoseInput) []domain.EvoFinding {
 				add(b, run.WorkflowID, domain.EvoSignal{RunID: run.ID, NodeID: node.ID, Kind: SignalNodeFailed, Detail: domain.TrimEvoText(firstText(nr.Error, nr.Activity), 400), CreatedAt: at})
 			}
 			if nr.ReworkCount > 0 {
-				add(b, run.WorkflowID, domain.EvoSignal{RunID: run.ID, NodeID: node.ID, Kind: SignalRework, Detail: domain.TrimEvoText(firstText(nr.Feedback, fmt.Sprintf("被打回 %d 次", nr.ReworkCount)), 400), CreatedAt: at})
+				add(b, run.WorkflowID, domain.EvoSignal{RunID: run.ID, NodeID: node.ID, Kind: SignalRework, Detail: domain.TrimEvoText(firstText(nr.Feedback, fmt.Sprintf("Sent back %s", countNoun(nr.ReworkCount, "time", "times"))), 400), CreatedAt: at})
 			}
 		}
 		if detection, ok := in.SOPDetections[run.ID]; ok {
@@ -329,25 +329,25 @@ func (b *assetBucket) finding(in DiagnoseInput, baseline float64) domain.EvoFind
 		return latest[runIDs[i]].After(latest[runIDs[j]])
 	})
 	triage := evalTriage(b.stats(in.Now, in.WindowDays), baseline)
-	kindLabel := "角色"
+	kindLabel := "Role"
 	if b.ref.Kind == domain.EvoAssetRule {
-		kindLabel = "规则"
+		kindLabel = "Rule"
 	}
 	parts := []string{}
 	if b.failures > 0 {
-		parts = append(parts, fmt.Sprintf("%d 次节点失败", b.failures))
+		parts = append(parts, countNoun(b.failures, "node failure", "node failures"))
 	}
 	if b.reworks > 0 {
-		parts = append(parts, fmt.Sprintf("%d 次被打回", b.reworks))
+		parts = append(parts, countNoun(b.reworks, "rework", "reworks"))
 	}
 	if b.detections > 0 {
-		parts = append(parts, fmt.Sprintf("%d 条 LOOP 自动检测问题", b.detections))
+		parts = append(parts, countNoun(b.detections, "LOOP-detected issue", "LOOP-detected issues"))
 	}
 	other := len(b.signals) - b.failures - b.reworks - b.detections
 	if other > 0 {
-		parts = append(parts, fmt.Sprintf("%d 条评测/反馈问题", other))
+		parts = append(parts, countNoun(other, "eval/feedback issue", "eval/feedback issues"))
 	}
-	title := fmt.Sprintf("%s「%s」在 %d 次运行中出现 %s", kindLabel, firstText(b.name, b.ref.ID), len(runIDs), strings.Join(parts, "、"))
+	title := fmt.Sprintf("%s \"%s\" in %d runs: %s", kindLabel, firstText(b.name, b.ref.ID), len(runIDs), strings.Join(parts, ", "))
 	workflows := make([]string, 0, len(b.workflows))
 	for id := range b.workflows {
 		workflows = append(workflows, id)
@@ -466,4 +466,12 @@ func firstText(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// countNoun renders "1 failure" / "2 failures".
+func countNoun(n int, singular, plural string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, singular)
+	}
+	return fmt.Sprintf("%d %s", n, plural)
 }

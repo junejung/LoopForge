@@ -53,7 +53,7 @@ func (l *knowledgeActivityLog) add(item knowledgeActivity) {
 	}
 }
 
-// 路由: Any(knowledge.ProxyPath, api.know.proxyMCP)
+// Route: Any(knowledge.ProxyPath, api.know.proxyMCP)
 //
 // Stateless Streamable HTTP MCP for SOP/Runner agents. Verifies the signed
 // afkb1. proxy token, checks running node ownership & attempt liveness, and
@@ -67,13 +67,13 @@ func (h *knowledgeHandlers) proxyMCP(c *gin.Context) {
 		return
 	}
 	if strings.TrimSpace(claims.RunID) == "" || strings.TrimSpace(claims.NodeID) == "" {
-		c.JSON(http.StatusForbidden, gin.H{"error": "节点执行身份已失效"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "the node execution identity is no longer valid"})
 		return
 	}
 	run, ok := h.repo.RunState(claims.RunID)
 	nr := run.Nodes[claims.NodeID]
 	if !ok || nr == nil || nr.Status != "running" || nr.Attempt != claims.Attempt || run.ExecutionContext.ProjectID != claims.ProjectID || run.ExecutionContext.ResponsibleUserID != claims.UserID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "节点执行身份已失效"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "the node execution identity is no longer valid"})
 		return
 	}
 	if c.Request.Method != http.MethodPost {
@@ -110,9 +110,9 @@ func (h *knowledgeHandlers) handleProxyRPC(ctx context.Context, claims knowledge
 	switch request.Method {
 	case "initialize":
 		connName, connType := knowledgeServerMeta(h.deps, claims.UserID, claims.Ref.ConnectorID)
-		instructions := "用户为当前任务绑定的只读知识连接器（" + connName + "）。请先检索与读取原文再下结论，采用事实时在引用处紧跟输出直接支撑该句事实的 [[knowledge:<id>]] 标记（勿放入反引号，不漏标不多标）。"
+		instructions := "Read-only knowledge connector (" + connName + ") bound by the user to the current task. Search and read the source documents before drawing conclusions. Whenever you rely on a fact, immediately follow it with the [[knowledge:<id>]] marker that directly supports that sentence (do not put the marker in backticks; do not omit or over-add markers)."
 		if domain.IsNativeRESTConnectorType(connType) {
-			instructions = "个人知识连接器（" + connName + " · " + connType + "，只读）。先 list_knowledge_bases 或 search_knowledge 检索，再用 read_document 读原文；采用结论时在引用处紧跟输出直接支撑该句事实的 [[knowledge:<id>]] 标记（勿放入反引号，不漏标不多标）。"
+			instructions = "Personal knowledge connector (" + connName + " · " + connType + ", read-only). Search first with list_knowledge_bases or search_knowledge, then read the source with read_document; whenever you rely on a conclusion, immediately follow it with the [[knowledge:<id>]] marker that directly supports that sentence (do not put the marker in backticks; do not omit or over-add markers)."
 		}
 		return reply(map[string]any{
 			"protocolVersion": agentToolProtocolVersion(request.Params),
@@ -162,7 +162,7 @@ func (h *knowledgeHandlers) handleProxyRPC(ctx context.Context, claims knowledge
 		}
 		name := strings.TrimSpace(params.Name)
 		if exec.ToolMayWrite(ctx, claims.UserID, *claims.Ref, name) {
-			return reply(mcpToolTextResult("SOP 无人值守运行未开放只读工具外的写入操作（"+name+"），请走知识沉淀审核队列", true))
+			return reply(mcpToolTextResult("Unattended LOOP runs may not write beyond the read-only tools ("+name+"); use the knowledge submission review queue", true))
 		}
 		started := time.Now()
 		var priorReads []domain.KnowledgeRead

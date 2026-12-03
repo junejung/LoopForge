@@ -321,12 +321,12 @@ func extractMarkdownKnowledgeTarget(line string) string {
 	cleaned = strings.ReplaceAll(cleaned, "**", "")
 	lower := strings.ToLower(cleaned)
 	for _, prefix := range []string{
-		"title:", "title：", "标题:", "标题：",
+		"title:", "title：", "标题:", "标题：", // i18n:zh-compat: match Chinese field labels in upstream text
 		"knowledge_title:", "knowledge_title：",
 		"document_title:", "document_title：",
-		"document:", "document：", "文档:", "文档：",
-		"file:", "file：", "文件:", "文件：",
-		"path:", "path：", "路径:", "路径：",
+		"document:", "document：", "文档:", "文档：", // i18n:zh-compat
+		"file:", "file：", "文件:", "文件：", // i18n:zh-compat
+		"path:", "path：", "路径:", "路径：", // i18n:zh-compat
 		"knowledge_id:", "knowledge_id：",
 		"document_id:", "document_id：",
 	} {
@@ -348,7 +348,7 @@ func trimOrderedListPrefix(s string) string {
 	}
 	if i > 0 && i < len(s) {
 		rest := s[i:]
-		for _, sep := range []string{".", ")", "、"} {
+		for _, sep := range []string{".", ")", "、"} { // i18n:zh-compat: Chinese enumeration comma
 			if strings.HasPrefix(rest, sep) {
 				return strings.TrimSpace(rest[len(sep):])
 			}

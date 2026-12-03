@@ -57,7 +57,7 @@ func materializeInputs(workspace string, wf domain.WorkflowDefinition, node doma
 		}
 		rel := artifactInputRelPath(run, artifact)
 		if err := materializeOneInput(workspace, rel, artifact, open); err != nil {
-			return "", fmt.Errorf("写入交接输入 %s：%w", rel, err)
+			return "", fmt.Errorf("writing handoff input %s: %w", rel, err)
 		}
 		writeInputManifestEntry(&manifest, artifact, rel)
 	}
@@ -231,7 +231,7 @@ func (e *Engine) freezeAvailableArtifacts(runID string, node domain.WorkflowNode
 		recovered = recoverMisplacedArtifacts(workspace, current.Repository.LocalPath, node)
 	}
 	if len(recovered) > 0 {
-		e.observe(runID, node.ID, domain.TelemetryEvent{Category: "artifact", Name: "artifact.recovered", Phase: "progress", Message: "失败路径收回交付物：" + strings.Join(recovered, "；")})
+		e.observe(runID, node.ID, domain.TelemetryEvent{Category: "artifact", Name: "artifact.recovered", Phase: "progress", Message: "recovered deliverables from the failure path: " + strings.Join(recovered, "; ")})
 	}
 	artifacts, err := collectArtifactsMode(outputs, current, node, output, true)
 	if err != nil || len(artifacts) == 0 {
@@ -261,7 +261,7 @@ func validateArtifactOutputs(outputs nodeOutputs, run domain.Run, node domain.Wo
 	if normalizeExecutionScope(node.ExecutionScope) == domain.ExecutionScopeRepositories {
 		contractTargets = run.RepositoryContexts()
 		if len(contractTargets) == 0 && len(contracts) > 0 {
-			return errors.New("逐仓库产物需要 Run 至少绑定一个代码仓库")
+			return errors.New("per-repository artifacts require the run to be bound to at least one code repository")
 		}
 	}
 	for _, rc := range contractTargets {
@@ -308,7 +308,7 @@ func collectArtifactsMode(outputs nodeOutputs, run domain.Run, node domain.Workf
 	if normalizeExecutionScope(node.ExecutionScope) == domain.ExecutionScopeRepositories {
 		contractTargets = run.RepositoryContexts()
 		if len(contractTargets) == 0 && len(contracts) > 0 && !bestEffort {
-			return nil, errors.New("逐仓库产物需要 Run 至少绑定一个代码仓库")
+			return nil, errors.New("per-repository artifacts require the run to be bound to at least one code repository")
 		}
 	}
 	for _, rc := range contractTargets {
@@ -329,7 +329,7 @@ func collectArtifactsMode(outputs nodeOutputs, run domain.Run, node domain.Workf
 			if err != nil {
 				if bestEffort || !contract.Required {
 					if !bestEffort && !errors.Is(err, fs.ErrNotExist) {
-						warn(fmt.Sprintf("跳过可选产物 %s（%s）：%s", contract.Name, rel, err))
+						warn(fmt.Sprintf("skipping optional artifact %s (%s): %s", contract.Name, rel, err))
 					}
 					continue
 				}
@@ -353,14 +353,14 @@ func collectArtifactsMode(outputs nodeOutputs, run domain.Run, node domain.Workf
 	for _, rc := range patchTargets {
 		patch, err := outputs.repositoryPatch(rc.WorkspaceDir)
 		if err != nil {
-			warn(fmt.Sprintf("跳过仓库变更清单 %s：%s", rc.WorkspaceDir, err))
+			warn(fmt.Sprintf("skipping repository change manifest %s: %s", rc.WorkspaceDir, err))
 			continue
 		}
 		if len(patch) == 0 {
 			continue
 		}
 		if len(patch) > domain.MaxSOPArtifactBytes {
-			warn(fmt.Sprintf("跳过超大仓库变更清单 %s（%d 字节，超过 %d 字节上限）", rc.WorkspaceDir, len(patch), domain.MaxSOPArtifactBytes))
+			warn(fmt.Sprintf("skipping oversized repository change manifest %s (%d bytes, over the %d-byte limit)", rc.WorkspaceDir, len(patch), domain.MaxSOPArtifactBytes))
 			continue
 		}
 		name := "repository.patch"

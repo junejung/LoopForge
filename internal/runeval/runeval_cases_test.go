@@ -125,7 +125,7 @@ func TestRankAndClipHelpers(t *testing.T) {
 	errors := map[string]*domain.RunEvalErrorFact{}
 	for i := 0; i < 15; i++ {
 		tools[string(rune('a'+i))] = &domain.RunEvalToolRepeat{Tool: "x", Count: i, Failed: i % 3}
-		bumpError(errors, "n", strings.Repeat(" 错 ", i+1))
+		bumpError(errors, "n", strings.Repeat(" 错 ", i+1)) // i18n:zh-fixture: CJK text through error normalization and clipping
 	}
 	tools["skip"] = &domain.RunEvalToolRepeat{Count: 1}
 	if len(rankedTools(tools)) > maxToolRepeats || len(rankedErrors(errors)) > maxErrorFacts {
@@ -134,6 +134,7 @@ func TestRankAndClipHelpers(t *testing.T) {
 	if got := appendUnique([]string{"a"}, "a"); len(got) != 1 {
 		t.Fatal("duplicate appended")
 	}
+	// i18n:zh-fixture: clip truncates by rune, not by byte
 	if got := clip("你好世界", 2); got != "你好…" {
 		t.Fatalf("clip = %q", got)
 	}

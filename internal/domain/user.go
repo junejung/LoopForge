@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// User 表示系统注册或登录的员工实体，用于后续资源归属与权限隔离。
+// User is an employee entity that registers with or signs in to the system; it backs resource ownership and permission isolation.
 type User struct {
 	AssistantDefaults          AssistantDefaults `json:"-"`
 	CodexAPIKey                string            `json:"codexApiKey,omitempty"`
@@ -14,7 +14,7 @@ type User struct {
 	ClaudeCodeAPIKey           string            `json:"claudeCodeApiKey,omitempty"`
 	ClaudeCodeAPIKeyConfigured bool              `json:"claudeCodeApiKeyConfigured,omitempty"`
 	ClaudeCodeBaseURL          string            `json:"claudeCodeBaseUrl,omitempty"`
-	// CodexModels and ClaudeCodeModels are the model catalogs AI 对话 offers
+	// CodexModels and ClaudeCodeModels are the model catalogs AI chat offers
 	// for that CLI, in display order. Empty follows the CLI's built-in models
 	// on the official endpoint, or the models the Base URL publishes.
 	CodexModels      []CLIModel `json:"codexModels,omitempty"`
@@ -43,16 +43,16 @@ type User struct {
 	CodeBuddyBaseURL             string     `json:"codeBuddyBaseUrl,omitempty"`
 	CodeBuddyInternetEnvironment string     `json:"codeBuddyInternetEnvironment,omitempty"`
 	CodeBuddyModels              []CLIModel `json:"codeBuddyModels,omitempty"`
-	// DisabledAt is set while a platform administrator has 停用 the account:
+	// DisabledAt is set while a platform administrator has disabled the account:
 	// it cannot sign in and its sessions and API tokens stop working. Its
-	// data is kept, and 启用 restores access.
+	// data is kept, and enabling it restores access.
 	DisabledAt *time.Time `json:"disabledAt,omitempty"`
 	DisabledBy string     `json:"disabledBy,omitempty"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	UpdatedAt  time.Time  `json:"updatedAt"`
 }
 
-// Disabled reports whether the account has been 停用.
+// Disabled reports whether the account has been disabled.
 func (u User) Disabled() bool { return u.DisabledAt != nil && !u.DisabledAt.IsZero() }
 
 // HasExecutorCredential reports whether the user has their own key for a CLI.
@@ -182,9 +182,9 @@ func NormalizeGitPlatform(raw string) (string, bool) {
 // does not recognize, so unknown values report ok=false instead of being saved.
 func NormalizeCodeBuddyInternetEnvironment(raw string) (value string, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "public", "intl", "international", "国际站":
+	case "", "public", "intl", "international", "国际站": // i18n:zh-compat legacy Chinese environment names
 		return "", true
-	case "internal", "china", "cn", "国内站":
+	case "internal", "china", "cn", "国内站": // i18n:zh-compat
 		return "internal", true
 	case "ioa":
 		return "ioa", true

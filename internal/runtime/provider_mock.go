@@ -20,7 +20,7 @@ func (mockProvider) Protocol(ex domain.ExecutorDefinition, sink EventSink) *prot
 
 func (mockProvider) RunBuiltin(ctx context.Context, agent domain.AgentDefinition, prompt string, sink EventSink) (string, bool, error) {
 	sessionID := "mock-" + agent.ID
-	for _, msg := range []string{"读取 Agent 定义与技能清单", "分析任务和约束", "生成结果并提交验证"} {
+	for _, msg := range []string{"Reading the Agent definition and skill list", "Analyzing the task and constraints", "Generating the result and submitting it for verification"} {
 		select {
 		case <-ctx.Done():
 			return "", true, ctx.Err()
@@ -30,9 +30,9 @@ func (mockProvider) RunBuiltin(ctx context.Context, agent domain.AgentDefinition
 			sink(domain.TelemetryEvent{Category: "lifecycle", Name: "agent.progress", Phase: "progress", Provider: "mock", SessionID: sessionID, Message: msg})
 		}
 	}
-	if strings.Contains(prompt, "# 分享通知内容") {
-		content, _ := json.Marshal(domain.AINotificationContent{Title: "本地通知模拟结果", Summary: "模拟节点已执行；未调用真实模型。", Body: "这是本地模拟执行结果，用于验证消息结构、人工确认和 Bot 通知联动。实际任务状态以平台显示为准。", Simulated: true})
-		return agent.Name + "已完成模拟执行。\n\n```notification\n" + string(content) + "\n```", true, nil
+	if strings.Contains(prompt, "# 分享通知内容") || strings.Contains(prompt, "# Share notification content") { // i18n:zh-compat (older prompt heading)
+		content, _ := json.Marshal(domain.AINotificationContent{Title: "Local notification simulation result", Summary: "The simulated step ran; no real model was called.", Body: "This is a local simulated run result, used to verify message structure, manual confirmation and Bot notification wiring. The actual task status is whatever the platform shows.", Simulated: true})
+		return agent.Name + " completed the simulated run.\n\n```notification\n" + string(content) + "\n```", true, nil
 	}
-	return fmt.Sprintf("%s 已完成任务：%s", agent.Name, prompt), true, nil
+	return fmt.Sprintf("%s completed the task: %s", agent.Name, prompt), true, nil
 }

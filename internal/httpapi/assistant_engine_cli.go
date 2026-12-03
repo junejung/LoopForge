@@ -67,7 +67,7 @@ func assistantEngineConfigDir(engine string) string {
 func resolveAssistantEngineBin(engine string) (string, error) {
 	if engine == assistantEngineCodeBuddy {
 		bin, err := resolveCodeBuddyBin()
-		if err != nil && (strings.Contains(err.Error(), "未找到") || strings.Contains(err.Error(), "尚未安装")) {
+		if err != nil && (strings.Contains(err.Error(), "未找到") || strings.Contains(err.Error(), "尚未安装") || strings.Contains(err.Error(), "is not installed yet")) { // i18n:zh-compat
 			return "", assistantCLIMissingError{engine: engine, binary: "codebuddy"}
 		}
 		return bin, err
@@ -124,12 +124,12 @@ type assistantCLIMissingError struct{ engine, binary string }
 func (e assistantCLIMissingError) Error() string {
 	label := assistantEngineLabel(e.engine)
 	if runtime.OnDemandInstallable(e.engine) {
-		return fmt.Sprintf("%s（%s）没有安装在当前服务器上。安装后即可在对话里使用。", label, e.engine)
+		return fmt.Sprintf("%s（%s）没有安装在当前服务器上。安装后即可在对话里使用。", label, e.engine) // i18n:zh-compat persisted/wire text matched by chatbot cli-install.jsx and repo.ReplaceInstalledCLIFailure
 	}
 	if e.engine == runtime.AgentCLIZCode {
-		return "当前平台服务器未检测到 ZCode CLI。请管理员安装官方 ZCode CLI 并将 zcode 加入 PATH；使用 Docker 工作区时，也需在工作区镜像中预装。"
+		return "The ZCode CLI was not detected on the platform server. Ask an administrator to install the official ZCode CLI and add zcode to PATH; for Docker workspaces it must also be preinstalled in the workspace image."
 	}
-	return fmt.Sprintf("服务器没有安装 %s（%s）。请联系管理员安装后再使用。", label, e.binary)
+	return fmt.Sprintf("%s (%s) is not installed on the server. Ask an administrator to install it before use.", label, e.binary)
 }
 
 func (e assistantCLIMissingError) Is(target error) bool {
@@ -153,13 +153,13 @@ func (e assistantCredentialError) Error() string {
 	switch e.status {
 	case http.StatusForbidden:
 		if e.runnerLogin {
-			return fmt.Sprintf("%s 模型服务拒绝访问（HTTP 403），请检查执行机器上登录账号的项目和模型权限", label)
+			return fmt.Sprintf("%s model service denied access (HTTP 403); check the project and model permissions of the account logged in on the runner", label)
 		}
-		return fmt.Sprintf("%s API Key 的请求被模型服务拒绝（HTTP 403），请检查项目和模型访问权限", label)
+		return fmt.Sprintf("%s API Key request was rejected by the model service (HTTP 403); check project and model access permissions", label)
 	case http.StatusUnauthorized:
-		return fmt.Sprintf("%s API Key 鉴权失败（HTTP 401），请检查密钥和 Base URL", label)
+		return fmt.Sprintf("%s API Key authentication failed (HTTP 401); check the key and Base URL", label)
 	default:
-		return fmt.Sprintf("%s 拒绝了你的 API Key，请在「设置」里检查 %s API Key 和 Base URL", label, label)
+		return fmt.Sprintf("%s rejected your API Key; check the %s API Key and Base URL in Settings", label, label)
 	}
 }
 
@@ -168,7 +168,7 @@ func (e assistantCredentialError) Is(target error) bool {
 }
 
 func assistantRunnerLoginError(engine string) error {
-	return fmt.Errorf("执行机器上的 %s 本机登录态无效或已过期，请检查 Runner 账户的 CLI 登录", assistantEngineLabel(engine))
+	return fmt.Errorf("the %s local login on the runner is invalid or expired; check the CLI login of the Runner account", assistantEngineLabel(engine))
 }
 
 var assistantAuthFailureRe = regexp.MustCompile(`(?i)unauthorized|invalid api key|invalid x-api-key|authentication_error|incorrect api key`)
@@ -351,7 +351,7 @@ func (input *assistantLimitedImageInput) fit(command runtime.CommandSpec, source
 		return runtime.CommandSpec{}, err
 	}
 	if remappedSize(text.Bytes()) >= input.limit {
-		return runtime.CommandSpec{}, fmt.Errorf("Claude Code 输入超过限制")
+		return runtime.CommandSpec{}, fmt.Errorf("Claude Code input exceeds the limit")
 	}
 	command.Stdin = text
 	return command, nil
@@ -442,4 +442,4 @@ func writeCodexThread(root, sessionID, threadID string) error {
 	return os.WriteFile(codexThreadsPath(root), data, 0o600)
 }
 
-var errAssistantEngineUnsupported = errors.New("此调用未启用 CLI 会话或单次模型调用模式")
+var errAssistantEngineUnsupported = errors.New("neither CLI session mode nor one-shot model call mode is enabled for this call")

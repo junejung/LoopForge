@@ -12,6 +12,7 @@ import (
 )
 
 func TestAgentCLIConversationLongPrompt(t *testing.T) {
+	// i18n:zh-fixture multi-byte text: the staged prompt file must stay valid UTF-8
 	prompt := strings.Repeat("项目记录 λ\n", 12_000)
 	for _, kind := range AgentCLIKinds {
 		t.Run(kind, func(t *testing.T) {

@@ -137,7 +137,7 @@ func TestRunOpsPassResumePausedRefreshAndHelpers(t *testing.T) {
 	}
 
 	paused := domain.Run{ID: "ops-paused", WorkflowID: wf.ID, WorkflowSnapshot: wf, Status: "running", Nodes: map[string]*domain.NodeRun{
-		"script": {NodeID: "script", Status: "waiting_approval", Attempt: 1, Activity: "已由用户暂停，继续后脚本将从头执行"},
+		"script": {NodeID: "script", Status: "waiting_approval", Attempt: 1, Activity: "Step paused by user; the script restarts from the beginning when resumed"},
 		"next":   {NodeID: "next", Status: "pending"},
 	}}
 	cvEPutRun(t, e, paused)
@@ -169,7 +169,8 @@ func TestRunOpsPassResumePausedRefreshAndHelpers(t *testing.T) {
 	if resumed, err := resumeUnpausedGraph(&waiting); err != nil || resumed {
 		t.Fatalf("human gate resumed = %v %v", resumed, err)
 	}
-	if !isUserPausedNode(&domain.NodeRun{Status: "waiting_approval", Activity: "用户暂停"}) || isUserPausedNode(nil) {
+	// i18n:zh-fixture: nodes paused before the English default carry the Chinese activity.
+	if !isUserPausedNode(&domain.NodeRun{Status: "waiting_approval", Activity: "Paused by user"}) || !isUserPausedNode(&domain.NodeRun{Status: "waiting_approval", Activity: "用户暂停"}) || isUserPausedNode(nil) {
 		t.Fatal("paused-node helper")
 	}
 	children := childRunIDs(domain.Run{Nodes: map[string]*domain.NodeRun{"b": {ChildRunID: "two"}, "a": {ChildRunID: "one"}, "nil": nil}})

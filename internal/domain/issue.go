@@ -23,7 +23,7 @@ type Issue struct {
 	PlaybookID string `json:"playbookId,omitempty"`
 	// SOPBindings is an optional per-issue override of the chosen playbook.
 	// Nil means inherit that playbook's steps. AssigneeUserID on the issue
-	// stays the overall owner / TAPD 跟进人.
+	// stays the overall owner / TAPD follow-up owner.
 	SOPBindings []IssueSOPBinding `json:"sopBindings,omitempty"`
 	// SOPMode "none" delivers the requirement without a LOOP (clarified and
 	// changed in conversations): no LOOP is bound by default and scheduled LOOPs
@@ -211,7 +211,7 @@ type ExternalRef struct {
 	ExternalState     string    `json:"externalState"` // opened/closed for gongfeng, etc.
 	ExternalType      string    `json:"externalType"`  // issue, story
 	SyncedAt          time.Time `json:"syncedAt"`
-	// Imported is set for 导入 TAPD / 新建 TAPD. Iteration sync must not
+	// Imported is set for imported or newly created TAPD items. Iteration sync must not
 	// delete these just because they are outside the current TAPD pool.
 	Imported bool `json:"imported,omitempty"`
 }
@@ -242,7 +242,7 @@ func (i Issue) TrackerClosed() bool {
 		return false
 	}
 	state := strings.ToLower(strings.TrimSpace(i.ExternalRef.ExternalState))
-	return state == "closed" || state == "已关闭"
+	return state == "closed" || state == "已关闭" // i18n:zh-compat TAPD's Chinese status label
 }
 
 // DeliveryLocked reports whether a merged MR or completed delivery has made this work item final.
@@ -256,28 +256,32 @@ func (i Issue) DeliveryLocked() bool {
 // deliveryMrState=closed without a link, and that is not an MR.
 func (i Issue) DeliveryLockedLabel() string {
 	if i.ManuallyClosed() {
-		return "关闭"
+		return "Closed"
 	}
 	state := strings.ToLower(strings.TrimSpace(i.DeliveryMRState))
 	if strings.TrimSpace(i.DeliveryMRURL) == "" {
 		if state == "closed" {
-			return "已关闭"
+			return "Closed"
 		}
-		return "交付闭环"
+		return "Delivered"
 	}
 	switch state {
 	case "merged":
-		return "MR 已合入"
+		return "MR merged"
 	case "integrated":
-		return "已合入基线"
+		return "Merged into base"
 	case "closed":
-		return "MR 已关闭"
+		return "MR closed"
 	default:
-		return "交付闭环"
+		return "Delivered"
 	}
 }
 
-const issueIdentityMarker = "需求身份（平台权威，禁止忽略）"
+const issueIdentityMarker = "Requirement identity (authoritative from the platform; do not ignore)"
+
+// issueIdentityMarkerLegacy is the marker older runs persisted in their input
+// and task prompts; HasIdentityBlock must keep recognising it.
+const issueIdentityMarkerLegacy = "需求身份（平台权威，禁止忽略）" // i18n:zh-compat
 
 // IdentityBlock is the authoritative tracker identity injected into LOOP input
 // and the compiled task prompt. Agents must not guess a TAPD/Gongfeng ID from
@@ -293,47 +297,47 @@ func (i Issue) IdentityBlock() string {
 	}
 	var b strings.Builder
 	b.WriteString(issueIdentityMarker)
-	b.WriteString("：\n")
-	b.WriteString("- 平台工作项：")
+	b.WriteString(":\n")
+	b.WriteString("- Platform work item: ")
 	b.WriteString(id)
-	b.WriteString("\n- 来源：")
+	b.WriteString("\n- Source: ")
 	switch source {
 	case "tapd":
 		b.WriteString("TAPD")
 	case "gongfeng":
-		b.WriteString("工蜂")
+		b.WriteString("Gongfeng")
 	default:
-		b.WriteString("本地")
+		b.WriteString("Local")
 	}
 	b.WriteByte('\n')
 	ref := i.ExternalRef
 	if ref == nil {
 		if tapdID := i.RequirementTAPDID(); tapdID != "" {
-			b.WriteString("- 统计关联 TAPD ID：")
+			b.WriteString("- TAPD ID linked for metrics: ")
 			b.WriteString(tapdID)
-			b.WriteString("（仅用于指标归集，不代表 TAPD 同步关系）\n")
+			b.WriteString(" (used only for metrics aggregation; not a TAPD sync relationship)\n")
 		} else {
-			b.WriteString("- 外部 ID：无\n")
+			b.WriteString("- External ID: none\n")
 		}
 		return b.String()
 	}
 	if kind := strings.TrimSpace(ref.ExternalType); kind != "" {
-		b.WriteString("- 类型：")
+		b.WriteString("- Type: ")
 		b.WriteString(kind)
 		b.WriteByte('\n')
 	}
 	if extID := strings.TrimSpace(ref.ExternalID); extID != "" {
-		b.WriteString("- 外部 ID：")
+		b.WriteString("- External ID: ")
 		b.WriteString(extID)
 		b.WriteByte('\n')
 	}
 	if ref.ExternalIID != 0 {
-		b.WriteString("- 外部编号：")
+		b.WriteString("- External number: ")
 		b.WriteString(strconv.Itoa(ref.ExternalIID))
 		b.WriteByte('\n')
 	}
 	if url := strings.TrimSpace(ref.ExternalURL); url != "" {
-		b.WriteString("- 链接：")
+		b.WriteString("- Link: ")
 		b.WriteString(url)
 		b.WriteByte('\n')
 	}
@@ -341,7 +345,7 @@ func (i Issue) IdentityBlock() string {
 }
 
 func (i Issue) HasIdentityBlock(text string) bool {
-	return strings.Contains(text, issueIdentityMarker)
+	return strings.Contains(text, issueIdentityMarker) || strings.Contains(text, issueIdentityMarkerLegacy)
 }
 
 const (
@@ -356,23 +360,23 @@ func (i Issue) WithoutSOP() bool {
 
 func (i Issue) ExecutionBlockedReason() string {
 	if i.ManuallyClosed() {
-		return "工作项已关闭，请先重新打开后再触发 LOOP"
+		return "Work item is closed. Reopen it before triggering a LOOP"
 	}
 	if i.TrackerClosed() || (i.Status == "closed" && i.CloseSource == "external") {
-		return "外部工作项已关闭，请先在外部系统重新打开"
+		return "The external work item is closed. Reopen it in the external system first"
 	}
 	if i.DeliveryLocked() {
 		switch i.DeliveryLockedLabel() {
-		case "已关闭":
-			return "工作项已关闭，请先重新打开后再触发 LOOP"
-		case "MR 已合入":
-			return "关联 MR 已合入，请先重新打开工作项再触发 LOOP"
-		case "已合入基线":
-			return "已合入基线，请先重新打开工作项再触发 LOOP"
-		case "MR 已关闭":
-			return "关联 MR 已关闭，请先重新打开工作项再触发 LOOP"
+		case "Closed":
+			return "Work item is closed. Reopen it before triggering a LOOP"
+		case "MR merged":
+			return "The linked MR is merged. Reopen the work item before triggering a LOOP"
+		case "Merged into base":
+			return "The work is already merged into the base branch. Reopen the work item before triggering a LOOP"
+		case "MR closed":
+			return "The linked MR is closed. Reopen the work item before triggering a LOOP"
 		default:
-			return "工作项已交付闭环，请先重新打开后再触发 LOOP"
+			return "Work item is delivered. Reopen it before triggering a LOOP"
 		}
 	}
 	return ""

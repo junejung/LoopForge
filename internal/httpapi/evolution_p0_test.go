@@ -41,7 +41,7 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 	seedHighTokenRun := func(id string, at time.Time, tokens int64, tools int, telemetry []domain.TelemetryEvent) {
 		run := domain.Run{
 			ID: id, WorkflowID: env.wf.ID, WorkflowSnapshot: env.wf, Status: "succeeded",
-			Input:            "分析订单日志并生成结论",
+			Input:            "Analyze the order logs and produce a conclusion",
 			ExecutionContext: domain.TelemetryContext{ProjectID: "evo-p"},
 			Usage:            domain.TokenUsage{TotalTokens: tokens},
 			ToolCalls:        tools,
@@ -66,9 +66,9 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 	// Seed a prior failed proposal so negative experience is fed into prompts.
 	if err := env.store.PutEvoProposal(domain.EvoProposal{
 		ID: "evp-prior-fail", ProjectID: "evo-p", AssetKind: domain.EvoAssetAgent, AssetID: env.agent.ID,
-		AssetName: env.agent.Name, Title: "盲目删减上下文", Rationale: "去掉所有摘要说明",
+		AssetName: env.agent.Name, Title: "Blindly trimming context", Rationale: "Remove all summary notes",
 		BaseContent: env.agent.Prompt, BaseHash: domain.ContentHash(env.agent.Prompt),
-		Status: domain.EvoProposalFailed, Error: "未通过：P1 省 Token 未达标",
+		Status: domain.EvoProposalFailed, Error: "Failed: P1 token saving goal not met",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +84,8 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
 	var firstPrompt, secondSystem, secondPrompt string
-	draft1 := env.agent.Prompt + "\n第一轮尝试：尽量精简回复。"
-	draft2 := env.agent.Prompt + "\n第二轮修正：单次读取 order.json 后缓存关键字段，禁止重复 read_file 与无效 jq 命令。"
+	draft1 := env.agent.Prompt + "\nRound 1 attempt: keep replies as short as possible."
+	draft2 := env.agent.Prompt + "\nRound 2 fix: read order.json once and cache the key fields; no repeated read_file calls or pointless jq commands."
 
 	setEvoImproveForTest(func(_ context.Context, p domain.EvoProposal, system, prompt string, actor domain.User) (string, error) {
 		if p.Model != "claude-code:fixture-flash" || actor.ClaudeCodeAPIKey != "fixture" || actor.CodeBuddyAPIKey != "" {
@@ -102,10 +102,10 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 		}
 		mu.Unlock()
 		if n == 1 {
-			raw, _ := json.Marshal(map[string]any{"title": "第一轮尝试省 Token", "rationale": "精简输出", "content": draft1})
+			raw, _ := json.Marshal(map[string]any{"title": "Round 1 attempt to save tokens", "rationale": "Shorter output", "content": draft1})
 			return string(raw), nil
 		}
-		raw, _ := json.Marshal(map[string]any{"title": "反思修正重复读与无效命令", "rationale": "针对工具轨迹消除重复读取", "content": draft2})
+		raw, _ := json.Marshal(map[string]any{"title": "Reflection fix for repeated reads and pointless commands", "rationale": "Remove repeated reads found in the tool trace", "content": draft2})
 		return string(raw), nil
 	})
 	t.Cleanup(func() { setEvoImproveForTest(nil) })
@@ -129,7 +129,7 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 	if !strings.Contains(gotFirstPrompt, "read_file(order.json) ×2") || !strings.Contains(gotFirstPrompt, "command not found") {
 		t.Fatalf("round 1 prompt missing tool-trace hotspots: %s", gotFirstPrompt)
 	}
-	if !strings.Contains(gotFirstPrompt, "避免重复失败") || !strings.Contains(gotFirstPrompt, "盲目删减上下文") {
+	if !strings.Contains(gotFirstPrompt, "[Avoid repeating]") || !strings.Contains(gotFirstPrompt, "Blindly trimming context") {
 		t.Fatalf("round 1 prompt missing negative experience: %s", gotFirstPrompt)
 	}
 
@@ -149,7 +149,7 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 		ID: refID, ProjectID: "evo-p", FindingID: p1.FindingID,
 		AssetKind: domain.EvoAssetAgent, AssetID: env.agent.ID, AssetName: env.agent.Name,
 		WorkflowID: env.wf.ID, Preferences: []string{domain.EvoPrefTokens},
-		Title: "第一轮尝试省 Token", Rationale: "精简输出",
+		Title: "Round 1 attempt to save tokens", Rationale: "Shorter output",
 		BaseContent: env.agent.Prompt, BaseHash: domain.ContentHash(env.agent.Prompt),
 		CandidateContent: draft1, Status: domain.EvoProposalValidating,
 		ExpectedReplays: 2, CreatedBy: env.user.ID,
@@ -209,14 +209,14 @@ func TestEvolutionP0ToolTraceAndReflectRefineLoop(t *testing.T) {
 		cur, _ := env.store.EvoProposal(refID)
 		t.Fatalf("expected automatic reflect-and-refine round 2, got status=%s round=%d err=%q", cur.Status, cur.RefineRound, cur.Error)
 	}
-	if len(p2.RefineHistory) != 1 || !strings.Contains(p2.RefineHistory[0].Verdict, "未达标") {
+	if len(p2.RefineHistory) != 1 || !strings.Contains(p2.RefineHistory[0].Verdict, "goal not met") {
 		t.Fatalf("expected round 1 archived in RefineHistory, got %+v", p2.RefineHistory)
 	}
 
 	mu.Lock()
 	gotSecondSys, gotSecondPrompt, totalCalls := secondSystem, secondPrompt, calls
 	mu.Unlock()
-	if totalCalls != 2 || !strings.Contains(gotSecondSys, "失败回放反思修正") || !strings.Contains(gotSecondPrompt, draft1) || !strings.Contains(gotSecondPrompt, "未达标") || !strings.Contains(gotSecondPrompt, "read_file(order.json) ×2") {
+	if totalCalls != 2 || !strings.Contains(gotSecondSys, "failed-replay reflection and revision") || !strings.Contains(gotSecondPrompt, draft1) || !strings.Contains(gotSecondPrompt, "goal not met") || !strings.Contains(gotSecondPrompt, "read_file(order.json) ×2") {
 		t.Fatalf("unexpected reflection prompt: calls=%d sys=%q prompt=%q", totalCalls, gotSecondSys, gotSecondPrompt)
 	}
 	// Holdout run ID must NEVER be leaked into the reflection prompt.
@@ -271,11 +271,11 @@ func TestEvolutionP0CanaryGoalGate(t *testing.T) {
 	env := newEvoTestEnv(t)
 	now := time.Now().UTC()
 
-	candBody := env.agent.Prompt + "\n合并工具查询减少 Token。"
+	candBody := env.agent.Prompt + "\nMerge tool queries to cut tokens."
 	p := domain.EvoProposal{
 		ID: "evp-p0-canary", ProjectID: "evo-p", AssetKind: domain.EvoAssetAgent, AssetID: env.agent.ID,
 		AssetName: env.agent.Name, WorkflowID: env.wf.ID, Preferences: []string{domain.EvoPrefTokens},
-		Title: "省 Token 灰度", BaseContent: env.agent.Prompt, BaseHash: domain.ContentHash(env.agent.Prompt),
+		Title: "Token-saving canary", BaseContent: env.agent.Prompt, BaseHash: domain.ContentHash(env.agent.Prompt),
 		CandidateContent: candBody, Status: domain.EvoProposalCanary,
 		Canary: &domain.EvoCanary{Percent: 50, MinRuns: 3, Status: domain.EvoCanaryRunning, StartedAt: now.Add(-1 * time.Hour)},
 	}
@@ -319,7 +319,7 @@ func TestEvolutionP0CanaryGoalGate(t *testing.T) {
 	if !ok {
 		t.Fatal("missing updated canary proposal")
 	}
-	if got.Status != domain.EvoProposalFailed || got.Canary.Status != domain.EvoCanaryFailed || !strings.Contains(got.Canary.Verdict, "未达成 P1 目标") {
+	if got.Status != domain.EvoProposalFailed || got.Canary.Status != domain.EvoCanaryFailed || !strings.Contains(got.Canary.Verdict, "missed the P1 goal") {
 		t.Fatalf("expected canary to fail when tokens increased despite 100%% clean rate: status=%s canary=%+v", got.Status, got.Canary)
 	}
 	if got.Canary.Control.AvgTokens != 100000 || got.Canary.Canary.AvgTokens != 110000 {
@@ -396,7 +396,7 @@ func TestEvolutionP0BudgetPrecheckSleepAndWake(t *testing.T) {
 		t.Fatalf("budget-exceeded auto-batch must not create proposals, got %d", len(props))
 	}
 	detailBlocked := requestJSONAuthed[domain.EvoSOPDetail](t, env.router, env.user, http.MethodGet, "/api/evolution/sops/"+env.wf.ID+"?projectId=evo-p", nil, http.StatusOK)
-	if !strings.Contains(detailBlocked.AutoBlockReason, "预算已用尽") {
+	if !strings.Contains(detailBlocked.AutoBlockReason, "is used up") {
 		t.Fatalf("expected autoBlockReason to explain budget block, got %q", detailBlocked.AutoBlockReason)
 	}
 
@@ -404,7 +404,7 @@ func TestEvolutionP0BudgetPrecheckSleepAndWake(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		env.h.recordSOPProposalOutcome(domain.EvoProposal{
 			ID: "p-nogain-" + string(rune('a'+i)), ProjectID: "evo-p", WorkflowID: env.wf.ID,
-		}, false, "回放未达标", now)
+		}, false, "replay missed the goal", now)
 	}
 	slept := env.store.EvoSOPPolicy("evo-p", env.wf.ID)
 	if slept.ConsecutiveNoGain != 3 || slept.SleepStage != 1 || !evolution.IsSOPPolicySleeping(slept, now) {
@@ -450,7 +450,7 @@ func TestEvolutionP0WatchAlignedWithSOPBatchSizeUnlocksNextRound(t *testing.T) {
 	// in active post-release watch with MinRuns=5.
 	released := domain.EvoProposal{
 		ID: "evp-v2-watch", ProjectID: "evo-p", AssetKind: domain.EvoAssetAgent, AssetID: env.agent.ID,
-		AssetName: env.agent.Name, Title: "v2 已发布", Status: domain.EvoProposalReleased,
+		AssetName: env.agent.Name, Title: "v2 released", Status: domain.EvoProposalReleased,
 		BaseContent: "old", BaseHash: "prevhash", CandidateContent: env.agent.Prompt,
 		ReleasedVersion: 2, CreatedAt: now.Add(-2 * time.Hour), DecidedAt: now.Add(-1 * time.Hour),
 		Watch: &domain.EvoWatch{
@@ -502,9 +502,9 @@ func TestEvolutionP0WatchAlignedWithSOPBatchSizeUnlocksNextRound(t *testing.T) {
 	// the asset is free instead of staying stuck in queued forever!
 	f := domain.EvoFinding{
 		ID: "evf-stale-queue", ProjectID: "evo-p", AssetKind: domain.EvoAssetAgent, AssetID: env.agent.ID,
-		AssetName: env.agent.Name, WorkflowIDs: []string{env.wf.ID}, Title: "优化 Token",
+		AssetName: env.agent.Name, WorkflowIDs: []string{env.wf.ID}, Title: "Optimize tokens",
 		Status: domain.EvoFindingOpen, SampleRunIDs: []string{"watch-r-a"},
-		Signals: []domain.EvoSignal{{RunID: "watch-r-a", NodeID: "code", Kind: evolution.SignalSOPPreference, Detail: "高消耗"}},
+		Signals: []domain.EvoSignal{{RunID: "watch-r-a", NodeID: "code", Kind: evolution.SignalSOPPreference, Detail: "high consumption"}},
 	}
 	if err := env.store.PutEvoFinding(f); err != nil {
 		t.Fatal(err)

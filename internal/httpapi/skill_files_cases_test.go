@@ -106,7 +106,7 @@ func TestSkillZipEmptyInvalidAndDuplicate(t *testing.T) {
 	if _, nested := sharedTopDir([]string{"a/one", "b/two"}); nested {
 		t.Fatal("mixed shared top dir")
 	}
-	_ = pathEscapeRFC5987("a b中.txt")
+	_ = pathEscapeRFC5987("a b中.txt") // i18n:zh-fixture
 }
 
 func cvBEmptyZipRound2(t *testing.T) []byte {

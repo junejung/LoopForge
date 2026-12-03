@@ -39,7 +39,7 @@ type WorkflowRequirement struct {
 type WorkflowNode struct {
 	KnowledgeRefs []KnowledgeRef `json:"knowledgeRefs,omitempty"`
 	// TaskPrompt is what an approval node asks its approver to check
-	// (「需要确认什么」). Role nodes take their whole brief from the role's
+	// ("what needs confirming"). Role nodes take their whole brief from the role's
 	// prompt; the field is not read for them.
 	TaskPrompt string `json:"taskPrompt,omitempty"`
 	// NodePrompt adds execution-specific instructions after the bound role
@@ -189,11 +189,11 @@ type WorkflowDefinition struct {
 	BrowserVerification bool `json:"browserVerification,omitempty"`
 
 	ProjectCredentialIDs []string `json:"projectCredentialIds,omitempty"`
-	// MetricCategory 是受控的统计标签（需求开发/Bug 修复/…），用于交付指标归类。
-	// Run 创建时随 WorkflowSnapshot 冻结，历史执行不受后续编辑影响。
+	// MetricCategory is the controlled statistics label (feature development / bug fix / ...), used to classify delivery metrics.
+	// It is frozen with the WorkflowSnapshot when a Run is created, so later edits do not affect past runs.
 	MetricCategory string `json:"metricCategory,omitempty"`
-	// SOPLane 是受控的角色链标签（产品/前端/后端/修复），一条需求上可并列多条。
-	// 和 MetricCategory 正交：category 回答「需求还是 Bug」，lane 回答「哪条角色链」。
+	// SOPLane is the controlled role-chain label (product / frontend / backend / fix); several can sit side by side on one requirement.
+	// It is orthogonal to MetricCategory: category answers "requirement or bug", lane answers "which role chain".
 	SOPLane string `json:"sopLane,omitempty"`
 	Generic bool   `json:"generic,omitempty"`
 	// SourceTemplateVersion records the platform version at copy time. Older

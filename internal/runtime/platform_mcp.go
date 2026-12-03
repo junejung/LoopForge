@@ -41,7 +41,7 @@ func PrepareMCPServers(assets domain.AgentAssetBundle, target MCPTarget) (domain
 		assets.MCPServers = nil
 		for _, server := range servers {
 			if server.AuthType == "github-token" {
-				warnings = append(warnings, "Git SSH 仓库可直接推送分支；未配置 GitHub Token，已跳过 "+server.ID)
+				warnings = append(warnings, "Git SSH repositories can push branches directly; no GitHub Token is configured, so "+server.ID+" was skipped")
 				continue
 			}
 			assets.MCPServers = append(assets.MCPServers, server)
@@ -57,7 +57,7 @@ func PrepareMCPServers(assets domain.AgentAssetBundle, target MCPTarget) (domain
 		return assets, nil, credErr
 	}
 	for _, name := range credDropped {
-		warnings = append(warnings, "未配置所需凭证，已跳过 "+name)
+		warnings = append(warnings, "the required credential is not configured, so "+name+" was skipped")
 	}
 	if base := strings.TrimRight(strings.TrimSpace(target.ServerURL), "/"); base != "" {
 		assets.MCPServers = rebasePlatformMCP(assets.MCPServers, base)
@@ -65,7 +65,7 @@ func PrepareMCPServers(assets domain.AgentAssetBundle, target MCPTarget) (domain
 		var dropped []string
 		assets.MCPServers, dropped = dropUnreachablePlatformMCP(assets.MCPServers)
 		for _, id := range dropped {
-			warnings = append(warnings, "未注入 "+id+"：当前执行实例未配置平台地址（AGENTFLOW_PLATFORM_MCP_URL 或 AGENTFLOW_API_URL，需为沙箱可访问的地址）")
+			warnings = append(warnings, id+" was not injected: this execution instance has no platform address configured (AGENTFLOW_PLATFORM_MCP_URL or AGENTFLOW_API_URL, which must be reachable from the sandbox)")
 		}
 	}
 	return assets, warnings, nil

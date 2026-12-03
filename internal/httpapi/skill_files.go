@@ -39,18 +39,18 @@ func (h *catalogHandlers) skillFiles(c *gin.Context) {
 
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, skillUploadBodyLimit)
 	if err := c.Request.ParseMultipartForm(32 << 20); err != nil {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "上传内容无效或超过 65MB 请求上限"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "upload is invalid or exceeds the 65MB request limit"})
 		return
 	}
 	form, _ := c.MultipartForm()
 	headers := form.File["files"]
 	if len(headers) == 0 {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "缺少名为 files 的上传文件"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "no uploaded file named files"})
 		return
 	}
 	logicalPaths := form.Value["paths"]
 	if len(logicalPaths) > 0 && len(logicalPaths) != len(headers) {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "paths 与 files 数量不一致"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "paths and files must have the same count"})
 		return
 	}
 
@@ -67,10 +67,10 @@ func (h *catalogHandlers) skillFiles(c *gin.Context) {
 	}
 	takePath := func(path string) (string, error) {
 		if _, isText := skill.Files[path]; isText {
-			return "", fmt.Errorf("路径 %s 与文本附加文件冲突", path)
+			return "", fmt.Errorf("path %s conflicts with a text additional file", path)
 		}
 		if seen[path] {
-			return "", fmt.Errorf("上传中存在重复路径 %s", path)
+			return "", fmt.Errorf("duplicate path %s in upload", path)
 		}
 		seen[path] = true
 		return path, nil
@@ -141,11 +141,11 @@ func (h *catalogHandlers) skillFiles(c *gin.Context) {
 		incomingBytes += int64(len(in.Content))
 	}
 	if int64(len(skill.Files))+int64(len(inputs)) > domain.SkillMaxFileCount {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("单个技能最多 %d 个文件", domain.SkillMaxFileCount)})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("a skill can have at most %d files", domain.SkillMaxFileCount)})
 		return
 	}
 	if incomingBytes > domain.SkillTotalMaxBytes {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "单个技能文件总量超过 64MB 限制"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "total size of a skill's files exceeds the 64MB limit"})
 		return
 	}
 
@@ -201,7 +201,7 @@ func rejectSourcedSkillWrite(c *gin.Context, skill domain.SkillDefinition) bool 
 	if skill.Source == nil {
 		return false
 	}
-	c.JSON(http.StatusConflict, map[string]string{"error": "SkillHub 来源技能的文件只读，请使用更新"})
+	c.JSON(http.StatusConflict, map[string]string{"error": "files of a SkillHub skill are read-only; use update instead"})
 	return true
 }
 
@@ -211,7 +211,7 @@ func cleanUploadPath(name string) (string, error) {
 	clean := strings.TrimSpace(strings.ReplaceAll(name, "\\", "/"))
 	clean = strings.TrimPrefix(clean, "./")
 	if err := domain.ValidateRelativeFilePath(clean); err != nil {
-		return "", fmt.Errorf("无效文件路径 %q", name)
+		return "", fmt.Errorf("invalid file path %q", name)
 	}
 	return clean, nil
 }
@@ -220,15 +220,15 @@ func cleanUploadPath(name string) (string, error) {
 func readBoundedPart(header *multipart.FileHeader, maxFileBytes int64) ([]byte, error) {
 	file, err := header.Open()
 	if err != nil {
-		return nil, fmt.Errorf("无法读取上传文件 %s", header.Filename)
+		return nil, fmt.Errorf("cannot read uploaded file %s", header.Filename)
 	}
 	defer file.Close()
 	content, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("无法读取上传文件 %s", header.Filename)
+		return nil, fmt.Errorf("cannot read uploaded file %s", header.Filename)
 	}
 	if int64(len(content)) > maxFileBytes {
-		return nil, fmt.Errorf("文件 %s 超过 %dMB 限制", header.Filename, maxFileBytes>>20)
+		return nil, fmt.Errorf("file %s exceeds the %dMB limit", header.Filename, maxFileBytes>>20)
 	}
 	return content, nil
 }
@@ -237,12 +237,12 @@ func readBoundedPart(header *multipart.FileHeader, maxFileBytes int64) ([]byte, 
 func readSkillZip(header *multipart.FileHeader, seen map[string]bool, maxFileBytes int64) ([]repo.SkillFileInput, error) {
 	file, err := header.Open()
 	if err != nil {
-		return nil, fmt.Errorf("无法读取 zip %s", header.Filename)
+		return nil, fmt.Errorf("cannot read zip %s", header.Filename)
 	}
 	defer file.Close()
 	raw, err := io.ReadAll(io.LimitReader(file, skillUploadBodyLimit))
 	if err != nil || len(raw) == 0 {
-		return nil, fmt.Errorf("无法读取 zip %s", header.Filename)
+		return nil, fmt.Errorf("cannot read zip %s", header.Filename)
 	}
 	return readSkillZipBytes(raw, header.Filename, seen, maxFileBytes)
 }
@@ -257,7 +257,7 @@ func readSkillZipBytes(raw []byte, label string, seen map[string]bool, maxFileBy
 	}
 	reader, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
-		return nil, fmt.Errorf("%s 不是有效的 zip 文件", label)
+		return nil, fmt.Errorf("%s is not a valid zip file", label)
 	}
 
 	names, files, err := skillZipEntries(reader, label)
@@ -269,23 +269,23 @@ func readSkillZipBytes(raw []byte, label string, seen map[string]bool, maxFileBy
 	var total int64
 	for _, name := range names {
 		if seen[name] {
-			return nil, fmt.Errorf("上传中存在重复路径 %s", name)
+			return nil, fmt.Errorf("duplicate path %s in upload", name)
 		}
 		rc, err := files[name].Open()
 		if err != nil {
-			return nil, fmt.Errorf("无法解压 %s", name)
+			return nil, fmt.Errorf("cannot extract %s", name)
 		}
 		content, err := io.ReadAll(io.LimitReader(rc, maxFileBytes+1))
 		rc.Close()
 		if err != nil {
-			return nil, fmt.Errorf("无法解压 %s", name)
+			return nil, fmt.Errorf("cannot extract %s", name)
 		}
 		if int64(len(content)) > maxFileBytes {
-			return nil, fmt.Errorf("zip 内文件 %s 超过 %dMB 限制", name, maxFileBytes>>20)
+			return nil, fmt.Errorf("file %s in the zip exceeds the %dMB limit", name, maxFileBytes>>20)
 		}
 		total += int64(len(content))
 		if total > domain.SkillTotalMaxBytes {
-			return nil, fmt.Errorf("解压后总量超过 64MB 限制")
+			return nil, fmt.Errorf("total extracted size exceeds the 64MB limit")
 		}
 		seen[name] = true
 		out = append(out, repo.SkillFileInput{Path: name, Content: content, Mode: uint32(files[name].Mode().Perm())})
@@ -305,7 +305,7 @@ func skillZipEntries(reader *zip.Reader, label string) ([]string, map[string]*zi
 			continue
 		}
 		if !f.Mode().IsRegular() { // reject symlinks and other non-regular entries
-			return nil, nil, fmt.Errorf("zip 内含非常规文件条目 %s", f.Name)
+			return nil, nil, fmt.Errorf("zip contains non-regular file entry %s", f.Name)
 		}
 		name := strings.ReplaceAll(f.Name, "\\", "/")
 		name = strings.TrimPrefix(path.Clean(name), "./")
@@ -313,13 +313,13 @@ func skillZipEntries(reader *zip.Reader, label string) ([]string, map[string]*zi
 			continue
 		}
 		if err := domain.ValidateRelativeFilePath(name); err != nil {
-			return nil, nil, fmt.Errorf("zip 内含无效路径 %q", f.Name)
+			return nil, nil, fmt.Errorf("zip contains invalid path %q", f.Name)
 		}
 		names = append(names, name)
 		files[name] = f
 	}
 	if len(names) == 0 {
-		return nil, nil, fmt.Errorf("zip %s 中没有可用的文件", label)
+		return nil, nil, fmt.Errorf("zip %s has no usable files", label)
 	}
 	// Strip a single shared top-level directory: zipping a folder produces
 	// "my-skill/..." for every entry.
@@ -328,7 +328,7 @@ func skillZipEntries(reader *zip.Reader, label string) ([]string, map[string]*zi
 		for _, name := range names {
 			short := strings.Join(strings.Split(name, "/")[1:], "/")
 			if err := domain.ValidateRelativeFilePath(short); err != nil {
-				return nil, nil, fmt.Errorf("zip 内含无效路径 %q", name)
+				return nil, nil, fmt.Errorf("zip contains invalid path %q", name)
 			}
 			files[short] = files[name]
 			delete(files, name)

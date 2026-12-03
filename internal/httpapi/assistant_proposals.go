@@ -40,10 +40,10 @@ func assistantProposalSchema() map[string]any {
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"reason", "timing"},
-		"description":          "走 LOOP 的建议：用户没 @ LOOP、也没点名要走 LOOP 或完整流程，是你自己决定交给 LOOP（绑定 LOOP 新建需求的 issues_save、issues_dispatch、runs_start）时必填；用户明确要求时不填",
+		"description":          "Proposal to use a LOOP: required when the user did not @ a LOOP or ask for a LOOP or the full flow and you decided on your own to hand the work to a LOOP (issues_save that creates a requirement bound to a LOOP, issues_dispatch, runs_start); leave it out when the user asked explicitly",
 		"properties": map[string]any{
-			"reason": map[string]any{"type": "string", "description": "一句话说明为什么这件事走 LOOP 更合适"},
-			"timing": map[string]any{"type": "string", "enum": []string{assistantProposalStart, assistantProposalEnd}, "description": "start：整件事走 LOOP、你还没开始做；end：你已做完自己的部分，这是可选的后续工作"},
+			"reason": map[string]any{"type": "string", "description": "One sentence on why this work is better suited to a LOOP"},
+			"timing": map[string]any{"type": "string", "enum": []string{assistantProposalStart, assistantProposalEnd}, "description": "start: the whole job goes to the LOOP and you have not started; end: you finished your own part and this is optional follow-up work"},
 		},
 	}
 }
@@ -76,10 +76,10 @@ func validateAssistantProposal(d *assistantDraft) error {
 	d.Proposal.Reason = truncateRunes(strings.TrimSpace(d.Proposal.Reason), assistantProposalReasonMax)
 	d.Proposal.Timing = strings.TrimSpace(d.Proposal.Timing)
 	if d.Proposal.Timing != assistantProposalStart && d.Proposal.Timing != assistantProposalEnd {
-		return fmt.Errorf("proposal.timing 只能是 start 或 end")
+		return fmt.Errorf("proposal.timing must be start or end")
 	}
 	if d.Proposal.Reason == "" {
-		return fmt.Errorf("proposal.reason 不能为空，用一句话说明为什么走 LOOP 更合适")
+		return fmt.Errorf("proposal.reason must not be empty; say in one sentence why a LOOP is the better fit")
 	}
 	return nil
 }
@@ -134,7 +134,7 @@ func proposalHistory(messages []assistantMessage) assistantProposalHistory {
 			case domain.AssistantProposalAccepted:
 				out.Accepted = true
 			case "":
-				// 帮我批准 runs an approved proposal without anyone answering it.
+				// "Approve for me" runs an approved proposal without anyone answering it.
 				if d.Saved {
 					out.Accepted = true
 				}
@@ -158,13 +158,13 @@ func proposalHistory(messages []assistantMessage) assistantProposalHistory {
 
 func assistantProposalLabel(d assistantDraft) string {
 	if d.Tool == "issues_dispatch" {
-		return "派发需求 " + assistantProposalTarget(d) + " 的 LOOP"
+		return "dispatch the LOOP for requirement " + assistantProposalTarget(d)
 	}
-	return "启动 LOOP " + assistantProposalTarget(d)
+	return "start LOOP " + assistantProposalTarget(d)
 }
 
 // delegationContext tells Main Bot when to hand work to a role or a LOOP on
-// its own, only for what the user turned on in the AI 助手 settings, and,
+// its own, only for what the user turned on in the AI assistant settings, and,
 // whenever the project has LOOPs, that outside full access a LOOP it picks
 // itself needs the user's or the reviewer's consent. Roles are always
 // dispatched directly.
@@ -192,23 +192,23 @@ func delegationContext(req *assistantRequest, prefs domain.AssistantPreferences,
 		return b.String()
 	}
 	if mode == AssistantApprovalAssisted {
-		b.WriteString("## 交给 LOOP 的审批方式\n")
-		b.WriteString("当前是帮我批准：你自己决定走 LOOP 时直接调用写入工具（需求还没建时用绑定 LOOP 的 issues_save，已存在时用 issues_dispatch），由独立 AI 审查这件事是否该走 LOOP 并直接裁决，无需提交草稿卡片；若被拒绝，按拒绝原因调整或直接自己处理。\n")
+		b.WriteString("## How approval works for handing work to a LOOP\n")
+		b.WriteString("Current mode is Approve for me: when you decide on your own to use a LOOP, call the write tool directly (issues_save bound to a LOOP when the requirement does not exist yet, issues_dispatch when it already exists). An independent AI review decides whether this should go to a LOOP, so there is no draft card to submit. If it is refused, adjust to the stated reason or handle it yourself.\n")
 		return b.String()
 	}
-	b.WriteString("## 交给 LOOP 前先征得同意\n")
+	b.WriteString("## Ask before handing work to a LOOP\n")
 	b.WriteString(assistantProposalRules)
 	history := proposalHistory(req.Messages)
 	if history.Muted {
-		b.WriteString("用户已在本会话关闭 LOOP 建议：不要再提交任何带 proposal 的草稿，自己完成用户的请求。\n")
+		b.WriteString("The user turned off LOOP proposals in this conversation: do not submit any draft with a proposal; do the user's request yourself.\n")
 	} else if len(history.Declined) > 0 {
 		labels := make([]string, 0, len(history.Declined))
 		for _, label := range history.Declined {
 			labels = append(labels, label)
 		}
-		b.WriteString("用户在本会话拒绝过这些建议，不要再提：" + strings.Join(labels, "、") + "。\n")
+		b.WriteString("The user declined these proposals in this conversation; do not propose them again: " + strings.Join(labels, ", ") + ".\n")
 		if history.DeclinedEnd {
-			b.WriteString("用户在本会话拒绝过 timing=end 的后续建议：不要再提任何 timing=end 建议。\n")
+			b.WriteString("The user declined a timing=end follow-up proposal in this conversation: do not propose anything with timing=end again.\n")
 		}
 	}
 	return b.String()
@@ -220,24 +220,24 @@ func assistantInstructionsContext(prefs domain.AssistantPreferences) string {
 	if text == "" {
 		return ""
 	}
-	return "## 用户给你的自定义规则\n以下是用户在「AI 助手」设置里写的规则，在不违反平台规则和审批模式的前提下照做：\n" + text + "\n"
+	return "## Custom rules from the user\nThese are the rules the user wrote in the AI assistant settings; follow them as long as they do not conflict with the platform rules or the approval mode:\n" + text + "\n"
 }
 
 const (
-	assistantDelegationHeading   = "## 自己做、用技能，还是交给角色或 LOOP\n"
-	assistantDelegationSelf      = "- 默认自己做：问答、解释、只读查询、小范围改动，以及用户说了“你来做”“直接改”的事。\n"
-	assistantDelegationSkill     = "- 技能：任务和某个技能的描述对得上时，先用 Skill 工具加载它，照它的说明做；加载技能不需要用户确认。\n"
-	assistantDelegationRole      = "- 派角色：用户要的整件事就是某个角色的本职（如独立评审、整套测试），且工作量不小；你这轮改了代码，改动碰到资金/积分、并发、鉴权权限、数据迁移或对外接口这类出错代价高的地方，需要评审或测试角色独立复核；有几块互不依赖的工作可以并行。符合时直接用 Agent 工具派给对应的子 Agent，不用征求同意；派发前用一句话告诉用户交给了谁、为什么。\n"
-	assistantDelegationRoleCheck = "- 收尾检查：回复前看一眼——这轮改了上面说的高风险代码、项目里又有评审或测试角色时，先用 Agent 工具派它独立复核（prompt 写清仓库、改动文件和要重点复核的点），核对它的结论后一起汇报；否则照常回复。\n"
-	assistantDelegationSOP       = "- 走 LOOP：用户提的是一条要落到仓库的新需求或新功能（不是修 bug、不是小改动），且项目里有用途对得上的 LOOP；用户说“推进/交付/做这个需求”就属于这种。动手实现前先交给 LOOP，不要自己做完再说。\n"
-	assistantDelegationSOPAuto   = "当前是完全权限：走 LOOP 时直接调用写入工具（需求还没建时用绑定 LOOP 的 issues_save，已存在时用 issues_dispatch），在回复里说明交给了哪个 LOOP、为什么。\n"
+	assistantDelegationHeading   = "## Do it yourself, use a skill, or hand off to a role or LOOP\n"
+	assistantDelegationSelf      = "- Default to doing it yourself: Q&A, explanations, read-only queries, small changes, and anything the user told you to do (\"you do it\", \"just change it\").\n"
+	assistantDelegationSkill     = "- Skill: when the task matches a skill's description, load it with the Skill tool first and follow its instructions; loading a skill needs no user confirmation.\n"
+	assistantDelegationRole      = "- Dispatch a role: the whole job is one role's core duty (such as an independent review or a full test pass) and is not small; or your code changes this turn touch places where mistakes are costly (money/points, concurrency, authentication and permissions, data migrations, external interfaces) and a review or test role should check them independently; or several pieces of work are independent and can run in parallel. When one of these applies, dispatch the matching subagent directly with the Agent tool, with no need to ask for consent; before dispatching, tell the user in one sentence who it goes to and why.\n"
+	assistantDelegationRoleCheck = "- Final check: before replying, look back. If this turn changed the high-risk code described above and the project has a review or test role, first dispatch it with the Agent tool for an independent check (the prompt should name the repository, the changed files and the points to check closely), verify its conclusion, and report both together; otherwise reply as usual.\n"
+	assistantDelegationSOP       = "- Use a LOOP: the user asks for a new requirement or feature that lands in a repository (not a bug fix or a small change) and the project has a LOOP that fits; \"push this forward\", \"deliver this\" or \"do this requirement\" is this kind of request. Hand it to the LOOP before you start implementing; do not do it all yourself first and mention it afterwards.\n"
+	assistantDelegationSOPAuto   = "Current mode is Full access: when you use a LOOP, call the write tool directly (issues_save bound to a LOOP when the requirement does not exist yet, issues_dispatch when it already exists) and say in your reply which LOOP you handed it to and why.\n"
 
-	assistantProposalRules = `用户没 @ LOOP、也没点名要走 LOOP 或完整流程时，你自己决定交给 LOOP 的事是建议，要在 drafts 里提交并带 proposal={reason, timing}：需求还没建时提交绑定 LOOP 的 issues_save（body 带 workflowId），这张卡就是建议；需求已存在时提交 issues_dispatch。用户接受后，后续派发就是用户要的操作，不再带 proposal。
-- 只说“推进”“交付”“实现这个需求”不算点名。
-- timing=start：整件事就该走 LOOP、自己做不划算。只做判断所需的少量只读查询，然后立刻提交，不要先做半天再问。确认时限由卡片展示，message 里不要提。
-- timing=end：先把自己能做的做完并在 message 里汇报，再把可选的后续 LOOP 作为建议提交；用户不点也不影响本轮交付。
-- 不要在做到一半时提交建议；每轮最多一个；问答、只读查询和小改动不建议。
-- 用户拒绝 timing=start 的建议时，下一轮由你自己完成。
+	assistantProposalRules = `When the user did not @ a LOOP or ask for a LOOP or the full flow, a hand-off to a LOOP that you decide on yourself is a proposal: submit it in drafts with proposal={reason, timing}. When the requirement does not exist yet, submit issues_save bound to a LOOP (body with workflowId); that card is the proposal. When the requirement already exists, submit issues_dispatch. Once the user accepts, later dispatches are what the user asked for and carry no proposal.
+- Merely saying "push this forward", "deliver this" or "implement this requirement" does not count as naming a LOOP.
+- timing=start: the whole job belongs in a LOOP and doing it yourself would not pay off. Run only the few read-only queries you need to decide, then submit right away; do not work for a long time and ask afterwards. The card shows the confirmation time limit, so do not mention it in message.
+- timing=end: finish what you can do yourself and report it in message first, then submit the optional follow-up LOOP as a proposal; the user not clicking it does not affect this turn's delivery.
+- Do not submit a proposal halfway through the work; at most one per turn; do not propose for Q&A, read-only queries or small changes.
+- When the user declines a timing=start proposal, finish the work yourself on the next turn.
 `
 )
 
@@ -276,33 +276,35 @@ func (h *assistantHandlers) vetProposalDrafts(session *AgentToolSession, reply *
 				continue
 			}
 			if history.Muted {
-				return errors.New("用户已关闭本会话的 LOOP 建议，之后也没点名要走 LOOP：自己完成用户的请求")
+				return errors.New("the user turned off LOOP proposals in this conversation and has not asked for a LOOP since: do the user's request yourself")
 			}
 			if history.Accepted {
 				continue
 			}
-			return fmt.Errorf("用户没有 @ LOOP 也没点名要走 LOOP，%s 这张卡是你的建议：给它带上 proposal={reason, timing:\"start\"}，用户可以选择让你自己做", d.Tool)
+			return fmt.Errorf("the user did not @ a LOOP or ask for one, so this %s card is your proposal: add proposal={reason, timing:\"start\"}; the user can choose to have you do it yourself", d.Tool)
 		}
 		load()
 		if history.Muted {
-			return errors.New("用户已关闭本会话的 LOOP 建议：自己完成用户的请求；如果用户本轮明确要求走 LOOP，请他用 @LOOP 发起")
+			return errors.New("the user turned off LOOP proposals in this conversation: do the user's request yourself; if the user explicitly asks for a LOOP this turn, ask them to start it with @LOOP")
 		}
 		if _, declined := history.Declined[assistantProposalTarget(*d)]; declined {
-			return errors.New("用户在本会话已拒绝过这条建议，不要再提：自己完成，或换一种做法")
+			return errors.New("the user already declined this proposal in this conversation; do not propose it again: do it yourself or take a different approach")
 		}
 		if history.DeclinedEnd && d.Proposal.Timing == assistantProposalEnd {
-			return errors.New("用户在本会话拒绝过后续建议，不要再提 timing=end 建议：把草稿去掉，直接回复本轮结果")
+			return errors.New("the user declined a follow-up proposal in this conversation; do not propose timing=end again: remove the draft and reply with this turn's result")
 		}
 	}
 	return nil
 }
 
-var assistantLOOPMention = regexp.MustCompile(`\bLOOP\b|(?:走|跑|运行|执行|触发|启动|派发)\s*(?i:loop)\b`)
+// i18n:zh-compat — the Chinese verbs (走/跑/运行/执行/触发/启动/派发) match Chinese requests; the English verbs match "run the loop" and similar.
+var assistantLOOPMention = regexp.MustCompile(`\bLOOP\b|(?:走|跑|运行|执行|触发|启动|派发)\s*(?i:loop)\b|(?i:\b(?:use|run|start|trigger|launch|dispatch)\s+(?:the\s+|a\s+)?loop\b)`)
 
 // sopRequested also understands the legacy term in saved and new conversations.
 // Match the branded term without confusing LoopForge or a programming loop with it.
 func (h *assistantHandlers) sopRequested(projectID string, messages []assistantMessage) bool {
-	names := []string{"sop", "完整流程", "走流程"}
+	// i18n:zh-compat — 完整流程 and 走流程 are the Chinese names for the full flow
+	names := []string{"sop", "完整流程", "走流程", "full flow"}
 	for _, wf := range h.repo.Workflows() {
 		if wf.ProjectID == projectID {
 			names = append(names, strings.ToLower(wf.ID), strings.ToLower(wf.Name))
@@ -333,8 +335,12 @@ func (h *assistantHandlers) sopRequested(projectID string, messages []assistantM
 }
 
 // assistantNegationWindow is how many runes before a mention are checked
-// for a negation, so "不要走 LOOP" does not count as asking for one.
+// for a negation, so "don't use a LOOP" does not count as asking for one.
+// The window is sized for the Chinese negations; English negations use the
+// wider assistantEnglishNegationWindow.
 const assistantNegationWindow = 6
+
+const assistantEnglishNegationWindow = 40
 
 func assistantMentionsUnnegated(text, name string) bool {
 	for from := 0; ; {
@@ -352,11 +358,27 @@ func assistantMentionsUnnegated(text, name string) bool {
 
 func assistantMentionNegated(before string) bool {
 	runes := []rune(before)
+	english := before
+	if len(runes) > assistantEnglishNegationWindow {
+		english = string(runes[len(runes)-assistantEnglishNegationWindow:])
+	}
+	// A negation only reaches into its own clause.
+	if i := strings.LastIndexAny(english, ".!?;,\n"); i >= 0 {
+		english = english[i+1:]
+	}
+	if assistantEnglishNegation.MatchString(english) {
+		return true
+	}
 	if len(runes) > assistantNegationWindow {
 		before = string(runes[len(runes)-assistantNegationWindow:])
 	}
+	// i18n:zh-compat — Chinese negations: 不 别 勿 免 无需 没必要
 	return strings.ContainsAny(before, "不别勿免") || strings.Contains(before, "无需") || strings.Contains(before, "没必要")
 }
+
+// assistantEnglishNegation matches an English negation shortly before a
+// mention, such as "don't use the " or "no need to run a ".
+var assistantEnglishNegation = regexp.MustCompile(`(?i)\b(?:not|no|never|without|skip|avoid|dont|don't|instead of)\b(?:\s+\S+){0,5}\s*$`)
 
 type assistantProposalFollowUp struct {
 	Text string `json:"text"`
@@ -369,7 +391,7 @@ type assistantProposalFollowUp struct {
 func (h *assistantHandlers) decideProposal(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "sign in first"})
 		return
 	}
 	id := strings.TrimSpace(c.Param("id"))
@@ -389,41 +411,41 @@ func (h *assistantHandlers) decideProposal(c *gin.Context) {
 	switch body.Decision {
 	case domain.AssistantProposalAccepted, domain.AssistantProposalDeclined, domain.AssistantProposalMuted:
 	default:
-		c.JSON(400, gin.H{"error": "未知的处理方式"})
+		c.JSON(400, gin.H{"error": "unknown decision"})
 		return
 	}
 	if job, ok := h.readGeneration(ownerID, id); ok && job.Status == "running" {
-		c.JSON(409, gin.H{"error": "请等待回复结束后再处理建议"})
+		c.JSON(409, gin.H{"error": "wait for the reply to finish before handling a proposal"})
 		return
 	}
 	existing, err := loadAssistantConversation(h.repo, ownerID, id)
 	if err != nil {
-		c.JSON(404, gin.H{"error": "对话不存在"})
+		c.JSON(404, gin.H{"error": "conversation not found"})
 		return
 	}
 	if body.MessageIndex < 0 || body.MessageIndex >= len(existing.Messages) || existing.Messages[body.MessageIndex].Role != "assistant" {
-		c.JSON(400, gin.H{"error": "建议不存在"})
+		c.JSON(400, gin.H{"error": "proposal not found"})
 		return
 	}
 	var content map[string]any
 	if json.Unmarshal([]byte(existing.Messages[body.MessageIndex].Content), &content) != nil {
-		c.JSON(400, gin.H{"error": "建议不存在"})
+		c.JSON(400, gin.H{"error": "proposal not found"})
 		return
 	}
 	drafts, _ := content["drafts"].([]any)
 	if body.DraftIndex < 0 || body.DraftIndex >= len(drafts) {
-		c.JSON(400, gin.H{"error": "建议不存在"})
+		c.JSON(400, gin.H{"error": "proposal not found"})
 		return
 	}
 	raw, _ := drafts[body.DraftIndex].(map[string]any)
 	encoded, _ := json.Marshal(raw)
 	var draft assistantDraft
 	if raw == nil || json.Unmarshal(encoded, &draft) != nil || draft.Proposal == nil {
-		c.JSON(400, gin.H{"error": "这不是派发建议"})
+		c.JSON(400, gin.H{"error": "this is not a dispatch proposal"})
 		return
 	}
 	if draft.Decision != "" {
-		c.JSON(409, gin.H{"error": "这条建议已经处理过"})
+		c.JSON(409, gin.H{"error": "this proposal has already been handled"})
 		return
 	}
 	raw["decision"] = body.Decision
@@ -439,12 +461,12 @@ func (h *assistantHandlers) decideProposal(c *gin.Context) {
 		saveErr = h.repo.PutAssistantSessionIfUnchanged(ownerID, next, existing)
 	}
 	if saveErr != nil {
-		c.JSON(409, gin.H{"error": "会话已更新，请刷新后再处理"})
+		c.JSON(409, gin.H{"error": "the conversation was updated; refresh and try again"})
 		return
 	}
 	stored, err := loadAssistantConversation(h.repo, ownerID, id)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "保存对话失败"})
+		c.JSON(500, gin.H{"error": "failed to save the conversation"})
 		return
 	}
 	var followUp *assistantProposalFollowUp
@@ -454,14 +476,15 @@ func (h *assistantHandlers) decideProposal(c *gin.Context) {
 	c.JSON(200, gin.H{"session": sanitizeAssistantSessionForViewer(stored, user.ID), "followUp": followUp})
 }
 
-const assistantProposalDeclinedText = "不走 LOOP，这件事由你直接完成。"
+// The chatbot hides these two texts by exact match (PROPOSAL_DECLINED / PROPOSAL_EXPIRED in chatbot/src/api.js); keep both in sync.
+const assistantProposalDeclinedText = "Do not use a LOOP; handle this yourself."
 
 // assistantProposalTimeout is how long a timing=start proposal blocks the
 // conversation before Main Bot does the work itself.
 const assistantProposalTimeout = 3 * time.Minute
 
 const (
-	assistantProposalExpiredText    = "LOOP 建议超时未确认，这件事由你直接完成。"
+	assistantProposalExpiredText    = "The LOOP proposal timed out without confirmation; handle this yourself."
 	assistantProposalTimeoutTrigger = "proposal_timeout"
 )
 

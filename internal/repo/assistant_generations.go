@@ -41,7 +41,7 @@ type assistantGenerationPayload struct {
 // durable heartbeat before a reader that does not own it declares it dead.
 const assistantHeartbeatTimeout = 45 * time.Second
 
-var errAssistantGenerationEnded = errors.New("生成已结束或不存在")
+var errAssistantGenerationEnded = errors.New("generation ended or does not exist")
 
 // AssistantGenerationLease is the workspace lease a reaped turn held.
 type AssistantGenerationLease struct {
@@ -126,8 +126,8 @@ func (r *AssistantRepo) ReapAssistantGeneration(userID int64, sessionID string) 
 	if row.Status == "running" && r.heartbeatLate(r.DB, row.UpdatedAt) {
 		g := decodeGeneration(row)
 		g.Status = "interrupted"
-		g.Error = "服务端生成已中断，请检查已执行操作后重试"
-		g.Failure = &domain.AssistantFailure{Code: "EXECUTION_INTERRUPTED", Phase: "server", Message: g.Error, Suggestion: "检查已执行操作后再重试；可下载诊断信息交给管理员排查。"}
+		g.Error = "Server-side generation was interrupted; check the actions already performed, then retry"
+		g.Failure = &domain.AssistantFailure{Code: "EXECUTION_INTERRUPTED", Phase: "server", Message: g.Error, Suggestion: "Check the actions already performed before retrying; you can download the diagnostics and hand them to an administrator."}
 		_ = r.DB.Transaction(func(tx *gorm.DB) error {
 			res := r.lateHeartbeatOnly(tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND generation_id = ? AND status = ? AND updated_at = ?", sessionID, row.GenerationID, "running", row.UpdatedAt)).Updates(map[string]any{"status": g.Status, "payload": mustJSON(g), "updated_at": r.generationClock()})
 			if res.Error != nil || res.RowsAffected != 1 {
@@ -207,7 +207,7 @@ func (r *AssistantRepo) BeginAssistantGeneration(g domain.AssistantGeneration, p
 		return r.DB.Transaction(func(tx *gorm.DB) error {
 			var session assistantSessionRow
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", g.SessionID).Take(&session).Error; err == nil && session.UserID != g.UserID {
-				return fmt.Errorf("无权访问会话")
+				return fmt.Errorf("no access to this conversation")
 			} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
@@ -218,16 +218,16 @@ func (r *AssistantRepo) BeginAssistantGeneration(g domain.AssistantGeneration, p
 				next.TitleEdited = false
 				old := decodeAssistantSession(session)
 				if next.IssueID != old.IssueID {
-					return fmt.Errorf("关联需求已更新，请重新发送")
+					return fmt.Errorf("the linked issue was updated; resend the message")
 				}
 				if len(next.Messages) < len(old.Messages) {
-					return fmt.Errorf("会话已更新，请重新打开后发送")
+					return fmt.Errorf("the conversation was updated; reopen it before sending")
 				}
 				for i, m := range old.Messages {
 					a, _ := json.Marshal(m)
 					b, _ := json.Marshal(next.Messages[i])
 					if !bytes.Equal(a, b) {
-						return fmt.Errorf("会话已更新，请重新打开后发送")
+						return fmt.Errorf("the conversation was updated; reopen it before sending")
 					}
 				}
 				scoped := *r
@@ -249,10 +249,10 @@ func (r *AssistantRepo) BeginAssistantGeneration(g domain.AssistantGeneration, p
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ?", g.SessionID).Take(&old).Error
 			if err == nil {
 				if old.UserID != g.UserID {
-					return fmt.Errorf("无权访问会话")
+					return fmt.Errorf("no access to this conversation")
 				}
 				if old.Status == "running" {
-					return fmt.Errorf("此会话正在生成，请等待完成或停止")
+					return fmt.Errorf("this conversation is generating; wait for it to finish or stop it")
 				}
 				if err := tx.Model(&old).Updates(map[string]any{"generation_id": g.ID, "status": "running", "cancel_requested": false, "payload": mustJSON(g), "updated_at": r.generationClock(), "finished_at": nil, "workspace_run_id": "", "workspace_lease": ""}).Error; err != nil {
 					return err
@@ -290,7 +290,7 @@ func (r *AssistantRepo) checkpointAssistantGeneration(g domain.AssistantGenerati
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		row, err := lockRunningAssistantGeneration(tx, g.UserID, g.SessionID, g.ID)
 		if err != nil {
-			return fmt.Errorf("生成状态已变化")
+			return fmt.Errorf("generation state changed")
 		}
 		current := generationPayload(row)
 		var priorPayload []byte
@@ -323,11 +323,11 @@ func (r *AssistantRepo) checkpointAssistantGeneration(g domain.AssistantGenerati
 		// Treating that as "the turn disappeared" cancels a live CLI.
 		if res.RowsAffected != 1 {
 			if g.Status != "running" {
-				return fmt.Errorf("生成状态已变化")
+				return fmt.Errorf("generation state changed")
 			}
 			var again assistantGenerationRow
 			if err := tx.Where("session_id = ? AND user_id = ? AND generation_id = ? AND status = ?", g.SessionID, g.UserID, g.ID, "running").Take(&again).Error; err != nil {
-				return fmt.Errorf("生成状态已变化")
+				return fmt.Errorf("generation state changed")
 			}
 		}
 		if !withDiagnostics {
@@ -372,7 +372,7 @@ func (r *AssistantRepo) SteerAssistantGeneration(userID int64, sessionID, id str
 		}
 		payload := generationPayload(row)
 		if payload.Steer != nil {
-			return errors.New("本轮已有待处理的引导，请稍后重试")
+			return errors.New("a steering message is already pending for this turn; retry shortly")
 		}
 		if payload.SteeringClosed {
 			return errAssistantGenerationEnded

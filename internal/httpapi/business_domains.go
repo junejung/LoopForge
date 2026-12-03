@@ -55,7 +55,7 @@ func (h *businessDomainsHandlers) domains(c *gin.Context) {
 	v.Name = strings.TrimSpace(v.Name)
 	v.Description = strings.TrimSpace(v.Description)
 	if !businessDomainIDPattern.MatchString(v.ID) || v.ID == "all" || v.ID == "unclassified" || v.Name == "" || len([]rune(v.Name)) > 100 || len([]rune(v.Description)) > 2000 {
-		c.JSON(400, gin.H{"error": "标识须为 1–64 位字母、数字、下划线或短横线；名称须为 1–100 字，说明不超过 2000 字"})
+		c.JSON(400, gin.H{"error": "ID must be 1-64 letters, digits, underscores or hyphens; name must be 1-100 characters; description at most 2000 characters"})
 		return
 	}
 	old, err := h.repo.BusinessDomain(v.ID)
@@ -65,16 +65,16 @@ func (h *businessDomainsHandlers) domains(c *gin.Context) {
 	}
 	createOnly := c.Query("createOnly") == "true"
 	if createOnly && err == nil {
-		c.JSON(409, gin.H{"error": "业务域标识已存在"})
+		c.JSON(409, gin.H{"error": "business domain ID already exists"})
 		return
 	}
 	if !admin {
 		if err != nil || !hasBusinessUser(old.ManagerIDs, id) {
-			c.JSON(403, gin.H{"error": "只有平台管理员或本业务域管理员可以维护业务域"})
+			c.JSON(403, gin.H{"error": "only platform admins or admins of this business domain can edit business domains"})
 			return
 		}
 		if v.Active != old.Active || !reflect.DeepEqual(v.ManagerIDs, old.ManagerIDs) {
-			c.JSON(403, gin.H{"error": "只有平台管理员可以调整业务域状态和管理员"})
+			c.JSON(403, gin.H{"error": "only platform admins can change business domain status and admins"})
 			return
 		}
 	}
@@ -82,11 +82,11 @@ func (h *businessDomainsHandlers) domains(c *gin.Context) {
 	for _, ids := range [][]int64{v.ManagerIDs, v.ViewerIDs} {
 		for _, uid := range ids {
 			if uid <= 0 || seen[uid] {
-				c.JSON(400, gin.H{"error": "管理员和查看者必须为不重复的有效用户"})
+				c.JSON(400, gin.H{"error": "admins and viewers must be distinct, valid users"})
 				return
 			}
 			if _, ok := h.repo.User(uid); !ok {
-				c.JSON(400, gin.H{"error": "授权用户不存在"})
+				c.JSON(400, gin.H{"error": "authorized user not found"})
 				return
 			}
 			seen[uid] = true
@@ -102,7 +102,7 @@ func (h *businessDomainsHandlers) domains(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			c.JSON(409, gin.H{"error": "业务域名称已存在"})
+			c.JSON(409, gin.H{"error": "business domain name already exists"})
 		} else {
 			respond(c, err)
 		}
@@ -140,11 +140,11 @@ func (h *businessDomainsHandlers) report(c *gin.Context) {
 			}
 		}
 		if !found {
-			c.JSON(404, gin.H{"error": "业务域不存在"})
+			c.JSON(404, gin.H{"error": "business domain not found"})
 			return
 		}
 		if !visible[requested] {
-			c.JSON(403, gin.H{"error": "未授权查看该业务域汇总"})
+			c.JSON(403, gin.H{"error": "not authorized to view this business domain summary"})
 			return
 		}
 	}
@@ -171,9 +171,9 @@ func (h *businessDomainsHandlers) report(c *gin.Context) {
 	c.JSON(200, result)
 }
 
-// businessReportFilter 解析业务域汇总的查询参数：时区默认 UTC 且须为 IANA 时区，
-// 粒度默认 day 且只能是 day/week/month，from/to 为可选的 RFC3339 时间且不能倒序。
-// 返回的 ProjectIDs 为空切片，由调用方按可见范围填充。
+// businessReportFilter parses the business domain summary query: the time zone defaults to UTC
+// and must be an IANA zone, the grain defaults to day (day/week/month only), and from/to are
+// optional RFC3339 times in order. ProjectIDs comes back empty for the caller to fill by visibility.
 func businessReportFilter(query url.Values) (domain.AnalyticsFilter, error) {
 	filter := domain.AnalyticsFilter{ProjectIDs: []string{}, Grain: strings.TrimSpace(query.Get("grain"))}
 	filter.TimeZone = strings.TrimSpace(query.Get("timeZone"))
@@ -181,13 +181,13 @@ func businessReportFilter(query url.Values) (domain.AnalyticsFilter, error) {
 		filter.TimeZone = "UTC"
 	}
 	if _, err := time.LoadLocation(filter.TimeZone); err != nil || filter.TimeZone == "Local" {
-		return filter, errors.New("timeZone 须为有效的 IANA 时区")
+		return filter, errors.New("timeZone must be a valid IANA time zone")
 	}
 	if filter.Grain == "" {
 		filter.Grain = "day"
 	}
 	if filter.Grain != "day" && filter.Grain != "week" && filter.Grain != "month" {
-		return filter, errors.New("grain 必须为 day、week 或 month")
+		return filter, errors.New("grain must be day, week or month")
 	}
 	for _, target := range []struct {
 		key   string
@@ -196,20 +196,21 @@ func businessReportFilter(query url.Values) (domain.AnalyticsFilter, error) {
 		if raw := query.Get(target.key); raw != "" {
 			at, err := time.Parse(time.RFC3339, raw)
 			if err != nil {
-				return filter, errors.New("时间须使用 RFC3339 格式")
+				return filter, errors.New("time must use RFC3339 format")
 			}
 			*target.value = at
 		}
 	}
 	if !filter.From.IsZero() && !filter.To.IsZero() && filter.From.After(filter.To) {
-		return filter, errors.New("开始时间不能晚于结束时间")
+		return filter, errors.New("start time must not be after end time")
 	}
 	return filter, nil
 }
 
-// businessReportCacheTTL 只用于合并同一瞬间的重复打开：报表本身仍由同一个
-// 函数计算，数值口径不变。业务域名称/启停、项目名称与归属都进 key，改了立即
-// 重新计算；运行与需求数据最多晚 10s。
+// businessReportCacheTTL only merges repeated opens at the same moment: the report itself is
+// still computed by the same function, so the numbers are unchanged. Business domain name and
+// active state, project name and ownership all go into the key and a change recomputes at once;
+// run and requirement data lag by at most 10s.
 const businessReportCacheTTL = 10 * time.Second
 const businessReportCacheMaxEntries = 128
 
@@ -233,8 +234,9 @@ type businessReportCache struct {
 func businessReportCacheKey(requested string, filter domain.AnalyticsFilter, projects []domain.Project, domains []domain.BusinessDomain) string {
 	ids := append([]string(nil), filter.ProjectIDs...)
 	sort.Strings(ids)
-	// 报表直接展示业务域与所选项目的这些字段：把它们一起哈希进 key，任何写入
-	// 路径（业务域编辑、项目改归属、MCP 工具）改动后都不会命中旧结果。
+	// The report shows these fields of the business domains and the selected projects: hash them
+	// into the key so that no write path (domain edit, project ownership change, MCP tool) can hit a
+	// stale result.
 	selected := map[string]bool{}
 	for _, id := range ids {
 		selected[id] = true
@@ -259,12 +261,13 @@ func businessReportCacheKey(requested string, filter domain.AnalyticsFilter, pro
 		}
 		return at.UTC().Format(time.RFC3339Nano)
 	}
-	// 可见项目集合与查询参数共同构成 key：不同权限不会复用彼此的结果。
+	// The visible project set and the query parameters together form the key: different permissions never reuse each other's results.
 	return strings.Join([]string{requested, filter.Grain, filter.TimeZone, stamp(filter.From), stamp(filter.To), strings.Join(ids, ","), catalog}, "\x00")
 }
 
-// cachedBusinessReport 命中 10s 内的成功结果，并让并发的同口径请求共享一次
-// 计算（首屏打开、多人同时刷新）。失败不缓存，调用方拿到的仍是同一次计算结果。
+// cachedBusinessReport serves successful results within 10s and lets concurrent requests with the same
+// scope share one computation (first-screen open, several people refreshing at once). Failures are not
+// cached; callers still get the result of that same computation.
 func (h *businessDomainsHandlers) cachedBusinessReport(key string, build func() (domain.BusinessDomainReport, error)) (domain.BusinessDomainReport, error) {
 	c := &h.reports
 	c.mu.Lock()
@@ -294,7 +297,7 @@ func (h *businessDomainsHandlers) cachedBusinessReport(key string, build func() 
 	defer func() {
 		c.mu.Lock()
 		if !finished {
-			call.err = errors.New("业务域报表计算失败")
+			call.err = errors.New("business domain report computation failed")
 		}
 		delete(c.inflight, key)
 		close(call.done)

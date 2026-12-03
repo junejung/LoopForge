@@ -41,7 +41,7 @@ func TestRejectClearsStalePauseRequestedAndResetsNodeFields(t *testing.T) {
 				NodeID:          "plan",
 				Status:          "succeeded",
 				Attempt:         1,
-				Activity:        "等待恢复",
+				Activity:        "Waiting to resume",
 				ResumeSessionID: "stale-session-id",
 				GateResult:      &domain.GateResult{Decision: "pass", Reason: "old"},
 			},

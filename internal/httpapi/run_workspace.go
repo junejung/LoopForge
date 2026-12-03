@@ -62,9 +62,9 @@ type workspaceChange struct {
 	Worktree   string `json:"worktree"`
 }
 
-// workspaceRepositoryDetail describes a run repository for the 「改动」view.
+// workspaceRepositoryDetail describes a run repository for the "Changes" view.
 // The workspace itself only reports repository names, so the branch pair the
-// panel compares against (and links to on 工蜂) comes from the run record.
+// panel compares against (and links to on Gongfeng) comes from the run record.
 type workspaceRepositoryDetail struct {
 	Name       string `json:"name"`
 	CloneURL   string `json:"cloneUrl,omitempty"`
@@ -117,7 +117,7 @@ func workspaceRepositoryDetails(run domain.Run) []workspaceRepositoryDetail {
 	return details
 }
 
-// workspaceUnavailablePayload builds the shared 「工作区不可用」 view: the panel
+// workspaceUnavailablePayload builds the shared "Workspace unavailable" view: the panel
 // renders a read-only notice with the reason instead of a change list, so the
 // fields stay in one place instead of being copied per call site.
 func workspaceUnavailablePayload(run domain.Run, reason string) gin.H {
@@ -127,7 +127,7 @@ func workspaceUnavailablePayload(run domain.Run, reason string) gin.H {
 	}
 }
 
-// cloneURLWithoutCredentials keeps only what the panel needs to build a 工蜂
+// cloneURLWithoutCredentials keeps only what the panel needs to build a Gongfeng
 // link: a remote configured as https://user:token@host/... must not hand the
 // token to the browser.
 func cloneURLWithoutCredentials(raw string) string {
@@ -187,7 +187,7 @@ func (h *runsHandlers) runWorkspace(c *gin.Context) {
 	}
 	owner, ok := h.workspaceOwner(run)
 	if !ok {
-		h.respondWorkspaceUnavailable(c, run, owner, http.StatusGone, "共享工作区所属运行已不可用", false)
+		h.respondWorkspaceUnavailable(c, run, owner, http.StatusGone, "the run that owns the shared workspace is no longer available", false)
 		return
 	}
 	runnerID := h.engine.RunExecutionRunner(owner)
@@ -198,7 +198,7 @@ func (h *runsHandlers) runWorkspace(c *gin.Context) {
 				return
 			}
 		}
-		h.respondWorkspaceUnavailable(c, run, owner, http.StatusGone, "工作区已回收。有保存的快照时可按需恢复，达到空闲时限后会再次回收", true)
+		h.respondWorkspaceUnavailable(c, run, owner, http.StatusGone, "The workspace was reclaimed. If a saved snapshot exists it can be restored on demand, and it is reclaimed again after the idle limit", true)
 		return
 	}
 	if runnerID != "" {
@@ -214,7 +214,7 @@ func (h *runsHandlers) runWorkspace(c *gin.Context) {
 	root, reason := h.engine.LocalRunWorkspace(workspace)
 	if reason == "" {
 		if info, err := os.Stat(root); err != nil || !info.IsDir() {
-			reason = "工作区尚未创建或已被清理"
+			reason = "The workspace has not been created yet or was cleaned up"
 		}
 	}
 	if reason != "" {
@@ -346,18 +346,18 @@ func (h *runsHandlers) respondWorkspaceUnavailable(c *gin.Context, run, owner do
 
 func (h *runsHandlers) requestRunnerWorkspace(ctx context.Context, runnerID string, request domain.RunnerWorkspaceRequest) (domain.RunnerWorkspaceResponse, int, string) {
 	if _, exists := h.repo.Runner(runnerID); !exists {
-		return domain.RunnerWorkspaceResponse{}, http.StatusGone, "执行机器 Daemon 已卸载，工作区已随之删除；重新连接执行机器也无法恢复此工作区"
+		return domain.RunnerWorkspaceResponse{}, http.StatusGone, "The runner daemon was uninstalled and its workspace was deleted with it; reconnecting the runner cannot restore this workspace"
 	}
 	if h.runnerControls == nil {
-		return domain.RunnerWorkspaceResponse{}, http.StatusServiceUnavailable, "远程工作区通道未配置"
+		return domain.RunnerWorkspaceResponse{}, http.StatusServiceUnavailable, "The remote workspace channel is not configured"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	response, err := h.runnerControls.requestWorkspace(ctx, runnerID, request)
 	if err != nil {
-		reason := "远程执行机器当前离线或工作区通道不可用"
+		reason := "The remote runner is offline or the workspace channel is unavailable"
 		if errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errRunnerWorkspaceUnavailable) {
-			reason = "远程工作区读取超时"
+			reason = "Reading the remote workspace timed out"
 		}
 		return response, http.StatusConflict, reason
 	}
@@ -388,7 +388,7 @@ func (h *runsHandlers) probeRunnerWorkspace(ctx context.Context, owner domain.Ru
 		return runnerWorkspaceErrorStatus(response.Status), response.Error
 	}
 	if len(response.Payload) == 0 {
-		return http.StatusBadGateway, "远程执行机器返回了空响应"
+		return http.StatusBadGateway, "The remote runner returned an empty response"
 	}
 	return 0, ""
 }
@@ -453,7 +453,7 @@ func (h *runsHandlers) proxyRunnerWorkspace(c *gin.Context, run, owner domain.Ru
 		return
 	}
 	if len(response.Payload) == 0 {
-		c.JSON(http.StatusBadGateway, map[string]string{"error": "远程执行机器返回了空响应"})
+		c.JSON(http.StatusBadGateway, map[string]string{"error": "the remote runner returned an empty response"})
 		return
 	}
 	if operation != domain.RunnerWorkspaceOperationInfo {
@@ -774,7 +774,7 @@ func collectWorkspaceChanges(ctx context.Context, root string, run domain.Run) (
 		}
 		out, err := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", repository.path, "status", "--porcelain=v1", "-z", "--untracked-files=all").Output()
 		if err != nil {
-			return changes, "Git 状态读取失败"
+			return changes, "Could not read the Git status"
 		}
 		items := bytes.Split(out, []byte{0})
 		for i := 0; i < len(items); i++ {

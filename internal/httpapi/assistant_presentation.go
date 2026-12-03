@@ -6,14 +6,15 @@ import (
 	"strings"
 )
 
-var assistantRequestedPages = regexp.MustCompile(`([0-9]{1,2}|[一二两三四五六七八九十]{1,3})\s*页`)
+// i18n:zh-compat — 页 (page) and the Chinese numerals match Chinese requests; slides/pages match English ones.
+var assistantRequestedPages = regexp.MustCompile(`(?i)([0-9]{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:页|-?\s*(?:slides?|pages?)\b)`)
 var assistantSlidesFence = regexp.MustCompile("(?s)```(?:slides|ppt)\\b[^\\n]*\\n(.*?)```")
 var assistantSlideBreak = regexp.MustCompile(`(?m)^\s*---\s*$`)
 
 func assistantPresentationPageMismatch(message, request string) (want, got int) {
 	count := ""
 	for _, match := range assistantRequestedPages.FindAllStringSubmatchIndex(request, -1) {
-		// Editing “第 2 页” is not a request to change the total to two pages.
+		// i18n:zh-compat — editing "第 2 页" ("page 2") is not a request to change the total to two pages.
 		if strings.HasSuffix(strings.TrimSpace(request[:match[0]]), "第") {
 			continue
 		}
@@ -24,10 +25,11 @@ func assistantPresentationPageMismatch(message, request string) (want, got int) 
 	}
 	want, _ = strconv.Atoi(count)
 	if want == 0 {
+		// i18n:zh-compat — Chinese numerals
 		digits := map[rune]int{'一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
 		current := 0
 		for _, r := range count {
-			if r == '十' {
+			if r == '十' { // i18n:zh-compat Chinese numeral ten
 				if current == 0 {
 					current = 1
 				}

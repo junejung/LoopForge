@@ -12,9 +12,9 @@ import (
 // reference comparison (used only when Layer 2 passes and Layer 1 process
 // scores are close).
 var DefaultSemanticChecklist = []string{
-	"结论/交付物准确完整，无遗漏关键步骤",
-	"表达简洁清晰，无明显冗余废话或跑偏",
-	"遵循原任务约束，未引入错误假设",
+	"The conclusion and deliverables are accurate and complete, with no key steps missing",
+	"The writing is concise and clear, with no obvious filler or drifting off topic",
+	"It follows the original task constraints and introduces no wrong assumptions",
 }
 
 // BuildSemanticJudgePrompt constructs a low-variance binary-checklist pairwise
@@ -24,22 +24,22 @@ func BuildSemanticJudgePrompt(oldOut, newOut string, swapped bool, checklist []s
 	if len(checklist) == 0 {
 		checklist = DefaultSemanticChecklist
 	}
-	system := `你是输出质量评审助手。请仅做客观对比，禁止给 0~100 打分，只输出严格 JSON：
-{"winner":"A|B|tie","checklist":[{"criterion":"...","aPass":true,"bPass":true}],"summary":"一句话结论"}
-判断标准：若两版实质等价请直接返回 "tie"。`
+	system := `You are an output-quality review assistant. Compare the two versions objectively, do not give 0-100 scores, and output strict JSON only:
+{"winner":"A|B|tie","checklist":[{"criterion":"...","aPass":true,"bPass":true}],"summary":"one-sentence conclusion"}
+Rule of thumb: if the two versions are substantively equivalent, return "tie".`
 
 	optA, optB := oldOut, newOut
 	if swapped {
 		optA, optB = newOut, oldOut
 	}
 	var sb strings.Builder
-	sb.WriteString("请按以下「是/否」清单对比两版输出（忽略措辞长短偏好，只看业务质量）：\n")
+	sb.WriteString("Compare the two outputs against the yes/no checklist below (ignore preferences for wording or length; judge business quality only):\n")
 	for i, c := range checklist {
 		sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, c))
 	}
-	sb.WriteString("\n--- 方案 A ---\n")
+	sb.WriteString("\n--- Option A ---\n")
 	sb.WriteString(domain.TrimEvoText(optA, 2400))
-	sb.WriteString("\n\n--- 方案 B ---\n")
+	sb.WriteString("\n\n--- Option B ---\n")
 	sb.WriteString(domain.TrimEvoText(optB, 2400))
 	sb.WriteString("\n")
 	return system, sb.String()
@@ -120,16 +120,16 @@ func CombineSemanticJudgeRounds(r1Winner, r2Winner string, r1Items, r2Items []do
 		cmp.Winner = r1Winner
 		switch r1Winner {
 		case "new":
-			cmp.Summary = "AI 换序双评一致（2/2）：候选版内容质量更优（仅供参考，不计入主分）"
+			cmp.Summary = "AI double review with swapped order agrees (2/2): the candidate version has better content quality (reference only, not counted in the main score)"
 		case "old":
-			cmp.Summary = "AI 换序双评一致（2/2）：旧版内容质量更优（仅供参考，不计入主分）"
+			cmp.Summary = "AI double review with swapped order agrees (2/2): the old version has better content quality (reference only, not counted in the main score)"
 		default:
-			cmp.Summary = "AI 换序双评一致（2/2）：两版内容质量持平（仅供参考）"
+			cmp.Summary = "AI double review with swapped order agrees (2/2): both versions have equal content quality (reference only)"
 		}
 		return cmp
 	}
 	cmp.Consistent = false
 	cmp.Winner = "inconsistent"
-	cmp.Summary = fmt.Sprintf("AI 换序双评结论不一致（第1评=%s，换序第2评=%s），已自动忽略以防偏置", r1Winner, r2Winner)
+	cmp.Summary = fmt.Sprintf("AI double review with swapped order disagrees (review 1=%s, swapped review 2=%s); ignored automatically to avoid bias", r1Winner, r2Winner)
 	return cmp
 }

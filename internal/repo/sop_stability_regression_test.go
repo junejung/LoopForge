@@ -16,7 +16,7 @@ func TestWriteRunArtifactsNormalizesLongIDAndMetadata(t *testing.T) {
 	defer store.Close()
 
 	longID := "artifact-" + strings.Repeat("x", 100)
-	longName := strings.Repeat("中文产物名称", 40)
+	longName := strings.Repeat("中文产物名称", 40) // i18n:zh-fixture CJK artifact name: length limits count runes
 	run := domain.Run{
 		ID:         "run-long-artifact",
 		WorkflowID: "wf-1",

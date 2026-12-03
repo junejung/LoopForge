@@ -141,8 +141,8 @@ func TestPutIssueUsesProjectDefaultRequirementWorkflow(t *testing.T) {
 	}
 }
 
-// 新项目默认 LOOP 是内置通用模板（LoopForge 后端交付）时，同步/新建的需求与
-// 工蜂缺陷都默认使用它，保证开箱即用。
+// When the new project's default LOOP is the built-in generic template (LoopForge backend delivery), synced/new issues and
+// Gongfeng defects use it by default, so it works out of the box.
 func TestPutIssueBindsGenericProjectDefaultForAllIssues(t *testing.T) {
 	s, err := OpenTest()
 	if err != nil {
@@ -164,7 +164,7 @@ func TestPutIssueBindsGenericProjectDefaultForAllIssues(t *testing.T) {
 	if bug, _ := s.Issue("bug-np"); bug.WorkflowID != GenericBackendDeliveryWorkflowID || bug.Kind != "issue" {
 		t.Fatalf("gongfeng issue should use generic project default, got %+v", bug)
 	}
-	// 项目专属缺陷 LOOP 仍然优先于项目通用默认。
+	// A project-specific defect LOOP still takes priority over the project generic default.
 	if err := s.PutWorkflow(domain.WorkflowDefinition{ID: "newproj-issue-fix", Name: "Newproj fix", SandboxProfileID: "test-native"}); err != nil {
 		t.Fatal(err)
 	}

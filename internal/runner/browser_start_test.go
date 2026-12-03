@@ -10,7 +10,8 @@ import (
 	"agentflow/internal/runtime"
 )
 
-// 用户在面板上主动启动浏览器：浏览器开在该运行的共享沙箱里，面板操作续期沙箱，沙箱回收时浏览器随之关闭。
+// The user starts the browser from the panel: it opens in the run's shared sandbox, panel actions renew the
+// sandbox, and the browser closes when the sandbox is reclaimed.
 func TestRunnerStartsPanelBrowserInRunSandbox(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short mode")

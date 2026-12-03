@@ -519,7 +519,7 @@ func TestConversationKimiFailsClosedWithoutHookInterpreter(t *testing.T) {
 	_, err := pool.Handle(context.Background(), root, "", nil, ConversationProcessRequest{
 		Operation: "start", Command: &ConversationCommand{Provider: AgentCLIKimi, Argv: []string{"kimi"}},
 	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "Python3") {
+	if err == nil || !strings.Contains(err.Error(), "Python 3") {
 		t.Fatalf("missing interpreter did not block process: %v", err)
 	}
 	if _, err := pool.Handle(context.Background(), root, "", nil, ConversationProcessRequest{Operation: "prepare"}, nil); err != nil {

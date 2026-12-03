@@ -172,7 +172,7 @@ func ProbWorse(a, b domain.EvoArmStats) float64 {
 func pct(rate float64) string { return fmt.Sprintf("%.0f%%", rate*100) }
 
 func armLine(name string, s domain.EvoArmStats) string {
-	return fmt.Sprintf("%s %d 次（一次成功 %s）", name, s.Runs, pct(s.Rate))
+	return fmt.Sprintf("%s: %d runs (%s first-pass success)", name, s.Runs, pct(s.Rate))
 }
 
 // JudgeCanary decides a running trial without an efficiency P1 gate.
@@ -185,28 +185,28 @@ func JudgeCanary(c domain.EvoCanary) (string, string) {
 // P1 efficiency gain before marking the canary passed.
 func JudgeCanaryWithPreferences(c domain.EvoCanary, preferences []string) (string, string) {
 	c.ProbWorse = ProbWorse(c.Canary, c.Control)
-	stats := armLine("试用版", c.Canary) + "，" + armLine("当前版", c.Control) + fmt.Sprintf("，试用版更差的概率 %s", pct(c.ProbWorse))
+	stats := armLine("Trial version", c.Canary) + ", " + armLine("Current version", c.Control) + fmt.Sprintf(", chance the trial version is worse: %s", pct(c.ProbWorse))
 	goalMetric := primaryEfficiencyPreference(preferences)
 	hasGoal, goalBefore, goalAfter, goalDeltaPct, goalMet := evaluateCanaryGoal(c.Control, c.Canary, goalMetric)
 	goalLabel, goalCmp := formatGoalComparison(goalMetric, goalBefore, goalAfter, goalDeltaPct)
 
 	switch {
 	case c.Canary.Runs >= CanaryEarlyStopRuns && c.Control.Runs >= CanaryEarlyStopRuns && c.ProbWorse >= CanaryEarlyStopProb:
-		return domain.EvoCanaryFailed, "试用版明显更差，已提前停止：" + stats
+		return domain.EvoCanaryFailed, "Trial version is clearly worse; stopped early: " + stats
 	case c.Canary.Runs < c.MinRuns || c.Control.Runs < c.MinRuns:
-		msg := fmt.Sprintf("试用中，每组需要 %d 次运行：", c.MinRuns) + stats
+		msg := fmt.Sprintf("Trial in progress; each group needs %d runs: ", c.MinRuns) + stats
 		if hasGoal {
-			msg += fmt.Sprintf("；当前 P1 %s：%s", goalLabel, goalCmp)
+			msg += fmt.Sprintf("; current P1 %s: %s", goalLabel, goalCmp)
 		}
 		return domain.EvoCanaryRunning, msg
 	case c.ProbWorse >= CanaryFailProb:
-		return domain.EvoCanaryFailed, "试用版效果更差，已停止试用：" + stats
+		return domain.EvoCanaryFailed, "Trial version performs worse; trial stopped: " + stats
 	case hasGoal && !goalMet:
-		return domain.EvoCanaryFailed, fmt.Sprintf("试用版未达成 P1 目标（%s），已停止试用：%s；%s", goalLabel, goalCmp, stats)
+		return domain.EvoCanaryFailed, fmt.Sprintf("Trial version missed the P1 goal (%s); trial stopped: %s; %s", goalLabel, goalCmp, stats)
 	case hasGoal && goalMet:
-		return domain.EvoCanaryPassed, fmt.Sprintf("试用版已达成 P1 目标（%s）且未退化：%s；%s", goalLabel, goalCmp, stats)
+		return domain.EvoCanaryPassed, fmt.Sprintf("Trial version met the P1 goal (%s) with no regression: %s; %s", goalLabel, goalCmp, stats)
 	}
-	return domain.EvoCanaryPassed, "试用版不差于当前版：" + stats
+	return domain.EvoCanaryPassed, "Trial version is no worse than the current version: " + stats
 }
 
 func canaryArmMetricValue(s domain.EvoArmStats, metric string) (float64, bool) {
@@ -263,9 +263,9 @@ func JudgeWatch(w domain.EvoWatch, age time.Duration) (string, string) {
 // 2x runs). When healthyRuns <= 0, it defaults to w.MinRuns * watchHealthyFactor.
 func JudgeWatchWithHealthyRuns(w domain.EvoWatch, age time.Duration, healthyRuns int) (string, string) {
 	w.ProbWorse = ProbWorse(w.Current, w.Baseline)
-	stats := armLine(fmt.Sprintf("v%d", w.Version), w.Current) + "，" + armLine(fmt.Sprintf("发布前 v%d", w.PrevVersion), w.Baseline)
+	stats := armLine(fmt.Sprintf("v%d", w.Version), w.Current) + ", " + armLine(fmt.Sprintf("pre-release v%d", w.PrevVersion), w.Baseline)
 	if w.Baseline.Runs >= WatchMinBaseline {
-		stats += fmt.Sprintf("，新版本更差的概率 %s", pct(w.ProbWorse))
+		stats += fmt.Sprintf(", chance the new version is worse: %s", pct(w.ProbWorse))
 	}
 	minCheck := w.MinRuns
 	if minCheck <= 0 {
@@ -280,18 +280,18 @@ func JudgeWatchWithHealthyRuns(w domain.EvoWatch, age time.Duration, healthyRuns
 	switch {
 	case w.Current.Runs < minCheck:
 		if age >= WatchStaleAge {
-			return domain.EvoWatchEnded, "观察期内运行太少，停止观察：" + stats
+			return domain.EvoWatchEnded, "Too few runs during the watch period; watch ended: " + stats
 		}
-		return domain.EvoWatchWatching, fmt.Sprintf("观察中，需要 %d 次运行：", minCheck) + stats
+		return domain.EvoWatchWatching, fmt.Sprintf("Watching; %d runs needed: ", minCheck) + stats
 	case w.Baseline.Runs < WatchMinBaseline:
 		if w.Current.Runs >= targetHealthy || age >= WatchMaxAge {
-			return domain.EvoWatchEnded, "发布前的版本样本不足，只记录不判定：" + stats
+			return domain.EvoWatchEnded, "The pre-release version has too few samples; recording only, no verdict: " + stats
 		}
-		return domain.EvoWatchWatching, "发布前的版本样本不足，只记录不判定：" + stats
+		return domain.EvoWatchWatching, "The pre-release version has too few samples; recording only, no verdict: " + stats
 	case w.ProbWorse >= WatchDegradeProb:
-		return domain.EvoWatchDegraded, "发布后效果变差：" + stats
+		return domain.EvoWatchDegraded, "Performance got worse after release: " + stats
 	case w.Current.Runs >= targetHealthy || age >= WatchMaxAge:
-		return domain.EvoWatchHealthy, "发布后效果没有变差，结束观察：" + stats
+		return domain.EvoWatchHealthy, "No degradation after release; watch ended: " + stats
 	}
-	return domain.EvoWatchWatching, "观察中，暂未发现变差：" + stats
+	return domain.EvoWatchWatching, "Watching; no degradation found yet: " + stats
 }

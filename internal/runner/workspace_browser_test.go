@@ -25,7 +25,7 @@ func TestHandleRunnerWorkspaceBrowserRejectsMissingBrowser(t *testing.T) {
 	}
 }
 
-// 浏览器请求不依赖工作区根目录：即便 run id 非法，也应先按浏览器分支处理。
+// Browser requests do not depend on the workspace root: even with an invalid run id they are handled by the browser branch first.
 func TestReadRunnerWorkspaceDispatchesBrowserBeforeWorkspaceRoot(t *testing.T) {
 	d := &Daemon{}
 	request := domain.RunnerWorkspaceRequest{RunID: "..", Operation: domain.RunnerWorkspaceOperationBrowser}
@@ -39,7 +39,7 @@ func TestReadRunnerWorkspaceDispatchesBrowserBeforeWorkspaceRoot(t *testing.T) {
 	}
 }
 
-// Ensure 时浏览器拉不起来：直接返回带原因的 200 状态，不再调用 HandleBrowser。
+// When the browser cannot start on Ensure: return a 200 state with the reason and do not call HandleBrowser.
 func TestHandleRunnerWorkspaceBrowserReportsEnsureFailure(t *testing.T) {
 	t.Setenv("AGENTFLOW_BROWSER", "off")
 	d := &Daemon{cfg: Config{DefaultWorkspaceRoot: t.TempDir()}}
@@ -53,7 +53,7 @@ func TestHandleRunnerWorkspaceBrowserReportsEnsureFailure(t *testing.T) {
 	if got.Status != http.StatusOK || got.Error != "" || json.Unmarshal(got.Payload, &state) != nil {
 		t.Fatalf("ensure failure=%+v", got)
 	}
-	if state.Available || state.Reason != "平台已关闭 Agent 浏览器" {
+	if state.Available || state.Reason != "The platform has disabled the Agent browser" {
 		t.Fatalf("ensure failure state=%+v", state)
 	}
 }
@@ -154,7 +154,7 @@ func TestDockerBrowserRequestsDoNotWaitForRunnerHelper(t *testing.T) {
 	}
 }
 
-// 只读操作（status/frame）不续期沙箱，写操作续期；HandleBrowser 报错映射为 409。
+// Read-only operations (status/frame) do not renew the sandbox, write operations do; a HandleBrowser error maps to 409.
 func TestHandleRunnerWorkspaceBrowserTouchesSandboxOnlyForWrites(t *testing.T) {
 	const runID = "run-browser-touch"
 	stale := time.Now().Add(-time.Hour)
@@ -173,10 +173,10 @@ func TestHandleRunnerWorkspaceBrowserTouchesSandboxOnlyForWrites(t *testing.T) {
 		t.Fatal("read-only browser operation renewed the run sandbox")
 	}
 
-	// 非法的开发服务器请求：HandleBrowser 返回错误，应映射为 409 并保留报错文字。
+	// Invalid dev server request: HandleBrowser returns an error, which must map to 409 and keep the error text.
 	request.Browser = &domain.BrowserRequest{Operation: "http", HTTP: &domain.BrowserHTTPRequest{Port: 0, Path: "/"}}
 	got = d.handleRunnerWorkspaceBrowser(context.Background(), request)
-	if got.Status != http.StatusConflict || got.Error != "无效的开发服务器请求" {
+	if got.Status != http.StatusConflict || got.Error != "invalid dev server request" {
 		t.Fatalf("invalid http=%+v", got)
 	}
 	if !entry.lastUsed.After(stale) {

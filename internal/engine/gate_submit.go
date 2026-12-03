@@ -109,23 +109,23 @@ func applyGateResult(result *domain.GateResult, rejectTarget string) (error, str
 
 func appendSubmitGateInstruction(prompt, rejectTarget string, retry bool) string {
 	if retry {
-		return "刚才没有收到有效的节点终态。不要重复执行任务，也不要只输出文字；请立刻调用 MCP 服务 agentflow-gate 的工具 submit_gate_result（不同 CLI 中可能带服务前缀，如 mcp__agentflow-gate__submit_gate_result 或 agentflow-gate_submit_gate_result），提交 pass、rework、fail 或 human 之一以及具体 reason。选择 pass 或 human 时可在 route 中提交路由标签。选择 human 时还必须填写 actionRequired，明确需要人工确认什么。只有工具调用成功才算完成本节点。"
+		return "No valid node terminal state was received just now. Do not repeat the task and do not reply with text only; immediately call the submit_gate_result tool of the MCP server agentflow-gate (some CLIs prefix the server name, e.g. mcp__agentflow-gate__submit_gate_result or agentflow-gate_submit_gate_result) and submit one of pass, rework, fail or human, together with a concrete reason. With pass or human you may submit a routing label in route. With human you must also fill in actionRequired, stating exactly what needs human confirmation. The node is complete only when the tool call succeeds."
 	}
-	reworkInstruction := "- rework：存在应由上游节点返工的问题；平台会自动打回该节点；"
+	reworkInstruction := "- rework: there are issues that an upstream node should rework; the platform sends the work back automatically;"
 	if strings.TrimSpace(rejectTarget) == "" {
-		reworkInstruction = "- rework：本节点没有配置返工目标，不可选择；需要直接终止时请选择 fail；"
+		reworkInstruction = "- rework: this node has no rework target configured and cannot be chosen; to terminate directly, choose fail;"
 	} else {
-		reworkInstruction = fmt.Sprintf("- rework：存在应由上游节点「%s」返工的问题；平台会自动打回；", rejectTarget)
+		reworkInstruction = fmt.Sprintf("- rework: there are issues that upstream node \"%s\" should rework; the platform sends the work back automatically;", rejectTarget)
 	}
 	return strings.TrimRight(prompt, "\n") + fmt.Sprintf(`
 
-# 必须提交节点终态
+# You must submit a node terminal state
 
-完成任务后必须调用 MCP 服务 agentflow-gate 提供的工具 submit_gate_result（不同 CLI 中可能带服务前缀，如 mcp__agentflow-gate__submit_gate_result 或 agentflow-gate_submit_gate_result，请以当前工具列表中的实际名称为准），提交唯一终态：
-- pass：任务正常完成；平台会按 route（如有）自动流转到下游节点；
+After completing the task you must call the submit_gate_result tool provided by the MCP server agentflow-gate (some CLIs prefix the server name, e.g. mcp__agentflow-gate__submit_gate_result or agentflow-gate_submit_gate_result; use the actual name in the current tool list) and submit exactly one terminal state:
+- pass: the task completed normally; the platform routes to downstream nodes automatically by route (if any);
 %s
-- fail：本节点无法完成或出现不可恢复错误；平台会直接标记失败，不打回上游；
-- human：无法可靠自动判断，或必须由人决策；平台会暂停并等待人工确认，此时 actionRequired 必填，必须明确说明需要人确认或决定什么。可以同时提交 route；人工批准后才会按该 route 流转，打回上游则丢弃该 route。
+- fail: this node cannot complete or hit an unrecoverable error; the platform marks it failed directly and does not send it back upstream;
+- human: you cannot decide reliably on your own, or a person must decide; the platform pauses and waits for human confirmation, and actionRequired is then mandatory and must state clearly what the person needs to confirm or decide. You may submit route at the same time; it takes effect only after a human approves, and is discarded if the work is sent back upstream.
 
-必须根据当前真实情况选择，不要把 fail 当成 rework，也不要用 human 掩盖明确失败。reason 必须解释作出该终态的事实依据；rework 可用 actionRequired 写清返工要求；可附带 findings 和 evidence。不要用报告文本或最终回复代替工具调用。若节点未配置自定义交付物文件且结论引用了知识库，请将含 [[knowledge:<id>]] 标记的完整结论作为最终回复输出，不要在提交终态后仅回复简短确认语覆盖前文。只有该工具调用成功，本节点才算完成。`, reworkInstruction)
+Choose according to what actually happened: do not treat fail as rework, and do not use human to hide a clear failure. reason must explain the facts behind the terminal state; for rework, use actionRequired to spell out the rework requirements; you may attach findings and evidence. Do not substitute report text or a final reply for the tool call. If the node has no custom deliverable file configured and the conclusion cites the knowledge base, output the complete conclusion containing [[knowledge:<id>]] markers as the final reply, and do not overwrite it with a short acknowledgement after submitting the terminal state. The node is complete only when this tool call succeeds.`, reworkInstruction)
 }

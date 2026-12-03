@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// TODO(knowledge-legacy-compat): 历史平台级知识库与沉淀审核队列领域模型，仅为向后兼容
-// 旧版 `/api/knowledge/{settings,check,sources,search,document,candidates,submissions}`
-// 接口而保留；新接入一律使用用户级连接器模型（见 knowledge.go 中的 KnowledgeConnector）。
-// 待所有旧调用方、上游 E2E 用例（如 tokenOwner 探针）及历史数据迁移完成后整体移除本文件。
+// TODO(knowledge-legacy-compat): domain model of the legacy platform-level knowledge base and its distillation review queue, kept only for backward compatibility with the
+// old `/api/knowledge/{settings,check,sources,search,document,candidates,submissions}`
+// endpoints. New integrations must use the user-level connector model (see KnowledgeConnector in knowledge.go).
+// Remove this file entirely once all legacy callers, upstream E2E cases (such as the tokenOwner probe) and the historical data migration are done.
 
 // KnowledgeArtifactBasename is the conventional deliverable name a run writes
 // when it has knowledge worth distilling back into the legacy shared KB.

@@ -56,7 +56,7 @@ func validateScheduledRunDrafts(ctx context.Context, drafts []assistantDraft) er
 	for _, draft := range drafts {
 		switch draft.Tool {
 		case "issues_dispatch", "runs_start", "runs_retry":
-			return fmt.Errorf("本次草稿未执行。请直接调用 agentflow__%s 获取运行 ID；按任务要求等待结果时，继续用 agentflow__runs_wait 查询同一 ID", draft.Tool)
+			return fmt.Errorf("this draft was not executed: call agentflow__%s directly to get the run ID, and when the task asks you to wait for the result, keep polling the same ID with agentflow__runs_wait", draft.Tool)
 		}
 	}
 	return nil
@@ -82,14 +82,14 @@ func (h *assistantHandlers) runScheduleJobPromptReporting(job domain.ScheduleJob
 
 func (h *assistantHandlers) runScheduleJobPromptResult(job domain.ScheduleJob, opened func(sessionID string)) (result schedule.AssistantRunResult, err error) {
 	if h == nil || h.repo == nil {
-		return result, fmt.Errorf("未连接数据源")
+		return result, fmt.Errorf("no data source is connected")
 	}
 	ctx := withAssistantExecMode(context.Background(), assistantExecModeForApproval(AssistantApprovalAuto))
 	prompt := strings.TrimSpace(job.AssistantPrompt)
 	if job.SharedTaskID != "" {
 		version, verr := h.repo.SharedScheduleVersion(job.SharedTaskID, job.SharedTaskVersion)
 		if verr != nil {
-			return result, fmt.Errorf("读取订阅版本失败：%w", verr)
+			return result, fmt.Errorf("read the subscribed version: %w", verr)
 		}
 		prompt, _, err = version.Render(job.ParameterValues)
 		if err != nil {
@@ -114,7 +114,7 @@ func (h *assistantHandlers) runScheduleJobPromptResult(job domain.ScheduleJob, o
 		// allows, and never silently switches to another one.
 		allowed, ok := assistantSponsoredModelFor(shared, scheduleSharedRequestedModel(model))
 		if !ok {
-			return result, fmt.Errorf("定时任务使用平台共享 Key 执行，只能用平台管理员允许的模型（%s），任务指定的 %s 不在其中，本次没有运行；请在定时任务里改选允许的模型，或在个人配置中填写自己的 Key", strings.Join(shared, "、"), model)
+			return result, fmt.Errorf("scheduled tasks that run on the platform-shared key can only use the models the platform administrator allows (%s), and the task specifies %s, which is not among them, so this run was skipped; choose an allowed model in the scheduled task, or enter your own key in personal settings", strings.Join(shared, ", "), model)
 		}
 		model = allowed
 	}
@@ -146,7 +146,7 @@ func (h *assistantHandlers) runScheduleJobPromptResult(job domain.ScheduleJob, o
 			return result, fmt.Errorf("%s", msg)
 		}
 		if errors.Is(err, context.Canceled) {
-			return result, fmt.Errorf("生成已停止")
+			return result, fmt.Errorf("generation stopped")
 		}
 		return result, err
 	}
@@ -169,7 +169,7 @@ func (h *assistantHandlers) normalizeScheduledReferencesIn(ctx context.Context, 
 		return nil, nil
 	}
 	if len(refs) > 12 {
-		return nil, fmt.Errorf("AI 定时任务最多引用 12 个项目资产")
+		return nil, fmt.Errorf("an AI scheduled task can reference at most 12 project assets")
 	}
 	// Scheduled prompts use the same reference resolver as the homepage. The
 	// stricter shareability check is applied only when a job is published as a
@@ -180,10 +180,10 @@ func (h *assistantHandlers) normalizeScheduledReferencesIn(ctx context.Context, 
 	for _, raw := range refs {
 		typ, id := strings.TrimSpace(raw.Type), strings.TrimSpace(raw.ID)
 		if !allowed[typ] {
-			return nil, fmt.Errorf("定时任务引用的项目资产类型无效")
+			return nil, fmt.Errorf("the scheduled task references a project asset of an invalid type")
 		}
 		if id == "" {
-			return nil, fmt.Errorf("定时任务引用的项目资产无效")
+			return nil, fmt.Errorf("the scheduled task references an invalid project asset")
 		}
 		key := typ + "\x00" + id
 		if seen[key] {
@@ -192,7 +192,7 @@ func (h *assistantHandlers) normalizeScheduledReferencesIn(ctx context.Context, 
 		seen[key] = true
 		canonical, _, err := h.workbenchReference(domain.AssistantReference{Type: typ, ID: id}, projectID)
 		if err != nil {
-			return nil, fmt.Errorf("定时任务引用资产 %s/%s 不可用：%w", typ, id, err)
+			return nil, fmt.Errorf("scheduled task asset reference %s/%s is unavailable: %w", typ, id, err)
 		}
 		out = append(out, domain.AssistantReference{Type: canonical.Type, ID: canonical.ID})
 	}
@@ -280,38 +280,38 @@ func (h *assistantHandlers) scheduleJobAssistantUser(job domain.ScheduleJob, mod
 		}
 	}
 	if assistantModelUnspecified(model) {
-		return domain.User{}, nil, fmt.Errorf("项目 Owner 缺少可用的执行器凭据。请编辑并保存一次任务，以你的凭据执行")
+		return domain.User{}, nil, fmt.Errorf("the project owner has no usable executor credentials; edit and save the task once so it runs with your credentials")
 	}
-	return domain.User{}, nil, fmt.Errorf("项目 Owner 缺少 %s 凭据。请编辑并保存一次任务，以你的凭据执行", assistantEngineLabel(engine))
+	return domain.User{}, nil, fmt.Errorf("the project owner has no %s credentials; edit and save the task once so it runs with your credentials", assistantEngineLabel(engine))
 }
 
 // scheduleJobRunAsUser runs a bound job as that member while they can still
 // write to the project.
 func (h *assistantHandlers) scheduleJobRunAsUser(job domain.ScheduleJob, model string) (domain.User, []string, error) {
-	name := firstNonEmpty(job.RunAsName, fmt.Sprintf("用户 %d", job.RunAsUserID))
+	name := firstNonEmpty(job.RunAsName, fmt.Sprintf("user %d", job.RunAsUserID))
 	user, ok := h.repo.User(job.RunAsUserID)
 	if !ok {
-		return domain.User{}, nil, fmt.Errorf("任务保存人 %s 的账号已不存在，请编辑并保存一次任务，以你的凭据执行", name)
+		return domain.User{}, nil, fmt.Errorf("the account of %s, who saved the task, no longer exists; edit and save the task once so it runs with your credentials", name)
 	}
 	if user.Disabled() {
-		return domain.User{}, nil, fmt.Errorf("任务保存人 %s 的账号已停用，请编辑并保存一次任务，以你的凭据执行", name)
+		return domain.User{}, nil, fmt.Errorf("the account of %s, who saved the task, has been disabled; edit and save the task once so it runs with your credentials", name)
 	}
 	if !scheduleProjectWriter(h.repo, job.ProjectID, user) {
-		return domain.User{}, nil, fmt.Errorf("%s 已不是该项目的可写成员，请编辑并保存一次任务，以你的凭据执行", name)
+		return domain.User{}, nil, fmt.Errorf("%s is no longer a member of this project with write access; edit and save the task once so it runs with your credentials", name)
 	}
 	engine, _ := assistantModelEngine(scheduledAssistantDefault(h.repo, user, job.ProjectID, model))
 	runUser, shared, ok := scheduleCredentialUser(h.repo, user, job.ProjectID, engine)
 	if !ok {
 		if assistantModelUnspecified(model) {
-			return domain.User{}, nil, fmt.Errorf("任务保存人 %s 缺少可用的执行器凭据，请在个人配置中设置", name)
+			return domain.User{}, nil, fmt.Errorf("%s, who saved the task, has no usable executor credentials; set them in personal settings", name)
 		}
 		if assistantSupportsRunnerLogin(engine) {
-			return domain.User{}, nil, fmt.Errorf("任务保存人 %s 缺少 %s 凭据，请将其默认执行机器共享给该项目并启用账号登录，或在个人配置填写 API Key", name, assistantEngineLabel(engine))
+			return domain.User{}, nil, fmt.Errorf("%s, who saved the task, has no %s credentials; share their default runner with the project and enable account sign-in, or enter an API key in personal settings", name, assistantEngineLabel(engine))
 		}
 		if engine != assistantEngineCodeBuddy {
-			return domain.User{}, nil, fmt.Errorf("执行提示词需要 %s 的 %s API Key：请在该账号的个人配置中配置", name, assistantEngineLabel(engine))
+			return domain.User{}, nil, fmt.Errorf("the prompt needs %s's %s API key: set it in that account's personal settings", name, assistantEngineLabel(engine))
 		}
-		return domain.User{}, nil, fmt.Errorf("执行提示词需要 %s 的 CodeBuddy API Key，平台也没有配置共享 Key：请在该账号的个人配置中配置，或联系平台管理员配置共享 Key", name)
+		return domain.User{}, nil, fmt.Errorf("the prompt needs %s's CodeBuddy API key, and the platform has no shared key configured: set it in that account's personal settings, or ask a platform administrator to configure a shared key", name)
 	}
 	return runUser, shared, nil
 }

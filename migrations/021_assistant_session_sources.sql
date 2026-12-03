@@ -9,7 +9,8 @@
 -- running service (AGENTFLOW_ASSISTANT_SESSION_JANITOR).
 --
 -- source is chat | sop | scheduled. Legacy rows keep an empty source until this
--- script runs; the sidebar falls back to the historical "定时 · " title prefix.
+-- script runs; the sidebar falls back to the historical title prefix
+-- (i18n:zh-compat: "定时 · ", the Chinese prefix of legacy scheduled conversations).
 
 SET @asst_source_ddl = IF(
  (SELECT COUNT(*) FROM information_schema.columns
@@ -51,6 +52,7 @@ WHERE (source IS NULL OR source = '')
 UPDATE assistant_sessions
 SET source = 'scheduled'
 WHERE (source IS NULL OR source = '')
+-- i18n:zh-compat: legacy scheduled conversations are identified by their persisted Chinese title prefix
   AND title LIKE '定时 · %'
   AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.titleEdited')), 'false') NOT IN ('true', '1')
   AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.shared')), 'false') NOT IN ('true', '1');
@@ -72,6 +74,7 @@ WHERE source IS NULL OR source = '';
 SELECT name, COUNT(*) AS jobs FROM schedule_jobs GROUP BY name HAVING COUNT(*) > 1;
 
 -- UPDATE assistant_sessions AS s
+-- i18n:zh-compat: legacy scheduled conversations are identified by their persisted Chinese title prefix
 -- JOIN schedule_jobs AS j ON s.title = CONCAT('定时 · ', j.name)
 -- SET s.task_id = j.id
 -- WHERE s.source = 'scheduled'

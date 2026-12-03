@@ -40,7 +40,7 @@ func TestHTTPSHostScope(t *testing.T) {
 		"github.com:":                     "",
 		"github.com?x=1":                  "",
 		"exa mple.com":                    "",
-		"例子.example":                      "",
+		"例子.example":                      "", // i18n:zh-fixture: non-ASCII (IDN) host names are rejected
 		"":                                "",
 		"https://":                        "",
 		"github.com%2fevil":               "",

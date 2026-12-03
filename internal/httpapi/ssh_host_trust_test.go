@@ -107,6 +107,7 @@ func TestPlatformGitSSHHostTrustAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	rawHosts := []string{"missing-port.example.org", "bad/endpoint\r"}
+	// i18n:zh-fixture: legacy revision strings were not ASCII-only
 	const legacyRevision = "旧登记修订号"
 	for _, raw := range rawHosts {
 		if err := admin.s.DB.Create(&repo.PlatformGitSSHHost{Host: raw, PublicKeys: input.PublicKeys, Revision: legacyRevision}).Error; err != nil {
@@ -235,7 +236,7 @@ func TestPlatformGitSSHHostProbeWithRunner(t *testing.T) {
 	registerTestConn(hub, stale)
 	t.Cleanup(stale.close)
 	if resp := cvBRequest(t, admin, http.MethodPost, "/preview", input, true); resp.Code != http.StatusConflict || len(stale.send) != 0 ||
-		!strings.Contains(resp.Body.String(), "绑定已变更") {
+		!strings.Contains(resp.Body.String(), "binding has changed") {
 		t.Fatalf("probe after Runner ownership changed: HTTP %d %s", resp.Code, resp.Body)
 	}
 	old := testRunnerConn(runnerID)

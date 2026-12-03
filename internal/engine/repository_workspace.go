@@ -533,7 +533,7 @@ func checkoutNewWorkBranch(ctx context.Context, workspace, workBranch string) er
 		return fmt.Errorf("creating a work branch requires its name")
 	}
 	if _, ok := gitRevParse(ctx, workspace, "refs/heads/"+workBranch); ok {
-		return fmt.Errorf("本地已存在分支 %s，不能按新建分支处理", workBranch)
+		return fmt.Errorf("local branch %s already exists and cannot be treated as a new branch", workBranch)
 	}
 	if err := gitwork.RequireNewRemoteWorkBranch(ctx, workspace, workBranch); err != nil {
 		return err
@@ -547,7 +547,7 @@ func fetchRepositoryWorkBranch(ctx context.Context, workspace string, repository
 	}
 	err := fetchRemoteWorkBranch(ctx, workspace, repository.WorkBranch)
 	if err != nil && repository.RequireExistingWorkBranch {
-		return fmt.Errorf("继续开发的分支 %q 不存在或无法读取，请确认已有分支名称和权限：%w", repository.WorkBranch, err)
+		return fmt.Errorf("the branch to continue on, %q, does not exist or cannot be read; check the existing branch name and your access: %w", repository.WorkBranch, err)
 	}
 	return nil
 }
@@ -649,7 +649,7 @@ func cloneWatch(repository domain.RepositoryContext) procwatch.Options {
 		name = repository.RepositoryID
 	}
 	return procwatch.Options{
-		Stage: "clone", Label: "克隆仓库 " + name,
+		Stage: "clone", Label: "Clone repository " + name,
 		Stall: procwatch.DurationEnv(gitwork.CloneStallEnv, 5*time.Minute), StallEnv: gitwork.CloneStallEnv,
 		Timeout: procwatch.DurationEnv(gitwork.CloneTimeoutEnv, 0), TimeoutEnv: gitwork.CloneTimeoutEnv,
 	}

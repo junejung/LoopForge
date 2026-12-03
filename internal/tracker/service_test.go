@@ -36,8 +36,8 @@ func TestParseTAPDStoryURLRejectsGongfeng(t *testing.T) {
 }
 
 func TestParseTAPDStoriesHandlesFlatDataArray(t *testing.T) {
-	stories, err := parseTAPDStories(`{"count":1,"data":[{"id":"1010000000100000555","name":"国际站取回","status":"status_38","priority":"3"}]}`)
-	if err != nil || len(stories) != 1 || stories[0].ID != "1010000000100000555" || stories[0].Name != "国际站取回" {
+	stories, err := parseTAPDStories(`{"count":1,"data":[{"id":"1010000000100000555","name":"Retrieve international site plan","status":"status_38","priority":"3"}]}`)
+	if err != nil || len(stories) != 1 || stories[0].ID != "1010000000100000555" || stories[0].Name != "Retrieve international site plan" {
 		t.Fatalf("unexpected result: %+v, %v", stories, err)
 	}
 }
@@ -50,18 +50,23 @@ func TestParseTAPDStoriesHandlesWrappedStoryItems(t *testing.T) {
 }
 
 func TestParseTAPDStoriesEmptyIterationIsNotError(t *testing.T) {
-	stories, err := parseTAPDStories("未找到匹配的需求记录，建议按以下步骤排查：\n可能原因及解决方案：\n1. 查询条件设置不当")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(stories) != 0 {
-		t.Fatalf("expected empty list, got %+v", stories)
+	for _, raw := range []string{
+		"No matching story records found. Suggested checks:\nPossible causes and fixes:\n1. The query conditions are wrong",
+		"未找到匹配的需求记录，建议按以下步骤排查：\n可能原因及解决方案：\n1. 查询条件设置不当", // i18n:zh-fixture
+	} {
+		stories, err := parseTAPDStories(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(stories) != 0 {
+			t.Fatalf("expected empty list, got %+v", stories)
+		}
 	}
 }
 
 func TestParseTAPDStoriesNonJSONSurfacesReadableError(t *testing.T) {
-	_, err := parseTAPDStories("认证失败，请重新登录 TAPD")
-	if err == nil || !strings.Contains(err.Error(), "认证失败") {
+	_, err := parseTAPDStories("Authentication failed, please sign in to TAPD again")
+	if err == nil || !strings.Contains(err.Error(), "Authentication failed") {
 		t.Fatalf("expected readable TAPD error, got %v", err)
 	}
 }
@@ -328,7 +333,7 @@ func TestScheduledTAPDIssueIDsOnlyReturnsPulledStoriesInProject(t *testing.T) {
 }
 
 func TestActionableAuthError(t *testing.T) {
-	got := actionableAuthError("工蜂", assertError("backend HTTP 401"))
+	got := actionableAuthError("Gongfeng", assertError("backend HTTP 401"))
 	if got == "backend HTTP 401" {
 		t.Fatalf("expected actionable authentication error")
 	}
@@ -342,7 +347,7 @@ func TestTrackerClosedStatusMapping(t *testing.T) {
 	if got := gongfengStateToStatus("closed"); got != "closed" {
 		t.Fatalf("Gongfeng closed = %q", got)
 	}
-	for _, state := range []string{"closed", "已关闭"} {
+	for _, state := range []string{"closed", "已关闭"} { // i18n:zh-fixture: TAPD reports Chinese status names
 		if got := tapdStatusToStatus(state); got != "closed" {
 			t.Fatalf("TAPD story %q = %q", state, got)
 		}
@@ -350,7 +355,7 @@ func TestTrackerClosedStatusMapping(t *testing.T) {
 			t.Fatalf("TAPD bug %q = %q", state, got)
 		}
 	}
-	if got := tapdStatusToStatus("已完成"); got != "done" {
+	if got := tapdStatusToStatus("已完成"); got != "done" { // i18n:zh-fixture
 		t.Fatalf("TAPD completion must remain done, got %q", got)
 	}
 }

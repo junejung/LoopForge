@@ -28,7 +28,7 @@ type ProviderError struct {
 }
 
 func (e *ProviderError) Error() string {
-	return fmt.Sprintf("企业微信错误 %d：%s", e.Code, e.Message)
+	return fmt.Sprintf("WeCom error %d: %s", e.Code, e.Message)
 }
 
 // failure maps a WeCom error code to what the administrator has to do about
@@ -36,22 +36,22 @@ func (e *ProviderError) Error() string {
 // authorization - in its two states: never granted, and expired. Retrying
 // neither of them helps, so the text says who has to grant what and where.
 func failure(code int) *ProviderError {
-	message := "请求失败，请检查机器人授权或稍后重试"
+	message := "Request failed. Check the bot authorization or try again later"
 	switch code {
 	case 850002:
-		message = "机器人还没有被授权「消息」使用权限。请机器人创建者在企业微信「工作台 → 智能机器人 → 对应机器人 → 授权管理」里授权，部分企业需要管理员审批"
+		message = "The bot has not been granted the \"Message\" permission. The bot creator must grant it in WeCom under \"Workbench → Smart bots → the bot → Authorization management\"; some organizations also need administrator approval"
 	case 850003:
-		message = "消息使用权限已过期，请机器人创建者重新授权"
+		message = "The Message permission has expired. The bot creator must re-authorize it"
 	case 851009:
-		message = "能力授权已提交，正在等待企业管理员审批"
+		message = "The capability authorization has been submitted and is waiting for approval by the organization administrator"
 	case 853004:
-		message = "机器人凭据或访问令牌失效，请重新验证"
+		message = "The bot credential or access token is no longer valid. Verify it again"
 	case 853006:
-		message = "当前企业主体未开通该能力，无法通过授权解决，请改用其他渠道或联系企业微信支持"
+		message = "This organization has not enabled the capability, so authorization cannot fix it. Use another channel or contact WeCom support"
 	}
 	err := &ProviderError{Code: code, Message: message}
 	if err.awaitingAuthorization() {
-		err.Message += "。权限恢复后，已有待授权通知请到「机器人 → 记录 → 发送记录」点击「重试」"
+		err.Message += ". Once the permission is restored, open \"Bots → Records → Send records\" and click \"Retry\" on the notifications waiting for authorization"
 	}
 	return err
 }
@@ -89,29 +89,29 @@ func (p *CLIProvider) token(ctx context.Context, botID, secret string) (string, 
 	body, _ := json.Marshal(map[string]any{"bot_id": botID, "time": timestamp, "nonce": nonce, "signature": hex.EncodeToString(digest[:]), "bind_source": 1})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.authURL, bytes.NewReader(body))
 	if err != nil {
-		return "", errors.New("企业微信鉴权请求创建失败")
+		return "", errors.New("could not create the WeCom authentication request")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	rsp, err := p.HTTP.Do(req)
 	if err != nil {
-		return "", errors.New("企业微信鉴权网络请求失败")
+		return "", errors.New("WeCom authentication request failed")
 	}
 	defer rsp.Body.Close()
 	if rsp.StatusCode != http.StatusOK {
-		return "", errors.New("企业微信鉴权服务暂不可用")
+		return "", errors.New("WeCom authentication service is unavailable")
 	}
 	var result struct {
 		Code  int    `json:"errcode"`
 		Token string `json:"token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(rsp.Body, 1<<20)).Decode(&result); err != nil {
-		return "", errors.New("企业微信鉴权响应格式异常")
+		return "", errors.New("unexpected WeCom authentication response format")
 	}
 	if result.Code != 0 {
 		return "", failure(result.Code)
 	}
 	if result.Token == "" {
-		return "", errors.New("企业微信鉴权未返回令牌")
+		return "", errors.New("WeCom authentication returned no token")
 	}
 	return result.Token, nil
 }
@@ -120,7 +120,7 @@ func (p *CLIProvider) call(ctx context.Context, botID, secret string, args ...st
 	defer cancel()
 	dir, err := os.MkdirTemp("", "agentflow-wecom-")
 	if err != nil {
-		return nil, errors.New("通知临时目录不可用")
+		return nil, errors.New("notification temp directory is unavailable")
 	}
 	defer os.RemoveAll(dir)
 	for attempt := 0; attempt < 2; attempt++ {
@@ -135,10 +135,10 @@ func (p *CLIProvider) call(ctx context.Context, botID, secret string, args ...st
 		cmd.Stderr = io.Discard
 		err = cmd.Run()
 		if ctx.Err() != nil {
-			return nil, errors.New("企业微信通知请求超时")
+			return nil, errors.New("WeCom notification request timed out")
 		}
 		if errors.Is(err, exec.ErrNotFound) {
-			return nil, errors.New("通知服务未安装 wecom-cli。请升级平台镜像或联系管理员安装。")
+			return nil, errors.New("wecom-cli is not installed for the notification service. Upgrade the platform image or ask an administrator to install it.")
 		}
 		code, parseErr := wecomResultCode(out.Bytes())
 		if parseErr != nil {
@@ -151,7 +151,7 @@ func (p *CLIProvider) call(ctx context.Context, botID, secret string, args ...st
 			return nil, failure(code)
 		}
 		if err != nil {
-			return nil, errors.New("企业微信 CLI 调用失败")
+			return nil, errors.New("WeCom CLI call failed")
 		}
 		return append(json.RawMessage(nil), out.Bytes()...), nil
 	}
@@ -180,7 +180,7 @@ func wecomResultCode(raw []byte) (int, error) {
 		} `json:"error"`
 	}
 	if json.Unmarshal(raw, &result) != nil {
-		return 0, errors.New("企业微信 CLI 响应格式异常")
+		return 0, errors.New("unexpected WeCom CLI response format")
 	}
 	if result.Error != nil {
 		return result.Error.Code, nil
@@ -210,7 +210,7 @@ func (p *CLIProvider) Sessions(ctx context.Context, botID, secret string) ([]dom
 		} `json:"sessions"`
 	}
 	if err = json.Unmarshal(raw, &rsp); err != nil {
-		return nil, errors.New("企业微信会话列表格式异常")
+		return nil, errors.New("unexpected WeCom session list format")
 	}
 	chats := make([]domain.BotChat, 0, len(rsp.Sessions))
 	for _, s := range rsp.Sessions {
@@ -221,7 +221,7 @@ func (p *CLIProvider) Sessions(ctx context.Context, botID, secret string) ([]dom
 	return chats, nil
 }
 
-var errNotificationContentLength = errors.New("通知正文必须为 1 至 20480 字节")
+var errNotificationContentLength = errors.New("notification body must be 1 to 20480 bytes")
 
 // Verify checks a Bot ID and secret through the signed bootstrap API only.
 // It never opens a long connection, so a running receiver is not displaced.
@@ -243,7 +243,7 @@ func (p *CLIProvider) Send(ctx context.Context, botID, secret, target, content s
 		Success bool `json:"success"`
 	}
 	if json.Unmarshal(raw, &result) != nil || !result.Success {
-		return errors.New("企业微信未确认发送成功")
+		return errors.New("WeCom did not confirm the message was sent")
 	}
 	return nil
 }

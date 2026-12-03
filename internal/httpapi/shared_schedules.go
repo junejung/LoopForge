@@ -40,7 +40,7 @@ func (h *scheduleHandlers) requireScheduleProject(c *gin.Context, id string, wri
 	if h.scheduleProjectAllowed(c.Request, id, write) {
 		return true
 	}
-	c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+	c.JSON(http.StatusForbidden, gin.H{"error": "you do not have access to scheduled tasks in this project"})
 	return false
 }
 
@@ -60,7 +60,7 @@ func (h *scheduleHandlers) requireScheduleJob(c *gin.Context, job domain.Schedul
 	if h.scheduleJobAllowed(c.Request, job, write) {
 		return true
 	}
-	c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+	c.JSON(http.StatusForbidden, gin.H{"error": "you do not have access to scheduled tasks in this project"})
 	return false
 }
 func (h *scheduleHandlers) visibleScheduleJobs(r *http.Request, jobs []domain.ScheduleJob) []domain.ScheduleJob {
@@ -100,7 +100,7 @@ func (h *scheduleHandlers) visibleScheduleJobs(r *http.Request, jobs []domain.Sc
 func (h *scheduleHandlers) sharedScheduleTasks(c *gin.Context) {
 	if authRequired() {
 		if _, ok := h.requestUser(c.Request, true); !ok {
-			c.JSON(401, gin.H{"error": "请先登录"})
+			c.JSON(401, gin.H{"error": "sign in first"})
 			return
 		}
 	}
@@ -114,7 +114,7 @@ func (h *scheduleHandlers) sharedScheduleTasks(c *gin.Context) {
 func (h *scheduleHandlers) sharedScheduleVersions(c *gin.Context) {
 	if authRequired() {
 		if _, ok := h.requestUser(c.Request, true); !ok {
-			c.JSON(401, gin.H{"error": "请先登录"})
+			c.JSON(401, gin.H{"error": "sign in first"})
 			return
 		}
 	}
@@ -124,7 +124,7 @@ func (h *scheduleHandlers) sharedScheduleVersions(c *gin.Context) {
 		return
 	}
 	if len(items) == 0 {
-		c.JSON(404, gin.H{"error": "共享任务不存在"})
+		c.JSON(404, gin.H{"error": "shared task not found"})
 		return
 	}
 	c.JSON(200, items)
@@ -132,18 +132,18 @@ func (h *scheduleHandlers) sharedScheduleVersions(c *gin.Context) {
 func (h *scheduleHandlers) publishSharedSchedule(c *gin.Context) {
 	job, ok := h.repo.ScheduleJob(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "定时任务不存在"})
+		c.JSON(404, gin.H{"error": "scheduled task not found"})
 		return
 	}
 	if _, exists := h.repo.Project(job.ProjectID); !exists {
-		c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "you do not have access to scheduled tasks in this project"})
 		return
 	}
 	if !h.requireScheduleProject(c, job.ProjectID, true) {
 		return
 	}
 	if !job.SkipDispatch || job.SharedTaskID != "" {
-		c.JSON(400, gin.H{"error": "仅独立 AI 定时任务可以发布共享版本"})
+		c.JSON(400, gin.H{"error": "only standalone AI scheduled tasks can publish a shared version"})
 		return
 	}
 	var input struct {
@@ -158,7 +158,7 @@ func (h *scheduleHandlers) publishSharedSchedule(c *gin.Context) {
 		return
 	}
 	if input.BaseVersion == nil || *input.BaseVersion < 0 {
-		c.JSON(400, gin.H{"error": "请填写 baseVersion：首次发布为 0，之后为最新版本号"})
+		c.JSON(400, gin.H{"error": "baseVersion is required: use 0 for the first publish, then the latest version number"})
 		return
 	}
 	if input.Parameters == nil {
@@ -199,7 +199,7 @@ func (h *scheduleHandlers) bindSharedSchedule(c *gin.Context, job *domain.Schedu
 	}
 	// A subscription runs as the target project's Owner, so the project must exist.
 	if _, exists := h.repo.Project(job.ProjectID); !exists {
-		c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "you do not have access to scheduled tasks in this project"})
 		return false
 	}
 	if !h.requireScheduleProject(c, job.ProjectID, true) {
@@ -209,12 +209,12 @@ func (h *scheduleHandlers) bindSharedSchedule(c *gin.Context, job *domain.Schedu
 		return false
 	}
 	if job.SharedTaskID == "" || !job.SkipDispatch || job.SharedTaskVersion < 1 {
-		c.JSON(400, gin.H{"error": "订阅需要明确的共享任务和版本，且必须是 AI 定时任务"})
+		c.JSON(400, gin.H{"error": "a subscription needs an explicit shared task and version, and the task must be an AI scheduled task"})
 		return false
 	}
 	v, err := h.repo.SharedScheduleVersion(job.SharedTaskID, job.SharedTaskVersion)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		c.JSON(404, gin.H{"error": "共享任务版本不存在"})
+		c.JSON(404, gin.H{"error": "shared task version not found"})
 		return false
 	}
 	if err != nil {
@@ -231,7 +231,7 @@ func (h *scheduleHandlers) bindSharedSchedule(c *gin.Context, job *domain.Schedu
 		return false
 	}
 	if len(job.References) > 0 && !sameScheduleReferenceIDs(job.References, v.References) {
-		c.JSON(400, gin.H{"error": "订阅任务的引用由共享版本维护，不能替换"})
+		c.JSON(400, gin.H{"error": "references of a subscribed task come from the shared version and cannot be replaced"})
 		return false
 	}
 	project, _ := h.repo.Project(job.ProjectID)

@@ -239,7 +239,7 @@ func (r *AssistantRepo) UpdateBotClarifySession(id string, fn func(*domain.BotCl
 			return next, nil
 		}
 	}
-	return domain.BotClarifySession{}, errors.New("澄清状态频繁变化，请稍后重试")
+	return domain.BotClarifySession{}, errors.New("clarification state keeps changing; retry shortly")
 }
 
 // OpenBotClarifySessions lists sessions that are analyzing or collecting

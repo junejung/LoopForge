@@ -70,26 +70,26 @@ var runnerBrowserReads = map[string]bool{"": true, "status": true, "frame": true
 // one its agents execute in, and returns why it could not.
 func (d *Daemon) ensureRunnerBrowser(ctx context.Context, request domain.RunnerWorkspaceRequest) string {
 	if !runtime.BrowserEnabled() {
-		return "平台已关闭 Agent 浏览器"
+		return "The platform has disabled the Agent browser"
 	}
 	root, err := d.runnerWorkspaceRoot(request)
 	if err != nil {
-		return "无法定位任务工作区：" + err.Error()
+		return "Cannot locate the task workspace: " + err.Error()
 	}
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
-		return "任务工作区不在这台执行机上或已被回收；阶段 Agent 下次执行时会自动准备浏览器"
+		return "The task workspace is not on this runner or has been reclaimed; the stage Agent will set up the browser automatically on its next run"
 	}
 	task, err := d.workspaceSandboxTask(root, request)
 	if err != nil {
-		return "执行机无法打开该任务的沙箱：" + err.Error()
+		return "The runner cannot open this task's sandbox: " + err.Error()
 	}
 	sandbox, release, err := d.acquireTaskSandbox(ctx, task)
 	if err != nil {
-		return "执行机无法打开该任务的沙箱：" + err.Error()
+		return "The runner cannot open this task's sandbox: " + err.Error()
 	}
 	defer release()
 	if runtime.EnsureSandboxBrowser(ctx, sandbox, root, request.RunID, nil) == nil {
-		return "Agent 浏览器启动失败：当前运行环境不支持，或 Chromium 不可用"
+		return "Failed to start the Agent browser: the current runtime does not support it, or Chromium is unavailable"
 	}
 	return ""
 }
@@ -119,7 +119,7 @@ func (d *Daemon) readRunnerWorkspace(ctx context.Context, request domain.RunnerW
 	d.updateMu.RLock()
 	defer d.updateMu.RUnlock()
 	if d.updateReady.Load() {
-		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "Runner 即将重启，请稍后重试"}
+		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "Runner is about to restart; try again shortly"}
 	}
 	if request.Operation == domain.RunnerWorkspaceOperationRootSettings {
 		return d.workspaceRootSettings(ctx, request.WorkspaceRootSettings)
@@ -743,7 +743,7 @@ func runnerCollectWorkspaceChanges(ctx context.Context, root string, repositorie
 		}
 		out, err := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", repository.path, "status", "--porcelain=v1", "-z", "--untracked-files=all").Output()
 		if err != nil {
-			return changes, "Git 状态读取失败"
+			return changes, "Could not read Git status"
 		}
 		items := bytes.Split(out, []byte{0})
 		for i := 0; i < len(items); i++ {

@@ -10,6 +10,7 @@ import (
 
 func TestClipLiveKeepsMultiByteRunesWhole(t *testing.T) {
 	// 700 bytes is not a multiple of 3, so the byte cut lands inside a rune.
+	// i18n:zh-fixture
 	got := clipLive(strings.Repeat("失", 300))
 	if !utf8.ValidString(got) {
 		t.Fatalf("clipped live output is not valid UTF-8: %q", got[len(got)-8:])

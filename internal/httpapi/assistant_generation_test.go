@@ -22,7 +22,7 @@ func TestGenerationSurvivesRequestAndCanBeCancelled(t *testing.T) {
 		return "", ctx.Err()
 	}
 	start := func(id string) *httptest.ResponseRecorder {
-		c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"`+id+`","messages":[{"role":"user","content":"登录"}]}`))
+		c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"`+id+`","messages":[{"role":"user","content":"Login"}]}`))
 		ctx, cancel := context.WithCancel(c.Request.Context())
 		c.Request = c.Request.WithContext(ctx)
 		h.startGeneration(c)
@@ -73,12 +73,12 @@ func TestGenerationSurvivesRequestAndCanBeCancelled(t *testing.T) {
 
 func TestReferencesGlobalSearchAndPermission(t *testing.T) {
 	h, u := workbenchFixture(t)
-	h.repo.PutProject(domain.Project{ID: "another", Name: "另一项目", OwnerID: u.ID})
-	h.repo.PutProject(domain.Project{ID: "hidden", Name: "私有", OwnerID: 999})
-	h.repo.PutIssue(domain.Issue{ID: "login", ProjectID: "another", Title: "登录体验"})
-	h.repo.PutIssue(domain.Issue{ID: "secret", ProjectID: "hidden", Title: "登录私有"})
-	h.repo.PutAgent(domain.AgentDefinition{ID: "login-role", ProjectID: "workbench", Name: "登录开发"})
-	c, rec := workbenchContext(u, "GET", "/api/assistant/references?scope=all&q=登录", bytes.NewBuffer(nil))
+	h.repo.PutProject(domain.Project{ID: "another", Name: "Another project", OwnerID: u.ID})
+	h.repo.PutProject(domain.Project{ID: "hidden", Name: "Private", OwnerID: 999})
+	h.repo.PutIssue(domain.Issue{ID: "login", ProjectID: "another", Title: "Login experience"})
+	h.repo.PutIssue(domain.Issue{ID: "secret", ProjectID: "hidden", Title: "Login private"})
+	h.repo.PutAgent(domain.AgentDefinition{ID: "login-role", ProjectID: "workbench", Name: "Login dev"})
+	c, rec := workbenchContext(u, "GET", "/api/assistant/references?scope=all&q=login", bytes.NewBuffer(nil))
 	h.workbenchReferences(c)
 	var result struct {
 		Items []domain.AssistantReference `json:"items"`
@@ -89,13 +89,13 @@ func TestReferencesGlobalSearchAndPermission(t *testing.T) {
 	if len(result.Items) != 2 {
 		t.Fatalf("global search: %s", rec.Body.String())
 	}
-	c, rec = workbenchContext(u, "GET", "/api/assistant/references?scope=all&type=issue&q=登录", bytes.NewBuffer(nil))
+	c, rec = workbenchContext(u, "GET", "/api/assistant/references?scope=all&type=issue&q=login", bytes.NewBuffer(nil))
 	h.workbenchReferences(c)
 	json.Unmarshal(rec.Body.Bytes(), &result)
 	if len(result.Items) != 1 || result.Items[0].ID != "login" {
 		t.Fatalf("typed search: %s", rec.Body.String())
 	}
-	req := assistantRequest{ProjectID: "workbench", Messages: []assistantMessage{{Role: "user", Content: "比较", References: []domain.AssistantReference{{Type: "issue", ID: "login", ProjectID: "hidden"}}}}}
+	req := assistantRequest{ProjectID: "workbench", Messages: []assistantMessage{{Role: "user", Content: "Compare", References: []domain.AssistantReference{{Type: "issue", ID: "login", ProjectID: "hidden"}}}}}
 	c, _ = workbenchContext(u, "POST", "/", bytes.NewBuffer(nil))
 	if err := h.prepareWorkbenchContext(c, &req, u); err != errForeignReference {
 		t.Fatalf("project conversation referenced another project: %v", err)
@@ -124,9 +124,9 @@ func TestReferencesGlobalSearchAndPermission(t *testing.T) {
 func TestGenerationCompletedReplyAndSnapshot(t *testing.T) {
 	h, u := workbenchFixture(t)
 	h.generate = func(context.Context, string, domain.User) (string, error) {
-		return `{"message":"已分析登录需求","drafts":[]}`, nil
+		return `{"message":"Analyzed the login requirement","drafts":[]}`, nil
 	}
-	c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"completed-chat","clientRequestId":"completion-request","messages":[{"role":"user","content":"分析登录需求"}]}`))
+	c, rec := workbenchContext(u, "POST", "/api/assistant/generations", bytes.NewBufferString(`{"projectId":"workbench","sessionId":"completed-chat","clientRequestId":"completion-request","messages":[{"role":"user","content":"Analyze the login requirement"}]}`))
 	h.startGeneration(c)
 	if rec.Code != 202 {
 		t.Fatalf("start: %s", rec.Body.String())
@@ -135,7 +135,7 @@ func TestGenerationCompletedReplyAndSnapshot(t *testing.T) {
 	for {
 		g, _ := h.repo.AssistantGeneration(u.ID, "completed-chat")
 		if g.Status == "completed" {
-			if !bytes.Contains(g.Reply, []byte("已分析登录需求")) {
+			if !bytes.Contains(g.Reply, []byte("Analyzed the login requirement")) {
 				t.Fatalf("reply: %s", g.Reply)
 			}
 			s, ok := h.repo.AssistantSession(u.ID, "completed-chat")
@@ -166,12 +166,12 @@ func TestGenerationCompletedReplyAndSnapshot(t *testing.T) {
 func TestAssistantGenerationKeepsAcceptanceAfterNextTurn(t *testing.T) {
 	h, user := workbenchFixture(t)
 	h.generate = func(context.Context, string, domain.User) (string, error) {
-		return `{"message":"回复","drafts":[]}`, nil
+		return `{"message":"Reply","drafts":[]}`, nil
 	}
 	const sessionID = "receipt-chat"
 	var messages []assistantMessage
 	for _, requestID := range []string{"first-request", "second-request"} {
-		messages = append(messages, assistantMessage{Role: "user", Content: "继续"})
+		messages = append(messages, assistantMessage{Role: "user", Content: "Continue"})
 		body, err := json.Marshal(gin.H{
 			"projectId": "workbench", "sessionId": sessionID,
 			"clientRequestId": requestID, "messages": messages,
@@ -209,13 +209,13 @@ func TestAssistantComposerModelRefusesCatalogSubstitution(t *testing.T) {
 	h, user := workbenchFixture(t)
 	stubCLIModelDiscovery(t)
 	h.generate = func(context.Context, string, domain.User) (string, error) {
-		return `{"message":"回复","drafts":[]}`, nil
+		return `{"message":"Reply","drafts":[]}`, nil
 	}
 	send := func(id, model string, exact bool, handler func(*gin.Context), refs ...domain.AssistantReference) *httptest.ResponseRecorder {
 		t.Helper()
 		body, err := json.Marshal(assistantRequest{
 			SessionID: id, ProjectID: "workbench", Model: model, RequireExactModel: exact,
-			Messages: []assistantMessage{{Role: "user", Content: "继续", References: refs}},
+			Messages: []assistantMessage{{Role: "user", Content: "Continue", References: refs}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -225,7 +225,7 @@ func TestAssistantComposerModelRefusesCatalogSubstitution(t *testing.T) {
 		return rec
 	}
 	const explicitID = "explicit-model"
-	issue := domain.Issue{ID: "model-issue", ProjectID: "workbench", Title: "待讨论需求"}
+	issue := domain.Issue{ID: "model-issue", ProjectID: "workbench", Title: "Requirement to discuss"}
 	if err := h.repo.PutIssue(issue); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestAssistantComposerModelRefusesCatalogSubstitution(t *testing.T) {
 	ref := domain.AssistantReference{Type: "issue", ID: issue.ID, Name: issue.Title, ProjectID: issue.ProjectID}
 	for _, handler := range []func(*gin.Context){h.startGeneration, h.chat} {
 		rec := send(explicitID, "retired-model", true, handler, ref)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "请重新选择模型") {
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "choose the model again") {
 			t.Fatal("the explicit model was silently replaced", rec.Code, rec.Body.String())
 		}
 		if saved, _ := h.repo.AssistantSession(user.ID, explicitID); saved.IssueID != "" {
@@ -265,15 +265,15 @@ func TestAssistantComposerModelRefusesCatalogSubstitution(t *testing.T) {
 	const runningID = "running-model"
 	running := domain.AssistantGeneration{ID: "running-turn", SessionID: runningID, UserID: user.ID, Status: "running"}
 	pending := domain.AssistantSession{ID: runningID, ProjectID: "workbench", Model: "available-model",
-		Messages: []assistantMessage{{Role: "user", Content: "第一条"}}}
+		Messages: []assistantMessage{{Role: "user", Content: "First message"}}}
 	if err := h.repo.BeginAssistantGeneration(running, pending); err != nil {
 		t.Fatal(err)
 	}
 	c, rec := workbenchContext(user, http.MethodPost, "/?generationId="+running.ID, bytes.NewBufferString(
-		`{"content":"请修改方向","model":"retired-model","requireExactModel":true}`))
+		`{"content":"Change direction","model":"retired-model","requireExactModel":true}`))
 	c.Params = gin.Params{{Key: "id", Value: runningID}}
 	h.steerGeneration(c)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "请重新选择模型") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "choose the model again") {
 		t.Fatal("steering silently changed the requested model", rec.Code, rec.Body.String())
 	}
 	if g, _ := h.repo.PeekAssistantGeneration(user.ID, runningID); g.CancelRequested || g.Steer != nil {
@@ -284,19 +284,19 @@ func TestAssistantComposerModelRefusesCatalogSubstitution(t *testing.T) {
 func TestStartGenerationAcceptsLargeRequestBody(t *testing.T) {
 	h, u := workbenchFixture(t)
 	h.generate = func(ctx context.Context, _ string, _ domain.User) (string, error) {
-		return "回复", nil
+		return "Reply", nil
 	}
 	largeActivityText := strings.Repeat("thinking step\n", 200000)
 	largeMessages := []assistantMessage{
-		{Role: "user", Content: "帮我做实验"},
+		{Role: "user", Content: "Help me run an experiment"},
 		{
 			Role:    "assistant",
-			Content: "好的，正在执行实验",
+			Content: "OK, running the experiment",
 			Activity: []domain.AssistantActivityEvent{
 				{Kind: "thinking", Text: largeActivityText},
 			},
 		},
-		{Role: "user", Content: "继续推进"},
+		{Role: "user", Content: "Keep going"},
 	}
 	_ = saveAssistantConversation(h.repo, u.ID, assistantConversation{
 		ID:        "large-session",
@@ -325,10 +325,10 @@ func TestSessionUpdateAcceptsLargeRequestBody(t *testing.T) {
 	h, u := workbenchFixture(t)
 	largeActivityText := strings.Repeat("thinking step\n", 200000)
 	largeMessages := []assistantMessage{
-		{Role: "user", Content: "帮我做实验"},
+		{Role: "user", Content: "Help me run an experiment"},
 		{
 			Role:    "assistant",
-			Content: "好的，正在执行实验",
+			Content: "OK, running the experiment",
 			Activity: []domain.AssistantActivityEvent{
 				{Kind: "thinking", Text: largeActivityText},
 			},
@@ -337,7 +337,7 @@ func TestSessionUpdateAcceptsLargeRequestBody(t *testing.T) {
 	_ = saveAssistantConversation(h.repo, u.ID, assistantConversation{
 		ID:        "large-session-put",
 		ProjectID: "workbench",
-		Title:     "原标题",
+		Title:     "Original title",
 		Messages:  largeMessages,
 	})
 	saved, _ := loadAssistantConversation(h.repo, u.ID, "large-session-put")
@@ -348,11 +348,11 @@ func TestSessionUpdateAcceptsLargeRequestBody(t *testing.T) {
 		assistantConversation: assistantConversation{
 			ID:        "large-session-put",
 			ProjectID: "workbench",
-			Title:     "新标题",
+			Title:     "New title",
 			Messages:  largeMessages,
 			UpdatedAt: saved.UpdatedAt,
 		},
-		Title: "新标题",
+		Title: "New title",
 	}
 	reqBody, _ := json.Marshal(body)
 	if len(reqBody) <= 2<<20 {

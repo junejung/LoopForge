@@ -22,7 +22,7 @@ func TestNoteBotSenderNameUpdatesLegacyBinding(t *testing.T) {
 	if err := s.DB.Omit("SenderName").Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	name := strings.Repeat("张", domain.BotSenderNameMaxRunes)
+	name := strings.Repeat("张", domain.BotSenderNameMaxRunes) // i18n:zh-fixture CJK name: truncation counts runes, not bytes
 	if err := s.NoteBotSenderName(bot, sender, name); err != nil {
 		t.Fatal(err)
 	}

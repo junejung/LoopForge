@@ -128,14 +128,14 @@ func (e *Engine) requireRunnerRepositoryCapabilities(runnerID string, repositori
 func runnerRepositoryCapabilityError(runner domain.Runner, repositories []domain.RepositoryContext) error {
 	for _, repository := range repositories {
 		if repository.Provider == domain.RepositoryProviderSSH && !runner.SupportsGitSSH() {
-			return fmt.Errorf("Git SSH 仓库需要执行机器升级至 %s 或更新版本，请先更新 Runner", domain.RunnerVersionGitSSH)
+			return fmt.Errorf("Git SSH repositories require runner %s or later; update the Runner first", domain.RunnerVersionGitSSH)
 		}
 		if repository.Provider == domain.RepositoryProviderHTTP && !runner.SupportsGitPlainHTTP() {
 			return errors.New(domain.RunnerGitPlainHTTPUpgradeMessage)
 		}
 		if repository.CreateNewWorkBranch {
 			if !runner.SupportsCreateNewWorkBranch() {
-				return fmt.Errorf("按指定名字新建分支需要执行机器升级至 %s 或更新版本，请先更新 Runner", domain.RunnerVersionCreateNewWorkBranch)
+				return fmt.Errorf("creating a branch with a given name requires runner %s or later; update the Runner first", domain.RunnerVersionCreateNewWorkBranch)
 			}
 			continue
 		}
@@ -143,7 +143,7 @@ func runnerRepositoryCapabilityError(runner domain.Runner, repositories []domain
 			continue
 		}
 		if !runner.SupportsExistingWorkBranch() {
-			return fmt.Errorf("继续已有分支需要执行机器升级至 %s 或更新版本，请先更新 Runner", domain.RunnerVersionExistingWorkBranch)
+			return fmt.Errorf("continuing on an existing branch requires runner %s or later; update the Runner first", domain.RunnerVersionExistingWorkBranch)
 		}
 	}
 	return nil
@@ -165,7 +165,7 @@ func (e *Engine) runnerSandboxSpec(run domain.Run) (*domain.RunnerSandboxSpec, e
 	if runnerID != "" && run.UsesConversationWorkspace() && len(run.RepositoryContexts()) > 0 {
 		runner, ok := e.repo.Runner(runnerID)
 		if !ok || !runner.SupportsConversationSOPWorkspace() {
-			return nil, fmt.Errorf("复用对话中的仓库检出需要执行机器升级至 %s", domain.RunnerVersionConversationSOPWorkspace)
+			return nil, fmt.Errorf("reusing the repository checkout from the conversation requires runner %s or later", domain.RunnerVersionConversationSOPWorkspace)
 		}
 	}
 	if err := e.requireRunnerRepositoryCapabilities(runnerID, run.RepositoryContexts()); err != nil {
@@ -216,10 +216,10 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 	authMode := sopRunnerAuthMode(run.ExecutionContext, runner, ex.Kind)
 	projectShare := runner.OwnerUserID > 0 && runner.OwnerUserID != run.ExecutionContext.ResponsibleUserID
 	if run.ExecutionContext.IsEvolutionReplay() && authMode != domain.RuntimeAuthPersonal {
-		return "", errors.New("进化回放只允许个人模型 Key，不能使用执行机器的本机登录凭据")
+		return "", errors.New("evolution replay only allows a personal model key; the runner's local login credentials cannot be used")
 	}
 	if run.ExecutionContext.IsEvolutionReplay() && !runner.SupportsEvolutionReplayDisableBrowser() {
-		return "", fmt.Errorf("进化回放需要执行机器升级至 %s 或更新版本以禁用浏览器 MCP", domain.RunnerVersionEvolutionReplay)
+		return "", fmt.Errorf("evolution replay requires runner %s or later so the browser MCP can be disabled", domain.RunnerVersionEvolutionReplay)
 	}
 	resumeSessionID := resolveRunnerResumeSessionID(run, node.ID, options)
 	invocation := &domain.RunnerInvocation{
@@ -245,9 +245,9 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 		case "codex":
 			if strings.TrimSpace(sb.credentialSnapshot().Codex.APIKey) == "" {
 				if projectShare {
-					return "", errors.New("项目共享执行机器需要当前责任人的 Codex API Key，请在个人配置中填写")
+					return "", errors.New("a runner shared with the project needs the run owner's Codex API Key; enter it in Personal settings")
 				}
-				return "", errors.New("当前责任人未配置 Codex API Key：请先在个人配置中配置，或将执行机器认证方式切回本机登录")
+				return "", errors.New("the run owner has not configured a Codex API Key: set one in Personal settings first, or switch the runner's auth mode back to local login")
 			}
 			invocation.CodexAPIKey = sb.credentialSnapshot().Codex.APIKey
 			invocation.CodexBaseURL = sb.credentialSnapshot().Codex.BaseURL
@@ -255,19 +255,19 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 		case "claude-code":
 			if strings.TrimSpace(sb.credentialSnapshot().ClaudeCode.APIKey) == "" {
 				if projectShare {
-					return "", errors.New("项目共享执行机器需要当前责任人的 Claude Code API Key，请在个人配置中填写")
+					return "", errors.New("a runner shared with the project needs the run owner's Claude Code API Key; enter it in Personal settings")
 				}
-				return "", errors.New("当前责任人未配置 Claude Code API Key：请先在个人配置中配置，或将执行机器认证方式切回本机登录")
+				return "", errors.New("the run owner has not configured a Claude Code API Key: set one in Personal settings first, or switch the runner's auth mode back to local login")
 			}
 			invocation.ClaudeCodeAPIKey = sb.credentialSnapshot().ClaudeCode.APIKey
 			invocation.ClaudeCodeBaseURL = sb.credentialSnapshot().ClaudeCode.BaseURL
 		case "codebuddy":
 			credential := sb.credentialSnapshot().CodeBuddy
 			if strings.TrimSpace(credential.APIKey) == "" {
-				return "", errors.New("当前责任人未配置 CodeBuddy API Key：请先在个人配置中配置")
+				return "", errors.New("the run owner has not configured a CodeBuddy API Key: set one in Personal settings first")
 			}
 			if credential.BaseURL != "" && !runner.SupportsCodeBuddyBaseURL() {
-				return "", fmt.Errorf("执行机器需升级至 %s 才能使用 CodeBuddy Base URL", domain.RunnerVersionCodeBuddyBaseURL)
+				return "", fmt.Errorf("runner must be upgraded to %s to use a CodeBuddy Base URL", domain.RunnerVersionCodeBuddyBaseURL)
 			}
 			invocation.CodeBuddyAPIKey = credential.APIKey
 			invocation.CodeBuddyBaseURL = credential.BaseURL
@@ -276,7 +276,7 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 			if runtime.IsAgentCLI(ex.Kind) {
 				cred := sb.credentialSnapshot().AgentCLI[ex.Kind]
 				if strings.TrimSpace(cred.APIKey) == "" {
-					return "", fmt.Errorf("当前责任人未配置 %s API Key：请先在个人配置中配置", runtime.AgentCLILabel(ex.Kind))
+					return "", fmt.Errorf("the run owner has not configured a %s API Key: set one in Personal settings first", runtime.AgentCLILabel(ex.Kind))
 				}
 				invocation.AgentCLIAPIKey = cred.APIKey
 				invocation.AgentCLIBaseURL = cred.BaseURL
@@ -326,7 +326,7 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 	if sink != nil {
 		sink(domain.TelemetryEvent{
 			Category: "sandbox", Name: "runner.dispatch", Phase: "start",
-			Message:    fmt.Sprintf("任务下发到执行机器 %s（provider=%s task=%s）", runnerID, ex.Kind, task.ID),
+			Message:    fmt.Sprintf("task dispatched to runner %s (provider=%s task=%s)", runnerID, ex.Kind, task.ID),
 			Attributes: map[string]any{"provider": ex.Kind, "runnerId": runnerID, "taskId": task.ID},
 		})
 	}
@@ -348,7 +348,7 @@ func (e *Engine) dispatchRunnerTask(ctx context.Context, runnerID string, run do
 		if sink != nil {
 			sink(domain.TelemetryEvent{
 				Category: "sandbox", Name: "runner.completed", Phase: "finish",
-				Message:    fmt.Sprintf("执行机器任务完成（task=%s attempt=%d 产物 %d 个）", final.ID, final.Attempt, len(final.Artifacts)),
+				Message:    fmt.Sprintf("runner task finished (task=%s attempt=%d artifacts=%d)", final.ID, final.Attempt, len(final.Artifacts)),
 				Attributes: map[string]any{"taskId": final.ID, "attempt": final.Attempt, "artifacts": len(final.Artifacts)},
 			})
 		}
@@ -515,7 +515,7 @@ func (e *Engine) dispatchRunnerScript(ctx context.Context, runnerID string, run 
 	if sink != nil {
 		sink(domain.TelemetryEvent{
 			Category: "sandbox", Name: "runner.dispatch", Phase: "start",
-			Message:    fmt.Sprintf("脚本下发到执行机器 %s（task=%s）", runnerID, task.ID),
+			Message:    fmt.Sprintf("script dispatched to runner %s (task=%s)", runnerID, task.ID),
 			Attributes: map[string]any{"provider": "terminal", "runnerId": runnerID, "taskId": task.ID},
 		})
 	}
@@ -565,7 +565,7 @@ func (e *Engine) setRunnerArtifactInputs(run domain.Run, nodeID string, inv *dom
 }
 
 // defaultExecutionRunner resolves the responsible user's default execution
-// machine (执行机器). Empty means the cloud mode.
+// machine (runner). Empty means the cloud mode.
 func (e *Engine) defaultExecutionRunner(run domain.Run) string {
 	switch run.ExecutionContext.ExecutionMode {
 	case domain.ExecutionModeCloud:
@@ -596,10 +596,10 @@ func (e *Engine) validateExecutionReconnect(run domain.Run, nodeID string) error
 	}
 	runner, ok := e.repo.Runner(runnerID)
 	if !ok {
-		return fmt.Errorf("无法重连原执行环境：执行机器 %s 不存在", runnerID)
+		return fmt.Errorf("cannot reconnect to the original execution environment: runner %s does not exist", runnerID)
 	}
 	if runner.Status != domain.RunnerStatusOnline {
-		return fmt.Errorf("无法重连原执行环境：执行机器 %s（%s）当前离线", runnerID, runner.Name)
+		return fmt.Errorf("cannot reconnect to the original execution environment: runner %s (%s) is offline", runnerID, runner.Name)
 	}
 	for _, node := range run.WorkflowSnapshot.Nodes {
 		if node.ID != nodeID {
@@ -609,23 +609,23 @@ func (e *Engine) validateExecutionReconnect(run domain.Run, nodeID string) error
 		if node.Type != "script" && node.Type != "command" && node.Type != "approval" {
 			agent, found := workflowAgent(e.repo, run.WorkflowSnapshot, node.AgentID)
 			if !found {
-				return fmt.Errorf("无法重连原执行环境：agent %s 不存在", node.AgentID)
+				return fmt.Errorf("cannot reconnect to the original execution environment: agent %s does not exist", node.AgentID)
 			}
 			executor, err := workflowNodeExecutor(e.repo, run.WorkflowSnapshot, node, agent)
 			if errors.Is(err, errSOPExecutorUnconfigured) {
 				return nil
 			}
 			if err != nil {
-				return fmt.Errorf("无法重连原执行环境：%w", err)
+				return fmt.Errorf("cannot reconnect to the original execution environment: %w", err)
 			}
 			provider = executor.Kind
 		}
 		if !runner.SupportsProvider(provider) {
-			return fmt.Errorf("无法重连原执行环境：执行机器 %s 不再提供 %s", runnerID, provider)
+			return fmt.Errorf("cannot reconnect to the original execution environment: runner %s no longer provides %s", runnerID, provider)
 		}
 		return nil
 	}
-	return fmt.Errorf("无法重连原执行环境：快照中不存在节点 %s", nodeID)
+	return fmt.Errorf("cannot reconnect to the original execution environment: node %s is not in the snapshot", nodeID)
 }
 
 // queueRunnerRunCleanup durably schedules cleanup on the machine that owns
@@ -733,7 +733,7 @@ func (e *Engine) dispatchRunnerCommand(ctx context.Context, runnerID, runID, nod
 	}
 	e.notifyRunnerDispatch("terminal")
 	if gateSink != nil {
-		gateSink(domain.TelemetryEvent{Category: "process", Name: "process.started", Phase: "start", Message: "门禁命令下发到执行器：" + command})
+		gateSink(domain.TelemetryEvent{Category: "process", Name: "process.started", Phase: "start", Message: "gate command dispatched to the executor: " + command})
 	}
 	final, err := e.awaitRunnerTask(ctx, task.ID, gateSink)
 	if err != nil {
@@ -742,7 +742,7 @@ func (e *Engine) dispatchRunnerCommand(ctx context.Context, runnerID, runID, nod
 	switch final.Status {
 	case domain.RunnerTaskSuccess:
 		if gateSink != nil {
-			gateSink(domain.TelemetryEvent{Category: "process", Name: "process.finished", Phase: "finish", Message: "门禁在执行器上执行完成"})
+			gateSink(domain.TelemetryEvent{Category: "process", Name: "process.finished", Phase: "finish", Message: "gate finished on the executor"})
 		}
 		return final.Result, nil
 	case domain.RunnerTaskCanceled:
@@ -823,14 +823,14 @@ func (e *Engine) awaitRunnerTask(ctx context.Context, taskID string, sink runtim
 		case domain.RunnerTaskLeased:
 			sink(domain.TelemetryEvent{
 				Category: "sandbox", Name: "runner.claimed", Phase: "progress",
-				Message:  "执行机器已领取任务，正在准备工作区和沙箱",
+				Message:  "runner picked up the task and is preparing the workspace and sandbox",
 				Provider: task.Provider,
 				Source:   domain.TelemetrySource{Layer: "executor", Adapter: "runner-v1", Provider: task.Provider},
 			})
 		case domain.RunnerTaskRunning:
 			sink(domain.TelemetryEvent{
 				Category: "process", Name: "runner.started", Phase: "start",
-				Message:  "执行机器已启动任务",
+				Message:  "runner started the task",
 				Provider: task.Provider,
 				Source:   domain.TelemetrySource{Layer: "executor", Adapter: "runner-v1", Provider: task.Provider},
 			})
@@ -960,13 +960,13 @@ func bridgeRunnerEventsToSink(task domain.RunnerTask, events []domain.RunnerTask
 func (e *Engine) requireRunnerProvider(runnerID, provider string) error {
 	runner, ok := e.repo.Runner(strings.TrimSpace(runnerID))
 	if !ok {
-		return fmt.Errorf("执行器 %s 不存在：请到「个人 → 执行器」页面重新绑定", runnerID)
+		return fmt.Errorf("runner %s does not exist: rebind it on the Personal > Runners page", runnerID)
 	}
 	if runner.Status != domain.RunnerStatusOnline {
-		return fmt.Errorf("执行器 %s（%s）当前离线，无法路由 %s 任务", runnerID, runner.Name, provider)
+		return fmt.Errorf("runner %s (%s) is offline and cannot route %s tasks", runnerID, runner.Name, provider)
 	}
 	if !runner.SupportsProvider(provider) {
-		return fmt.Errorf("执行器 %s（%s）未启用 %s CLI：请在执行器页面开启或改用云端 API Key 模式", runnerID, runner.Name, provider)
+		return fmt.Errorf("runner %s (%s) does not have the %s CLI enabled: enable it on the Runners page or switch to cloud API Key mode", runnerID, runner.Name, provider)
 	}
 	return nil
 }

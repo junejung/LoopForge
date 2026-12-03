@@ -111,7 +111,7 @@ func bindCommand(ctx context.Context, sandbox Sandbox, workspace string, command
 			// Clearing an endpoint restores CodeBuddy's official address for this edition.
 			bound.environment["CODEBUDDY_API_KEY"] = strings.TrimSpace(credentials.CodeBuddy.APIKey)
 			if bound.environment["CODEBUDDY_API_KEY"] == "" {
-				return CommandSpec{}, fmt.Errorf("需求责任人未配置 CodeBuddy API Key，请在个人配置中配置")
+				return CommandSpec{}, fmt.Errorf("the requirement owner has not configured a CodeBuddy API Key: set one in Personal settings first")
 			}
 			bound.environment["CODEBUDDY_INTERNET_ENVIRONMENT"] = strings.TrimSpace(credentials.CodeBuddy.InternetEnvironment)
 			bound.environment["CODEBUDDY_BASE_URL"] = strings.TrimSpace(credentials.CodeBuddy.BaseURL)
@@ -143,7 +143,7 @@ func bindCommand(ctx context.Context, sandbox Sandbox, workspace string, command
 		case BindCodex:
 			bound.environment["CODEX_API_KEY"] = strings.TrimSpace(credentials.Codex.APIKey)
 			if bound.environment["CODEX_API_KEY"] == "" {
-				return CommandSpec{}, fmt.Errorf("需求责任人未配置 Codex API Key，请在个人配置中配置")
+				return CommandSpec{}, fmt.Errorf("the requirement owner has not configured a Codex API Key: set one in Personal settings first")
 			}
 			argv, err := CodexUserProviderArgv(bound.Argv, credentials.Codex.BaseURL)
 			if err != nil {
@@ -153,7 +153,7 @@ func bindCommand(ctx context.Context, sandbox Sandbox, workspace string, command
 		case BindClaudeCode:
 			bound.environment["ANTHROPIC_API_KEY"] = strings.TrimSpace(credentials.ClaudeCode.APIKey)
 			if bound.environment["ANTHROPIC_API_KEY"] == "" {
-				return CommandSpec{}, fmt.Errorf("需求责任人未配置 Claude Code API Key，请在个人配置中配置")
+				return CommandSpec{}, fmt.Errorf("the requirement owner has not configured a Claude Code API Key: set one in Personal settings first")
 			}
 			BindClaudeCodeEndpoint(bound.environment, credentials.ClaudeCode.BaseURL)
 		case BindAgentCLI:
@@ -164,7 +164,7 @@ func bindCommand(ctx context.Context, sandbox Sandbox, workspace string, command
 			} else {
 				homeEnv = command.environment["HOME"]
 				if strings.TrimSpace(homeEnv) == "" {
-					return CommandSpec{}, fmt.Errorf("%s 需要独立的 HOME 目录", AgentCLILabel(command.Provider))
+					return CommandSpec{}, fmt.Errorf("%s requires its own HOME directory", AgentCLILabel(command.Provider))
 				}
 				home = HostAgentCLIHome(homeEnv)
 			}

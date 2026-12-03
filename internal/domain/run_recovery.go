@@ -55,13 +55,15 @@ func (n *NodeRun) EffectiveRecoveryState() string {
 	switch {
 	case strings.Contains(detail, "origin differs from the frozen clone url"):
 		return RunRecoveryRepositoryMismatch
-	case n.GateResult == nil && (strings.Contains(detail, "未收到 submit_gate_result") ||
-		strings.Contains(detail, "未调用 submit_gate_result") ||
+	case n.GateResult == nil && (strings.Contains(detail, "未收到 submit_gate_result") || // i18n:zh-compat older runs persisted Chinese errors
+		strings.Contains(detail, "未调用 submit_gate_result") || // i18n:zh-compat
+		strings.Contains(detail, "submit_gate_result was not received") ||
+		strings.Contains(detail, "submit_gate_result was not called") ||
 		strings.HasPrefix(detail, "submit_gate_result ") ||
 		strings.Contains(detail, "clear submit_gate_result:") ||
 		strings.Contains(detail, "without a terminal result")):
 		return RunRecoveryMissingResult
-	case n.Status == "waiting_approval" && (strings.Contains(n.Activity, "轮次用尽") || strings.Contains(n.Activity, "是否重试") || strings.Contains(detail, "max turns")):
+	case n.Status == "waiting_approval" && (strings.Contains(n.Activity, "轮次用尽") || strings.Contains(n.Activity, "是否重试") || strings.Contains(strings.ToLower(n.Activity), "turns exhausted") || strings.Contains(detail, "max turns")): // i18n:zh-compat older runs persisted Chinese activity text
 		return RunRecoveryRetryDecision
 	default:
 		return RunRecoveryNone
@@ -73,9 +75,9 @@ func (n *NodeRun) EffectiveRecoveryState() string {
 func (n *NodeRun) RecoverySummary() (reason, next string) {
 	switch n.RecoveryKind() {
 	case RunRecoveryMissingResult:
-		return "执行器退出前没有提交可验证的节点结果。", "先核对产物和 Worker 日志，再重试当前节点。"
+		return "The executor exited before submitting a result this step could verify.", "Check the artifacts and the worker logs first, then retry the current step."
 	case RunRecoveryRepositoryMismatch:
-		return "工作区仓库地址与本次运行发起时保存的地址不同。", "项目仓库绑定已变更时，请按当前配置发起新运行。重试原运行仍沿用它保存的仓库。"
+		return "The workspace repository URL differs from the one saved when this run started.", "If the project's repository binding has changed, start a new run with the current configuration. Retrying the original run keeps the repository it saved."
 	default:
 		return "", ""
 	}

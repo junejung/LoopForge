@@ -3,6 +3,7 @@
 -- Compare catalog IDs byte-for-byte across JSON and table collations.
 SET NAMES utf8mb4;
 
+-- i18n:zh-compat: matches and rewrites the legacy Chinese MR role prompts; the text must stay byte-identical
 SET @old_mr_auth = 'GitHub 仓库优先用已配置的 GitHub MCP，没有时用 curl 调 GitHub API，令牌取 $AGENTFLOW_GIT_TOKEN；其它托管平台用已配置的对应 MCP。';
 SET @new_mr_auth = '使用托管平台的 CLI（如 gh、glab）或已配置的 MCP，也可查阅该平台官方 API。调用 API 需要令牌时，用 git credential fill 按仓库主机获取，只在进程内存中使用。';
 

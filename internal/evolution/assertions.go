@@ -45,7 +45,7 @@ func ValidSOPAssertionKind(kind string) bool {
 func ValidateSOPAssertion(a domain.EvoSOPAssertion) (domain.EvoSOPAssertion, error) {
 	a.Kind = strings.TrimSpace(a.Kind)
 	if !ValidSOPAssertionKind(a.Kind) {
-		return a, fmt.Errorf("不支持的验收规则类型：%q", a.Kind)
+		return a, fmt.Errorf("unsupported check type: %q", a.Kind)
 	}
 	a.Name = strings.TrimSpace(a.Name)
 	a.TargetScope = strings.TrimSpace(a.TargetScope)
@@ -61,25 +61,25 @@ func ValidateSOPAssertion(a domain.EvoSOPAssertion) (domain.EvoSOPAssertion, err
 
 	if a.Regex != "" {
 		if _, err := regexp.Compile(a.Regex); err != nil {
-			return a, fmt.Errorf("正则表达式无效：%v", err)
+			return a, fmt.Errorf("invalid regular expression: %v", err)
 		}
 	}
 
 	switch a.Kind {
 	case domain.EvoAssertArtifactExists:
 		if a.Path == "" {
-			return a, errors.New("产物存在检查需要指定产物文件名或路径")
+			return a, errors.New("artifact-exists check needs an artifact file name or path")
 		}
 	case domain.EvoAssertJSONField:
 		if a.FieldPath == "" {
-			return a, errors.New("JSON 字段检查需要指定字段路径（如 route）")
+			return a, errors.New("JSON field check needs a field path (e.g. route)")
 		}
 		if len(a.AllowedValues) == 0 && a.ExpectedValue == "" && a.Regex == "" {
-			return a, errors.New("JSON 字段检查需要指定允许值、期望值或正则之一")
+			return a, errors.New("JSON field check needs an allowed value, an expected value, or a regex")
 		}
 	case domain.EvoAssertOutputRegex:
 		if a.Regex == "" && len(a.Contains) == 0 {
-			return a, errors.New("内容检查需要指定关键字或正则表达式")
+			return a, errors.New("content check needs keywords or a regular expression")
 		}
 	case domain.EvoAssertCommandExit:
 		if a.ExpectedValue == "" {
@@ -153,29 +153,29 @@ func FormatAssertionExpression(a domain.EvoSOPAssertion) string {
 func defaultAssertionName(a domain.EvoSOPAssertion) string {
 	switch a.Kind {
 	case domain.EvoAssertArtifactExists:
-		return "必须产出 " + a.Path
+		return "Must produce " + a.Path
 	case domain.EvoAssertJSONValid:
 		if len(a.RequiredFields) > 0 {
-			return fmt.Sprintf("%s 需为合法 JSON 且含字段 %s", firstNonEmptyString(a.Path, "输出"), strings.Join(a.RequiredFields, "/"))
+			return fmt.Sprintf("%s must be valid JSON with fields %s", firstNonEmptyString(a.Path, "output"), strings.Join(a.RequiredFields, "/"))
 		}
-		return fmt.Sprintf("%s 需为合法 JSON", firstNonEmptyString(a.Path, "输出"))
+		return fmt.Sprintf("%s must be valid JSON", firstNonEmptyString(a.Path, "output"))
 	case domain.EvoAssertJSONField:
 		if a.ExpectedValue != "" {
-			return fmt.Sprintf("字段 %s 必须等于 %s", a.FieldPath, a.ExpectedValue)
+			return fmt.Sprintf("Field %s must equal %s", a.FieldPath, a.ExpectedValue)
 		}
 		if len(a.AllowedValues) > 0 {
-			return fmt.Sprintf("字段 %s 只能是 %s", a.FieldPath, strings.Join(a.AllowedValues, " / "))
+			return fmt.Sprintf("Field %s must be one of %s", a.FieldPath, strings.Join(a.AllowedValues, " / "))
 		}
-		return fmt.Sprintf("字段 %s 需匹配正则 %s", a.FieldPath, a.Regex)
+		return fmt.Sprintf("Field %s must match regex %s", a.FieldPath, a.Regex)
 	case domain.EvoAssertOutputRegex:
 		if len(a.Contains) > 0 {
-			return fmt.Sprintf("%s 必须包含 %s", firstNonEmptyString(a.Path, "输出"), strings.Join(a.Contains, "、"))
+			return fmt.Sprintf("%s must contain %s", firstNonEmptyString(a.Path, "output"), strings.Join(a.Contains, ", "))
 		}
-		return fmt.Sprintf("%s 需匹配模式 %s", firstNonEmptyString(a.Path, "输出"), a.Regex)
+		return fmt.Sprintf("%s must match pattern %s", firstNonEmptyString(a.Path, "output"), a.Regex)
 	case domain.EvoAssertGateVerdict:
-		return "所有门禁结论必须通过"
+		return "All gate verdicts must pass"
 	case domain.EvoAssertCommandExit:
-		return "命令/脚本验收退出码必须为 " + firstNonEmptyString(a.ExpectedValue, "0")
+		return "Command/script exit code must be " + firstNonEmptyString(a.ExpectedValue, "0")
 	default:
 		return a.Kind
 	}
@@ -224,49 +224,49 @@ func EvaluateRunAssertionsForSource(run domain.Run, sourceRunID string, assertio
 
 func evalOneAssertion(run domain.Run, a domain.EvoSOPAssertion) (bool, string) {
 	if run.Status == "failed" || run.Status == "cancelled" {
-		return false, "运行终态失败或取消"
+		return false, "Run ended as failed or cancelled"
 	}
 	switch a.Kind {
 	case domain.EvoAssertArtifactExists:
 		if art, ok := findRunArtifact(run, a.Path); ok {
-			return true, fmt.Sprintf("已产出 %s", firstNonEmptyString(art.Path, art.Name))
+			return true, fmt.Sprintf("Produced %s", firstNonEmptyString(art.Path, art.Name))
 		}
-		return false, fmt.Sprintf("未找到预期产物 %s", a.Path)
+		return false, fmt.Sprintf("Expected artifact %s not found", a.Path)
 
 	case domain.EvoAssertJSONValid:
 		raw, src, ok := loadAssertionText(run, a.Path)
 		if !ok {
-			return false, fmt.Sprintf("未找到可校验内容 %s", a.Path)
+			return false, fmt.Sprintf("No content found to check for %s", a.Path)
 		}
 		val, err := parseJSONPayload(raw)
 		if err != nil {
-			return false, fmt.Sprintf("%s 不是合法 JSON：%v", src, err)
+			return false, fmt.Sprintf("%s is not valid JSON: %v", src, err)
 		}
 		if len(a.RequiredFields) > 0 {
 			for _, field := range a.RequiredFields {
 				if _, exists := lookupJSONPath(val, field); !exists {
-					return false, fmt.Sprintf("%s 缺少必填字段 %s", src, field)
+					return false, fmt.Sprintf("%s is missing required field %s", src, field)
 				}
 			}
 		}
-		return true, fmt.Sprintf("%s JSON 合法且必填字段齐全", src)
+		return true, fmt.Sprintf("%s is valid JSON with all required fields", src)
 
 	case domain.EvoAssertJSONField:
 		raw, src, ok := loadAssertionText(run, a.Path)
 		if !ok {
-			return false, fmt.Sprintf("未找到目标内容 %s", a.Path)
+			return false, fmt.Sprintf("No content found to check for %s", a.Path)
 		}
 		val, err := parseJSONPayload(raw)
 		if err != nil {
-			return false, fmt.Sprintf("%s JSON 解析失败", src)
+			return false, fmt.Sprintf("%s could not be parsed as JSON", src)
 		}
 		got, exists := lookupJSONPath(val, a.FieldPath)
 		if !exists {
-			return false, fmt.Sprintf("%s 缺少字段 %s", src, a.FieldPath)
+			return false, fmt.Sprintf("%s is missing field %s", src, a.FieldPath)
 		}
 		gotStr := stringifyJSONScalar(got)
 		if a.ExpectedValue != "" && !strings.EqualFold(gotStr, a.ExpectedValue) {
-			return false, fmt.Sprintf("%s.%s 实际为 %q，期望 %q", src, a.FieldPath, gotStr, a.ExpectedValue)
+			return false, fmt.Sprintf("%s.%s is %q, expected %q", src, a.FieldPath, gotStr, a.ExpectedValue)
 		}
 		if len(a.AllowedValues) > 0 {
 			matched := false
@@ -277,34 +277,34 @@ func evalOneAssertion(run domain.Run, a domain.EvoSOPAssertion) (bool, string) {
 				}
 			}
 			if !matched {
-				return false, fmt.Sprintf("%s.%s 实际为 %q，不在允许范围 [%s]", src, a.FieldPath, gotStr, strings.Join(a.AllowedValues, ", "))
+				return false, fmt.Sprintf("%s.%s is %q, not in the allowed values [%s]", src, a.FieldPath, gotStr, strings.Join(a.AllowedValues, ", "))
 			}
 		}
 		if a.Regex != "" {
 			re, err := regexp.Compile(a.Regex)
 			if err != nil || !re.MatchString(gotStr) {
-				return false, fmt.Sprintf("%s.%s=%q 不匹配正则 /%s/", src, a.FieldPath, gotStr, a.Regex)
+				return false, fmt.Sprintf("%s.%s=%q does not match regex /%s/", src, a.FieldPath, gotStr, a.Regex)
 			}
 		}
-		return true, fmt.Sprintf("%s.%s=%q 符合预期", src, a.FieldPath, gotStr)
+		return true, fmt.Sprintf("%s.%s=%q as expected", src, a.FieldPath, gotStr)
 
 	case domain.EvoAssertOutputRegex:
 		raw, src, ok := loadAssertionText(run, a.Path)
 		if !ok {
-			return false, fmt.Sprintf("未找到可校验内容 %s", a.Path)
+			return false, fmt.Sprintf("No content found to check for %s", a.Path)
 		}
 		for _, kw := range a.Contains {
 			if !strings.Contains(raw, kw) {
-				return false, fmt.Sprintf("%s 未包含预期关键字「%s」", src, kw)
+				return false, fmt.Sprintf("%s does not contain the expected keyword \"%s\"", src, kw)
 			}
 		}
 		if a.Regex != "" {
 			re, err := regexp.Compile(a.Regex)
 			if err != nil || !re.MatchString(raw) {
-				return false, fmt.Sprintf("%s 未匹配正则 /%s/", src, a.Regex)
+				return false, fmt.Sprintf("%s does not match regex /%s/", src, a.Regex)
 			}
 		}
-		return true, fmt.Sprintf("%s 内容校验通过", src)
+		return true, fmt.Sprintf("%s content check passed", src)
 
 	case domain.EvoAssertGateVerdict:
 		want := strings.ToLower(firstNonEmptyString(a.ExpectedValue, "pass"))
@@ -315,10 +315,10 @@ func evalOneAssertion(run domain.Run, a domain.EvoSOPAssertion) (bool, string) {
 			}
 			dec := strings.ToLower(strings.TrimSpace(nr.GateResult.Decision))
 			if dec != "" && dec != want {
-				return false, fmt.Sprintf("节点「%s」门禁结论为 %s（期望 %s）", nodeDisplayName(run, id), dec, want)
+				return false, fmt.Sprintf("Node \"%s\" gate verdict is %s (expected %s)", nodeDisplayName(run, id), dec, want)
 			}
 		}
-		return true, "所有门禁节点均通过"
+		return true, "All gate nodes passed"
 
 	case domain.EvoAssertCommandExit:
 		for _, id := range sortedRunNodeIDs(run) {
@@ -327,15 +327,15 @@ func evalOneAssertion(run domain.Run, a domain.EvoSOPAssertion) (bool, string) {
 				continue
 			}
 			if nr.Status == "failed" {
-				return false, fmt.Sprintf("节点「%s」执行失败：%s", nodeDisplayName(run, id), domain.TrimEvoText(nr.Error, 80))
+				return false, fmt.Sprintf("Node \"%s\" failed: %s", nodeDisplayName(run, id), domain.TrimEvoText(nr.Error, 80))
 			}
 			if nr.GateResult != nil && strings.ToLower(strings.TrimSpace(nr.GateResult.Decision)) == "fail" {
-				return false, fmt.Sprintf("节点「%s」命令门禁退出非 0：%s", nodeDisplayName(run, id), domain.TrimEvoText(nr.GateResult.Reason, 80))
+				return false, fmt.Sprintf("Node \"%s\" command gate exited non-zero: %s", nodeDisplayName(run, id), domain.TrimEvoText(nr.GateResult.Reason, 80))
 			}
 		}
-		return true, "命令/门禁退出码均为 0"
+		return true, "Command and gate exit codes are all 0"
 	}
-	return false, "未知断言类型"
+	return false, "Unknown assertion kind"
 }
 
 // BacktestAssertion evaluates a candidate assertion against up to 5 recent clean
@@ -398,7 +398,7 @@ func DiagnoseUnsatisfiableAssertions(assertions []domain.EvoSOPAssertion, runs [
 		bt := BacktestAssertion(a, runs)
 		if bt.TestedRuns > 0 && bt.PassedRuns == 0 {
 			label := firstNonEmptyString(a.Name, bt.Expression, a.Kind)
-			return fmt.Sprintf("结果验收规则「%s」在最近 %d 次历史成功运行上均未通过（0/%d），已暂停后台自动优化，请先调整结果验收规则", label, bt.TestedRuns, bt.TestedRuns)
+			return fmt.Sprintf("Result check \"%s\" failed on each of the last %d successful runs (0/%d). Background auto-optimization is paused; adjust the result check first", label, bt.TestedRuns, bt.TestedRuns)
 		}
 	}
 	return ""
@@ -470,7 +470,7 @@ func SuggestAssertionsFromRuns(runs []domain.Run) []domain.EvoSOPAssertion {
 				Enabled:        true,
 				Path:           name,
 				RequiredFields: commonKeys,
-				Name:           fmt.Sprintf("必须产出合法 %s", name),
+				Name:           fmt.Sprintf("Must produce valid %s", name),
 			})
 			if err == nil {
 				out = append(out, a)
@@ -480,7 +480,7 @@ func SuggestAssertionsFromRuns(runs []domain.Run) []domain.EvoSOPAssertion {
 				Kind:    domain.EvoAssertArtifactExists,
 				Enabled: true,
 				Path:    name,
-				Name:    fmt.Sprintf("必须产出 %s", name),
+				Name:    fmt.Sprintf("Must produce %s", name),
 			})
 			if err == nil {
 				out = append(out, a)
@@ -510,7 +510,7 @@ func SuggestAssertionsFromRuns(runs []domain.Run) []domain.EvoSOPAssertion {
 				Kind:          domain.EvoAssertGateVerdict,
 				Enabled:       true,
 				ExpectedValue: "pass",
-				Name:          "所有门禁验收必须通过",
+				Name:          "All gates must pass",
 			}); err == nil {
 				out = append(out, a)
 			}
@@ -519,13 +519,17 @@ func SuggestAssertionsFromRuns(runs []domain.Run) []domain.EvoSOPAssertion {
 	return out
 }
 
+// The Chinese tokens in the patterns below are matchers for Chinese acceptance
+// sentences; the English alternatives sit next to them.
+// i18n:zh-compat
 var (
 	reFileNameToken  = regexp.MustCompile(`(?i)([a-zA-Z0-9_./-]+\.(?:json|md|txt|ya?ml|csv|xml|html|log))`)
 	reRunIDToken     = regexp.MustCompile(`\b(run-[a-zA-Z0-9_-]{3,})\b`)
-	reFieldEquals    = regexp.MustCompile(`(?i)([a-zA-Z_][a-zA-Z0-9_.]*)\s*(?:==|=|必须等于|等于|必须为|必须是|为)\s*["“”']?([a-zA-Z0-9_.-]+)["“”']?`)
-	reFieldAllowed   = regexp.MustCompile(`(?i)([a-zA-Z_][a-zA-Z0-9_.]*)\s*(?:只能是|取值|属于|必须是以下之一|in)\s*[:：]?\s*([^\n。；;]+)`)
-	reRequiredFields = regexp.MustCompile(`(?i)(?:包含|必填|必须有|含字段|字段)\s*[:：]?\s*([a-zA-Z0-9_.,、/，\s]+)`)
+	reFieldEquals    = regexp.MustCompile(`(?i)([a-zA-Z_][a-zA-Z0-9_.]*)\s*(?:==|=|必须等于|等于|必须为|必须是|为|must\s+equal|equals?)\s*["“”']?([a-zA-Z0-9_.-]+)["“”']?`)                               // i18n:zh-compat
+	reFieldAllowed   = regexp.MustCompile(`(?i)([a-zA-Z_][a-zA-Z0-9_.]*)\s*(?:只能是|取值|属于|必须是以下之一|\bin\b|must\s+be\s+one\s+of|can\s+only\s+be|only\s+be|is\s+one\s+of)\s*[:：]?\s*([^\n。；;]+)`) // i18n:zh-compat
+	reRequiredFields = regexp.MustCompile(`(?i)(?:包含|必填|必须有|含字段|字段|contains?\s+fields?|required\s+fields?|required|fields?)\s*[:：]?\s*([a-zA-Z0-9_.,、/，\s]+)`)                               // i18n:zh-compat
 	reContainsQuoted = regexp.MustCompile(`[「“"']([^」”"']{1,40})[」”"']`)
+	reContainsPrefix = regexp.MustCompile(`(?i)^(?:must\s+contain|contains?)\s+`)
 )
 
 // ParseAssertionFromSentence deterministically compiles a single natural-language
@@ -550,6 +554,7 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 	lower := strings.ToLower(text)
 
 	// 1. Command exit code / gate verdict intent.
+	// i18n:zh-compat
 	if strings.Contains(text, "退出码") || strings.Contains(lower, "exit code") || strings.Contains(lower, "exit_code") {
 		if a, err := ValidateSOPAssertion(domain.EvoSOPAssertion{
 			Kind:          domain.EvoAssertCommandExit,
@@ -559,7 +564,7 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 		}); err == nil {
 			out = append(out, a)
 		}
-	} else if strings.Contains(text, "门禁") && (strings.Contains(text, "通过") || strings.Contains(lower, "pass")) {
+	} else if (strings.Contains(text, "门禁") || strings.Contains(lower, "gate")) && (strings.Contains(text, "通过") || strings.Contains(lower, "pass")) { // i18n:zh-compat
 		if a, err := ValidateSOPAssertion(domain.EvoSOPAssertion{
 			Kind:          domain.EvoAssertGateVerdict,
 			Enabled:       true,
@@ -570,7 +575,7 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 		}
 	}
 
-	// 2. Enum / allowed values: "route 只能是 logistics / refund / human"
+	// 2. Enum / allowed values: "route can only be logistics / refund / human"
 	if m := reFieldAllowed.FindStringSubmatch(text); len(m) >= 3 {
 		field := strings.TrimSpace(m[1])
 		rawVals := m[2]
@@ -594,7 +599,7 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 		}
 	}
 
-	// 3. Exact JSON field value: "route = logistics" / "route 必须为 logistics"
+	// 3. Exact JSON field value: "route = logistics" / "route must equal logistics"
 	if len(out) == 0 {
 		if m := reFieldEquals.FindStringSubmatch(text); len(m) >= 3 {
 			field := strings.TrimSpace(m[1])
@@ -647,7 +652,7 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 		}
 	}
 
-	// 5. Keyword / heading containment fallback (e.g. "报告必须包含「风险」和「结论」").
+	// 5. Keyword / heading containment fallback (e.g. 'the report must contain "Risks" and "Conclusion"').
 	if len(out) == 0 {
 		var kws []string
 		for _, m := range reContainsQuoted.FindAllStringSubmatch(text, 6) {
@@ -656,7 +661,8 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 			}
 		}
 		if len(kws) == 0 {
-			cleaned := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "必须包含"), "包含"))
+			cleaned := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "必须包含"), "包含")) // i18n:zh-compat
+			cleaned = reContainsPrefix.ReplaceAllString(cleaned, "")
 			if cleaned != "" {
 				kws = []string{cleaned}
 			}
@@ -680,18 +686,18 @@ func ParseAssertionFromSentence(sentence string, sampleRuns []domain.Run) []doma
 // BuildAssertionGenPrompt builds a concise LLM prompt to translate one user
 // sentence into structured deterministic EvoSOPAssertion JSON items.
 func BuildAssertionGenPrompt(wf domain.WorkflowDefinition, sentence string, sampleRuns []domain.Run) (string, string) {
-	system := `你是 LoopForge 结果验收规则编译器。请把用户的一句话验收要求转换为 1 到 3 条确定性规则 JSON（禁止输出多余解释）。
-支持的 kind：
-- artifact_exists: {"kind":"artifact_exists","name":"...","path":"文件名"}
-- json_valid: {"kind":"json_valid","name":"...","path":"文件名(可空)","requiredFields":["field1","field2"]}
-- json_field: {"kind":"json_field","name":"...","path":"文件名(可空)","fieldPath":"route","allowedValues":["a","b"],"expectedValue":"","regex":""}
-- output_regex: {"kind":"output_regex","name":"...","path":"文件名(可空)","contains":["关键字"],"regex":""}
+	system := `You are the LoopForge result-check compiler. Convert the user's one-sentence acceptance requirement into 1 to 3 deterministic rules as JSON (do not output any extra explanation).
+Supported kinds:
+- artifact_exists: {"kind":"artifact_exists","name":"...","path":"file name"}
+- json_valid: {"kind":"json_valid","name":"...","path":"file name (optional)","requiredFields":["field1","field2"]}
+- json_field: {"kind":"json_field","name":"...","path":"file name (optional)","fieldPath":"route","allowedValues":["a","b"],"expectedValue":"","regex":""}
+- output_regex: {"kind":"output_regex","name":"...","path":"file name (optional)","contains":["keyword"],"regex":""}
 - gate_verdict: {"kind":"gate_verdict","name":"...","expectedValue":"pass"}
 - command_exit: {"kind":"command_exit","name":"...","expectedValue":"0"}
-输出格式严格为 JSON 对象：{"assertions":[...]}`
+The output must be strictly a JSON object: {"assertions":[...]}`
 
 	var sb strings.Builder
-	sb.WriteString("SOP 名称：")
+	sb.WriteString("SOP name: ")
 	sb.WriteString(firstNonEmptyString(wf.Name, wf.ID))
 	sb.WriteString("\n")
 	if len(sampleRuns) > 0 {
@@ -709,12 +715,12 @@ func BuildAssertionGenPrompt(wf domain.WorkflowDefinition, sentence string, samp
 				list = append(list, n)
 			}
 			sort.Strings(list)
-			sb.WriteString("最近历史运行产物：")
+			sb.WriteString("Artifacts from recent runs: ")
 			sb.WriteString(strings.Join(list, ", "))
 			sb.WriteString("\n")
 		}
 	}
-	sb.WriteString("用户一句话验收要求：\n")
+	sb.WriteString("User's one-sentence acceptance requirement:\n")
 	sb.WriteString(strings.TrimSpace(sentence))
 	return system, sb.String()
 }
@@ -794,19 +800,19 @@ func loadAssertionText(run domain.Run, filePath string) (string, string, bool) {
 		}
 	}
 	if sb.Len() > 0 {
-		return sb.String(), "节点输出", true
+		return sb.String(), "Node output", true
 	}
 	if len(run.Artifacts) > 0 {
 		last := run.Artifacts[len(run.Artifacts)-1]
 		return last.Content, firstNonEmptyString(last.Path, last.Name), true
 	}
-	return "", "运行输出", false
+	return "", "Run output", false
 }
 
 func parseJSONPayload(raw string) (any, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return nil, errors.New("空内容")
+		return nil, errors.New("empty content")
 	}
 	var val any
 	if err := json.Unmarshal([]byte(trimmed), &val); err == nil {
@@ -817,7 +823,7 @@ func parseJSONPayload(raw string) (any, error) {
 			return val, nil
 		}
 	}
-	return nil, errors.New("JSON 语法无效")
+	return nil, errors.New("invalid JSON syntax")
 }
 
 func lookupJSONPath(root any, fieldPath string) (any, bool) {
@@ -908,7 +914,8 @@ func inferDefaultJSONArtifact(runs []domain.Run) string {
 }
 
 func splitEnumTokens(raw string) []string {
-	r := strings.NewReplacer("、", ",", "，", ",", "/", ",", "|", ",", "或", ",", "和", ",", "[", "", "]", "", "（", "", "）", "", "“", "", "”", "", `"`, "", "'", "")
+	// i18n:zh-compat
+	r := strings.NewReplacer(" or ", ",", " and ", ",", "、", ",", "，", ",", "/", ",", "|", ",", "或", ",", "和", ",", "[", "", "]", "", "（", "", "）", "", "“", "", "”", "", `"`, "", "'", "")
 	parts := strings.Split(r.Replace(raw), ",")
 	out := make([]string, 0, len(parts))
 	seen := map[string]bool{}
@@ -924,6 +931,7 @@ func splitEnumTokens(raw string) []string {
 }
 
 func splitFieldTokens(raw string) []string {
+	// i18n:zh-compat
 	r := strings.NewReplacer("、", ",", "，", ",", "/", ",", "和", ",", "与", ",", "及", ",", "字段", "")
 	parts := strings.Split(r.Replace(raw), ",")
 	out := make([]string, 0, len(parts))
@@ -932,6 +940,11 @@ func splitFieldTokens(raw string) []string {
 		for _, sub := range strings.Fields(p) {
 			tok := strings.Trim(sub, ".,;:`\"'()[]{}")
 			if tok == "" || len(tok) > 48 || seen[tok] {
+				continue
+			}
+			// English connectors in "route and reason" / "fields route, reason".
+			switch strings.ToLower(tok) {
+			case "and", "or", "field", "fields":
 				continue
 			}
 			// Keep identifier-like field names only.

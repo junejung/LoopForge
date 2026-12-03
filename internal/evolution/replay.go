@@ -127,11 +127,11 @@ func SummarizeWithPreferences(replays []domain.EvoReplay, preferences []string) 
 		s.ProcessDelta = procDelta
 	}
 	if s.Total == 0 {
-		s.Verdict = "没有可回放的样本"
+		s.Verdict = "No samples to replay"
 		return s
 	}
 	if s.Finished < s.Total {
-		s.Verdict = fmt.Sprintf("回放进行中 %d/%d", s.Finished, s.Total)
+		s.Verdict = fmt.Sprintf("Replay in progress %d/%d", s.Finished, s.Total)
 		return s
 	}
 	judged := s.Total - s.Blocked
@@ -151,48 +151,48 @@ func SummarizeWithPreferences(replays []domain.EvoReplay, preferences []string) 
 	switch {
 	case s.AssertionsFailed > 0:
 		s.Passed = false
-		s.Verdict = fmt.Sprintf("未通过（L2 结果验收拦截）：%d 个回放样本未通过配置的结果断言", s.AssertionsFailed)
+		s.Verdict = fmt.Sprintf("Failed (blocked by L2 result checks): %s did not pass the configured result assertions", countNoun(s.AssertionsFailed, "replay sample", "replay samples"))
 	case judged == 0:
-		s.Verdict = "全部回放被人工节点或异常阻塞，无法判定"
+		s.Verdict = "All replays were blocked by human steps or errors; no verdict possible"
 	case fixable == 0 && s.Regressed == 0 && hasGoal:
 		if goalMet {
 			s.Passed = true
-			s.Verdict = fmt.Sprintf("通过（P1 %s 达标）：%d 个回放无退化，%s", goalLabel, judged, goalCmp)
+			s.Verdict = fmt.Sprintf("Passed (P1 %s goal met): %s with no regression, %s", goalLabel, countNoun(judged, "replay", "replays"), goalCmp)
 		} else {
 			s.Passed = false
-			s.Verdict = fmt.Sprintf("未通过（P1 %s 未达标）：%d 个回放虽无退化，但 %s（未达到目标降幅）", goalLabel, judged, goalCmp)
+			s.Verdict = fmt.Sprintf("Failed (P1 %s goal not met): %s with no regression, but %s (target reduction not reached)", goalLabel, countNoun(judged, "replay", "replays"), goalCmp)
 		}
 	case fixable == 0 && s.Regressed == 0 && s.Changed > 0:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过（反馈类问题）：%d 个回放按新正文改变了结论，%d 个结论不变，均未退化；请查看回放产出确认是否符合反馈后再发布", s.Changed, s.Unchanged)
+		s.Verdict = fmt.Sprintf("Passed (feedback issue): %s changed the conclusion with the new text, %d kept it, none regressed; check the replay output against the feedback before publishing", countNoun(s.Changed, "replay", "replays"), s.Unchanged)
 	case fixable == 0 && s.Regressed == 0:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过（反馈类问题）：%d 个回放均未退化，但结论也没有变化；请对比回放产出确认反馈已解决后再发布", judged)
+		s.Verdict = fmt.Sprintf("Passed (feedback issue): %s did not regress, but the conclusion did not change either; compare the replay output to confirm the feedback is resolved before publishing", countNoun(judged, "replay", "replays"))
 	case fixable == 0:
-		s.Verdict = fmt.Sprintf("未通过：反馈类问题的回放出现 %d 个退化", s.Regressed)
+		s.Verdict = fmt.Sprintf("Failed: feedback-issue replays show %s", countNoun(s.Regressed, "regression", "regressions"))
 	case s.Fixed >= 1 && s.Regressed <= 1 && s.Fixed > s.Regressed:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过：修好 %d，回归 %d，持平 %d", s.Fixed, s.Regressed, same)
+		s.Verdict = fmt.Sprintf("Passed: %d fixed, %d regressed, %d unchanged", s.Fixed, s.Regressed, same)
 		if hasGoal {
-			s.Verdict += fmt.Sprintf("；P1 %s：%s", goalLabel, goalCmp)
+			s.Verdict += fmt.Sprintf("; P1 %s: %s", goalLabel, goalCmp)
 		}
 	case s.Fixed == 0:
-		s.Verdict = fmt.Sprintf("未通过：没有修好任何失败样本（回归 %d，持平 %d）", s.Regressed, same)
+		s.Verdict = fmt.Sprintf("Failed: no failing sample was fixed (%d regressed, %d unchanged)", s.Regressed, same)
 		if hasGoal {
-			s.Verdict += fmt.Sprintf("；P1 %s：%s", goalLabel, goalCmp)
+			s.Verdict += fmt.Sprintf("; P1 %s: %s", goalLabel, goalCmp)
 		}
 	default:
-		s.Verdict = fmt.Sprintf("未通过：修好 %d，回归 %d", s.Fixed, s.Regressed)
+		s.Verdict = fmt.Sprintf("Failed: %d fixed, %d regressed", s.Fixed, s.Regressed)
 	}
 	if s.ProcessDelta != 0 && s.AssertionsFailed == 0 && judged > 0 {
 		sign := ""
 		if s.ProcessDelta > 0 {
 			sign = "+"
 		}
-		s.Verdict += fmt.Sprintf("；过程分 %.0f → %.0f（%s%.1f）", s.ProcessBefore, s.ProcessAfter, sign, s.ProcessDelta)
+		s.Verdict += fmt.Sprintf("; process score %.0f → %.0f (%s%.1f)", s.ProcessBefore, s.ProcessAfter, sign, s.ProcessDelta)
 	}
 	if s.Blocked > 0 {
-		s.Verdict += fmt.Sprintf("；%d 个样本被阻塞", s.Blocked)
+		s.Verdict += fmt.Sprintf("; %s blocked", countNoun(s.Blocked, "sample", "samples"))
 	}
 	return s
 }
@@ -297,11 +297,11 @@ func formatGoalComparison(metric string, before, after, deltaPct float64) (label
 	}
 	switch metric {
 	case domain.EvoPrefTokens:
-		return "省 Token", fmt.Sprintf("平均 Token %.0f → %.0f（%s%.1f%%）", before, after, sign, deltaPct)
+		return "token savings", fmt.Sprintf("average tokens %.0f → %.0f (%s%.1f%%)", before, after, sign, deltaPct)
 	case domain.EvoPrefTools:
-		return "少工具调用", fmt.Sprintf("平均工具调用 %.1f → %.1f 次（%s%.1f%%）", before, after, sign, deltaPct)
+		return "fewer tool calls", fmt.Sprintf("average tool calls %.1f → %.1f (%s%.1f%%)", before, after, sign, deltaPct)
 	case domain.EvoPrefDuration:
-		return "降耗时", fmt.Sprintf("平均耗时 %.1fs → %.1fs（%s%.1f%%）", before, after, sign, deltaPct)
+		return "shorter duration", fmt.Sprintf("average duration %.1fs → %.1fs (%s%.1f%%)", before, after, sign, deltaPct)
 	default:
 		return "", ""
 	}

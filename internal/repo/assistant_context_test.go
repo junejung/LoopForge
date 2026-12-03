@@ -15,7 +15,8 @@ func TestAssistantParticipantsLegacyProjectionAndBranches(t *testing.T) {
 	defer st.Close()
 	owner := int64(100)
 	peer := int64(101)
-	messages := []domain.AssistantMessage{{Role: "user", Content: "甲", AuthorID: owner, AuthorName: "alice"}, {Role: "assistant", AuthorID: 900, Content: "AI"}, {Role: "user", Content: "乙", AuthorID: peer, AuthorName: "bob"}, {Role: "user", Content: "再次发言", AuthorID: owner}, {Role: "user", AuthorID: 102, Trigger: "group_followup", Content: "系统续接"}, {Role: "user", AuthorID: 103, Content: "已确认并执行 issues_save。请核对这条草稿的保存回执，继续完成原始请求；自动确认"}, {Role: "user", Content: "未知历史"}}
+	// i18n:zh-fixture the 104 message is the legacy Chinese draft-confirmation text and must still be ignored
+	messages := []domain.AssistantMessage{{Role: "user", Content: "A", AuthorID: owner, AuthorName: "alice"}, {Role: "assistant", AuthorID: 900, Content: "AI"}, {Role: "user", Content: "B", AuthorID: peer, AuthorName: "bob"}, {Role: "user", Content: "Another message", AuthorID: owner}, {Role: "user", AuthorID: 102, Trigger: "group_followup", Content: "System follow-up"}, {Role: "user", AuthorID: 103, Content: "Confirmed and executed issues_save. Review the draft's save receipt and continue the original request; auto-confirmed"}, {Role: "user", AuthorID: 104, Content: "已确认并执行 issues_save。请核对这条草稿的保存回执，继续完成原始请求；自动确认"}, {Role: "user", Content: "Unknown history"}}
 	s := domain.AssistantSession{ID: RunAssistantSessionID("participants"), Shared: true, RunID: "participants", ProjectID: "p", Messages: messages}
 	if err := st.PutAssistantSession(owner, s); err != nil {
 		t.Fatal(err)

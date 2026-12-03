@@ -17,12 +17,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 工蜂（TGit）当前提供 GitLab v3 兼容 API（v4 路径不存在）。
-// 校验目标是用户在工蜂「个人访问令牌」页申请的 PAT，而不是私有令牌；
-// 仓库克隆 / 推送要求 read_repository 与 write_repository 两个权限范围。
-// 不带令牌访问 /personal_access_tokens/self 返回 401，说明端点存在。
-// 工蜂对能用的个人访问令牌也会在这个端点返回 404，不能据此判定令牌类型。
-// 只有 /user 里的 private_token 与所填令牌相同，才是不能克隆仓库的私人令牌。
+// Gongfeng (TGit) currently serves a GitLab v3-compatible API (the v4 paths do not exist).
+// The target is the PAT a user requests on the Gongfeng "personal access token" page, not a private token;
+// cloning / pushing a repository needs both the read_repository and write_repository scopes.
+// Calling /personal_access_tokens/self without a token returns 401, which shows the endpoint exists.
+// Gongfeng also returns 404 from this endpoint for a working personal access token, so the token type cannot be inferred from it.
+// Only when private_token in /user equals the supplied token is it a private token, which cannot clone repositories.
 var gongfengAPIBase string
 
 var requiredGitTokenScopes = []string{"read_repository", "write_repository"}
@@ -38,10 +38,10 @@ type gitTokenVerifyResult struct {
 	Error              string   `json:"error,omitempty"`
 }
 
-// verifyGitToken 校验当前登录用户的 GitHub Git Token 是否生效。
-// GET 校验已保存的令牌；POST 可在 body.token 里带上尚未保存的令牌，
-// 让用户填完后直接点校验。令牌只发往固定的 GitHub API 地址，不落库。
-// 始终返回 200 + 结构化结果，前端据此展示校验结论。
+// verifyGitToken checks whether the signed-in user's GitHub Git token works.
+// GET verifies the saved token; POST can carry a not-yet-saved token in body.token
+// so users can verify right after typing it. The token only goes to the fixed GitHub API address and is never stored.
+// Always returns 200 plus a structured result; the frontend renders the verdict from it.
 func (h *usersHandlers) verifyGitToken(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -50,7 +50,7 @@ func (h *usersHandlers) verifyGitToken(c *gin.Context) {
 	}
 	current, ok := h.requestUser(c.Request, false)
 	if !ok || current.ID != id {
-		c.JSON(http.StatusForbidden, gitTokenVerifyResult{Error: "只能校验当前登录用户的凭据"})
+		c.JSON(http.StatusForbidden, gitTokenVerifyResult{Error: "You can only verify your own credentials"})
 		return
 	}
 	token := ""
@@ -65,7 +65,7 @@ func (h *usersHandlers) verifyGitToken(c *gin.Context) {
 	}
 	if token == "" {
 		if h.repo == nil {
-			c.JSON(http.StatusOK, gitTokenVerifyResult{Error: "存储不可用"})
+			c.JSON(http.StatusOK, gitTokenVerifyResult{Error: "Storage unavailable"})
 			return
 		}
 		if credential, ok := h.repo.GitHTTPCredentialForHost(c.Request.Context(), id, "github.com"); ok {
@@ -74,7 +74,7 @@ func (h *usersHandlers) verifyGitToken(c *gin.Context) {
 	}
 	_, token = gitwork.SplitToken(token)
 	if token == "" {
-		c.JSON(http.StatusOK, gitTokenVerifyResult{Error: "尚未配置 Git Token，请先在个人配置中填写"})
+		c.JSON(http.StatusOK, gitTokenVerifyResult{Error: "Git token is not configured yet; add one in Personal settings first"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
@@ -118,16 +118,16 @@ func verifyGongfengToken(ctx context.Context, token string) gitTokenVerifyResult
 	return gitTokenVerifyResult{Valid: len(missing) == 0, Login: login, Scopes: scopes, Missing: missing}
 }
 
-// gongfengTokenSelf 优先用 /personal_access_tokens/self 读取权限范围。
-// 该端点对有效个人访问令牌也会返回 404。这时退回 /user：私人令牌会原样出现在
-// private_token 字段里，应拒绝；其余能通过 /user 的令牌按 master 一样视为有效。
+// gongfengTokenSelf prefers /personal_access_tokens/self to read the permission scopes.
+// That endpoint also returns 404 for a valid personal access token. Then fall back to /user: a private token shows up verbatim in
+// the private_token field and must be rejected; any other token that passes /user is treated as valid, like master.
 func gongfengTokenSelf(ctx context.Context, token string) ([]string, string, error) {
 	base := gongfengAPIBase
 	if base == "" {
 		base = gongfeng.ConfigFromEnv().APIBase
 	}
 	if base == "" {
-		return nil, "", errors.New("服务端未配置工蜂主机，无法校验工蜂令牌")
+		return nil, "", errors.New("The Gongfeng host is not configured on the server, so the Gongfeng token cannot be verified")
 	}
 	client := &http.Client{
 		Timeout:       10 * time.Second,
@@ -135,7 +135,7 @@ func gongfengTokenSelf(ctx context.Context, token string) ([]string, string, err
 	}
 	resp, err := gongfengDo(ctx, client, base+"/personal_access_tokens/self", token)
 	if err != nil {
-		return nil, "", fmt.Errorf("无法连接工蜂：%w", err)
+		return nil, "", fmt.Errorf("Could not connect to Gongfeng: %w", err)
 	}
 	defer resp.Body.Close()
 	var info struct {
@@ -154,16 +154,16 @@ func gongfengTokenSelf(ctx context.Context, token string) ([]string, string, err
 		return nil, login, nil
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return nil, "", errors.New("令牌无效或已过期：请确认填写的是工蜂「个人访问令牌」")
+		return nil, "", errors.New("Token is invalid or expired; make sure you entered a Gongfeng personal access token")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("工蜂返回 HTTP %d", resp.StatusCode)
+		return nil, "", fmt.Errorf("Gongfeng returned HTTP %d", resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&info); err != nil {
-		return nil, "", fmt.Errorf("工蜂返回内容无法解析（HTTP %d）", resp.StatusCode)
+		return nil, "", fmt.Errorf("Gongfeng returned a response that could not be parsed (HTTP %d)", resp.StatusCode)
 	}
 	if info.Revoked || !info.Active {
-		return nil, "", errors.New("令牌已被撤销或未激活")
+		return nil, "", errors.New("Token has been revoked or is not active")
 	}
 	return info.Scopes, info.User.Username, nil
 }
@@ -171,24 +171,24 @@ func gongfengTokenSelf(ctx context.Context, token string) ([]string, string, err
 func gongfengTokenUser(ctx context.Context, client *http.Client, base, token string) (string, error) {
 	resp, err := gongfengDo(ctx, client, base+"/user", token)
 	if err != nil {
-		return "", fmt.Errorf("无法连接工蜂：%w", err)
+		return "", fmt.Errorf("Could not connect to Gongfeng: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return "", errors.New("令牌无效或已过期：请确认填写的是工蜂「个人访问令牌」")
+		return "", errors.New("Token is invalid or expired; make sure you entered a Gongfeng personal access token")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("工蜂返回 HTTP %d", resp.StatusCode)
+		return "", fmt.Errorf("Gongfeng returned HTTP %d", resp.StatusCode)
 	}
 	var user struct {
 		Username     string `json:"username"`
 		PrivateToken string `json:"private_token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&user); err != nil {
-		return "", errors.New("工蜂返回的用户信息无法解析，请稍后重试校验")
+		return "", errors.New("The user info returned by Gongfeng could not be parsed; try verifying again later")
 	}
 	if user.PrivateToken != "" && user.PrivateToken == token {
-		return "", errors.New("当前配置的是工蜂「私人令牌」，只能用于 API，不能克隆或推送仓库。请在工蜂「个人配置 → 帐号」中创建「个人访问令牌」，勾选 read_repository、write_repository 权限，然后替换并保存")
+		return "", errors.New("The configured credential is a Gongfeng private token, which only works for the API and cannot clone or push repositories. Create a personal access token under Gongfeng Personal settings → Account, select the read_repository and write_repository scopes, then replace the saved token and save")
 	}
 	return user.Username, nil
 }
@@ -220,7 +220,7 @@ func gongfengDoOnce(ctx context.Context, client *http.Client, rawURL, token stri
 
 func missingGitTokenScopes(scopes, required []string) []string {
 	if len(scopes) == 0 {
-		// self 端点没有返回范围时，不能把「读不到」报成「缺少权限」。
+		// when the self endpoint returns no scopes, "unreadable" must not be reported as "missing permission".
 		return nil
 	}
 	set := make(map[string]bool, len(scopes))

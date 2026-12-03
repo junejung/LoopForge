@@ -27,6 +27,7 @@ func TestParseNameStatusNumstatUnquotesAndSkipsEmptyPaths(t *testing.T) {
 	nameStatus := []byte("M\t\"dir/\\344\\270\\255.go\"\nM\t\"\"\n")
 	numstat := []byte("3\t1\t\"dir/\\344\\270\\255.go\"\n1\t1\t\n")
 	got := ParseNameStatusNumstat(nameStatus, numstat)
+	// i18n:zh-fixture: git quotes non-ASCII paths as octal escapes (\344\270\255 is the UTF-8 for this Chinese character)
 	want := []PatchFileSummary{{Path: "dir/中.go", Status: "M", Added: 3, Deleted: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("files = %#v, want %#v", got, want)

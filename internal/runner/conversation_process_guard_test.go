@@ -15,6 +15,13 @@ import (
 	"agentflow/internal/runtime"
 )
 
+// symlinkRefused reports whether a conversation-state error says symbolic links are not supported. The
+// message is produced by the runtime package, so accept both its English and its older Chinese wording.
+func symlinkRefused(message string) bool {
+	lower := strings.ToLower(message)
+	return strings.Contains(message, "不支持符号链接") || strings.Contains(lower, "symlink") || strings.Contains(lower, "symbolic link") // i18n:zh-compat
+}
+
 func conversationRequest(t *testing.T, req runtime.ConversationProcessRequest) json.RawMessage {
 	t.Helper()
 	body, err := json.Marshal(req)
@@ -40,8 +47,8 @@ func TestConversationProcessRejectsInvalidRequests(t *testing.T) {
 		{"traversal key", true, domain.RunnerWorkspaceRequest{Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: "../" + key[3:]})}, "invalid conversation process request"},
 		{"upper-case key", true, domain.RunnerWorkspaceRequest{Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: strings.Repeat("A", 64)})}, "invalid conversation process request"},
 		{"invalid run id", true, domain.RunnerWorkspaceRequest{RunID: "..", Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "invalid run id"},
-		{"run without sandbox", true, domain.RunnerWorkspaceRequest{RunID: "run-1", Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "只支持 Docker 或 native"},
-		{"non-docker sandbox", true, domain.RunnerWorkspaceRequest{RunID: "run-1", Sandbox: &domain.RunnerSandboxSpec{Profile: domain.SandboxProfile{Driver: "process"}}, Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "只支持 Docker 或 native"},
+		{"run without sandbox", true, domain.RunnerWorkspaceRequest{RunID: "run-1", Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "only support Docker or native"},
+		{"non-docker sandbox", true, domain.RunnerWorkspaceRequest{RunID: "run-1", Sandbox: &domain.RunnerSandboxSpec{Profile: domain.SandboxProfile{Driver: "process"}}, Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "only support Docker or native"},
 		{"no control channel", false, domain.RunnerWorkspaceRequest{Conversation: conversationRequest(t, runtime.ConversationProcessRequest{Operation: "prepare", SessionKey: key})}, "control channel unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,7 +112,7 @@ func TestConversationProcessPreparesNativeRootUnderWorkspaceRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = d.conversationProcess(t.Context(), request)
-	if got.Code != domain.WorkspaceErrorConversationState || !strings.Contains(got.Error, "current-mcp.json") || !strings.Contains(got.Error, "不支持符号链接") || strings.Contains(got.Error, want) {
+	if got.Code != domain.WorkspaceErrorConversationState || !strings.Contains(got.Error, "current-mcp.json") || !symlinkRefused(got.Error) || strings.Contains(got.Error, want) {
 		t.Fatalf("runner did not report the protected path: %+v", got)
 	}
 }
@@ -170,7 +177,7 @@ func TestConversationProcessNativeStartRequiresInstalledCLI(t *testing.T) {
 			Command:    &runtime.ConversationCommand{Argv: []string{"fixture-missing-cli", "--version"}, Provider: "fixture-missing-cli"},
 		}),
 	})
-	if got.Status != 400 || got.Code != domain.WorkspaceErrorConversationProcess || !strings.Contains(got.Error, "执行机器未安装 CLI fixture-missing-cli") {
+	if got.Status != 400 || got.Code != domain.WorkspaceErrorConversationProcess || !strings.Contains(got.Error, "CLI fixture-missing-cli is not installed on the runner") {
 		t.Fatalf("start without CLI = %+v", got)
 	}
 	// The failed start releases its root, so a later prepare is not blocked.

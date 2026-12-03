@@ -112,7 +112,7 @@ func TestClarifyMCPAndTerminalValidation(t *testing.T) {
 		want string
 	}{
 		{domain.MCPServerDefinition{MarketID: "70"}, "tapd"},
-		{domain.MCPServerDefinition{Name: "工蜂"}, "gongfeng"},
+		{domain.MCPServerDefinition{Name: "工蜂"}, "gongfeng"}, // i18n:zh-compat: Chinese MCP server name
 		{domain.MCPServerDefinition{ID: "wiki-doc", MarketID: "58"}, "other"},
 		{domain.MCPServerDefinition{Name: "other"}, "other"},
 	} {
@@ -281,7 +281,7 @@ func TestWorkbenchDeckAndClarifySessionHelpers(t *testing.T) {
 	if got := previewSlidesMessage("Done", "Slide"); !strings.Contains(got, "```slides") {
 		t.Fatalf("preview=%q", got)
 	}
-	if got := stripWorkbuddyLinks("Done\nhttps://foo.workbuddy.cn/a\n点击打开"); got != "Done" {
+	if got := stripWorkbuddyLinks("Done\nhttps://foo.workbuddy.cn/a\n点击打开"); got != "Done" { // i18n:zh-compat: Chinese link prompt
 		t.Fatalf("strip links=%q", got)
 	}
 	root := t.TempDir()
@@ -335,12 +335,15 @@ func TestWorkbenchDeckAndClarifySessionHelpers(t *testing.T) {
 	if captureClarifySessionID(`{"session_id":" abc "}`) != "abc" || captureClarifySessionID("bad") != "" {
 		t.Fatal("session capture")
 	}
-	if !strings.Contains(clarifyResumeTurnPrompt("", "", 0), "继续澄清") || !isClarifyProtocolObject(map[string]any{"ready": true}) || isClarifyProtocolObject("x") {
+	if !strings.Contains(clarifyResumeTurnPrompt("", "", 0), "Continue clarifying") || !isClarifyProtocolObject(map[string]any{"ready": true}) || isClarifyProtocolObject("x") {
 		t.Fatal("clarify protocol helpers")
 	}
 	for msg, want := range map[string]string{
-		"": "ok", "未返回 JSON": "invalid_json", "缺少 summary": "ready_missing_summary",
-		"既没有 questions": "empty_questions", "问题文本为空": "empty_question_text", "other": "invalid_schema",
+		"": "ok", "did not return JSON": "invalid_json", "missing summary": "ready_missing_summary",
+		"no questions and no conclusion": "empty_questions", "question text is empty": "empty_question_text", "other": "invalid_schema",
+		// i18n:zh-compat: errors persisted by earlier Chinese versions
+		"未返回 JSON": "invalid_json", "缺少 summary": "ready_missing_summary", // i18n:zh-compat
+		"既没有 questions": "empty_questions", "问题文本为空": "empty_question_text", // i18n:zh-compat
 	} {
 		var err error
 		if msg != "" {

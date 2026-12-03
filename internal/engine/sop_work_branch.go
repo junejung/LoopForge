@@ -51,7 +51,7 @@ func (e *Engine) assignSOPWorkBranches(ctx context.Context, ec domain.TelemetryC
 		}
 		naming, err := repo.NormalizeRepositoryWorkBranchNaming(*definition.WorkBranchNaming)
 		if err != nil {
-			return fmt.Errorf("仓库 %q 的工作分支命名配置无效：%w", definition.Name, err)
+			return fmt.Errorf("the work branch naming settings of repository %q are invalid: %w", definition.Name, err)
 		}
 		branch := naming.Prefix + strings.TrimPrefix(generateDefault(), domain.DefaultWorkBranchPrefix)
 		if naming.Mode == domain.WorkBranchNamingAI {
@@ -74,7 +74,7 @@ func (e *Engine) assignSOPWorkBranches(ctx context.Context, ec domain.TelemetryC
 			err = validateSOPWorkBranch(branch, *repository, definition)
 		}
 		if err != nil {
-			return fmt.Errorf("仓库 %q 的工作分支生成失败：%w", definition.Name, err)
+			return fmt.Errorf("failed to generate a work branch for repository %q: %w", definition.Name, err)
 		}
 		repository.WorkBranch = branch
 		repository.CreateNewWorkBranch = naming.Mode == domain.WorkBranchNamingAI || naming.Prefix != domain.DefaultWorkBranchPrefix
@@ -131,19 +131,19 @@ func (e *Engine) sopWorkBranchExecution(ec domain.TelemetryContext, candidates [
 
 func validateSOPWorkBranch(branch string, repository domain.RepositoryContext, definition domain.Repository) error {
 	if !domain.ValidNewWorkBranchName(branch) {
-		return fmt.Errorf("请提供合法的 Git 分支名")
+		return fmt.Errorf("provide a valid Git branch name")
 	}
 	repository.WorkBranch = branch
 	if !existingDevelopmentBranch(repository) || branch == "agentflow-base" ||
 		domain.SameGitBranch(branch, definition.DefaultBranch) || domain.SameGitBranch(branch, definition.IntegrateBranch) {
-		return fmt.Errorf("分支名与主分支、集成分支或工作区基线冲突")
+		return fmt.Errorf("the branch name conflicts with the base branch, the integration branch, or the workspace baseline")
 	}
 	return nil
 }
 
 func (e *Engine) generateSOPWorkBranch(ctx context.Context, request SOPWorkBranchRequest, validate func(context.Context, string) error) (string, error) {
 	if e.GenerateSOPWorkBranch == nil {
-		return "", fmt.Errorf("AI 分支命名不可用，请检查 LOOP 执行器")
+		return "", fmt.Errorf("AI branch naming is unavailable; check the LOOP executor")
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()

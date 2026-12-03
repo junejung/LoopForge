@@ -36,7 +36,7 @@ func TestPutAgentValidatesEffortLevel(t *testing.T) {
 	errBody := requestJSON[map[string]string](t, h, http.MethodPut, "/api/agents", domain.AgentDefinition{
 		ID: "effort-role", Name: "Effort", Version: 2, ProjectID: "gslb", ExecutorID: "codex", Effort: "ultracode",
 	}, http.StatusBadRequest)
-	if !strings.Contains(errBody["error"], "思考强度") {
+	if !strings.Contains(errBody["error"], "reasoning-effort") {
 		t.Fatalf("error = %#v", errBody)
 	}
 }
@@ -201,7 +201,7 @@ func TestSandboxDescriptionRoundTrips(t *testing.T) {
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	requestJSON[map[string]bool](t, h, http.MethodPut, "/api/sandboxes", map[string]any{
-		"id": "alpha-native", "name": "Alpha native", "description": "前端构建用，含 Node 22", "projectId": "alpha", "driver": "native",
+		"id": "alpha-native", "name": "Alpha native", "description": "For frontend builds, includes Node 22", "projectId": "alpha", "driver": "native",
 	}, http.StatusOK)
 	find := func() domain.SandboxProfile {
 		t.Helper()
@@ -214,12 +214,12 @@ func TestSandboxDescriptionRoundTrips(t *testing.T) {
 		return domain.SandboxProfile{}
 	}
 	listed := find()
-	if listed.Description != "前端构建用，含 Node 22" {
+	if listed.Description != "For frontend builds, includes Node 22" {
 		t.Fatalf("description lost on save: %+v", listed)
 	}
 	listed.Shared = true
 	requestJSON[map[string]bool](t, h, http.MethodPut, "/api/sandboxes", listed, http.StatusOK)
-	if shared := find(); !shared.Shared || shared.Description != "前端构建用，含 Node 22" {
+	if shared := find(); !shared.Shared || shared.Description != "For frontend builds, includes Node 22" {
 		t.Fatalf("description lost on share toggle: %+v", shared)
 	}
 	if spec := domain.RunnerSandbox(find()); spec.Profile.Description != "" {
@@ -702,7 +702,7 @@ func TestNewProjectDefaultsToGenericBackendDeliverySOP(t *testing.T) {
 		t.Fatalf("new project should default to the LoopForge LOOP, got %q", created.WorkflowID)
 	}
 	assertProjectHasDefaultTrackerMCPs(t, s, "fresh")
-	// 显式指定或修改 LOOP 不被覆盖。
+	// An explicitly set or edited LOOP is not overwritten.
 	updated := requestJSON[domain.Project](t, h, http.MethodPut, "/api/projects", domain.Project{ID: "fresh", Name: "Fresh 2", WorkflowID: "custom-sop"}, http.StatusOK)
 	if updated.WorkflowID != "custom-sop" {
 		t.Fatalf("explicit LOOP must be kept, got %q", updated.WorkflowID)
@@ -718,7 +718,7 @@ func TestRepositoryOneLinkSetup(t *testing.T) {
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	requestJSON[domain.Project](t, h, http.MethodPost, "/api/projects", domain.Project{ID: "linkproj", Key: "LINK", Name: "Link"}, http.StatusOK)
 
-	// 只粘贴一个工蜂链接：自动补项目路径、仓库名、URL，主分支默认 master。
+	// Paste only a Gongfeng link: the project path, repository name and URL are filled in, and the default branch is master.
 	created := requestJSON[domain.Repository](t, h, http.MethodPost, "/api/repositories", map[string]any{
 		"projectId": "linkproj",
 		"repoUrl":   "https://git.example.com/infra/gateway/-/tree/master",
@@ -736,14 +736,14 @@ func TestRepositoryOneLinkSetup(t *testing.T) {
 		t.Fatalf("unexpected urls: %+v", created)
 	}
 
-	// scp 形式同样可解析，显式字段优先于解析结果。
+	// The scp form parses too, and explicit fields win over parsed ones.
 	updated := requestJSON[domain.Repository](t, h, http.MethodPost, "/api/repositories", map[string]any{
 		"projectId":     "linkproj",
 		"repoUrl":       "git@git.example.com:infra/storage.git",
-		"name":          "存储",
+		"name":          "Storage",
 		"defaultBranch": "release",
 	}, http.StatusOK)
-	if updated.Provider != domain.RepositoryProviderSSH || updated.GongfengProjectID != "" || updated.Name != "存储" || updated.DefaultBranch != "release" {
+	if updated.Provider != domain.RepositoryProviderSSH || updated.GongfengProjectID != "" || updated.Name != "Storage" || updated.DefaultBranch != "release" {
 		t.Fatalf("unexpected scp parse / field priority: %+v", updated)
 	}
 	if updated.CloneURL != "git@git.example.com:infra/storage.git" {
@@ -758,8 +758,8 @@ func TestRepositoryOneLinkSetup(t *testing.T) {
 		t.Fatalf("git clone prefix was not parsed: %+v", cloned)
 	}
 
-	// 项目 ID 字段本身粘贴完整链接（内联行/弹窗都可能发生）：必须规范化为
-	// group/repo 而不是把 URL 当作项目路径入库，否则同步、建分支和 MR 全挂。
+	// Pasting a full link into the project ID field itself (an inline row or a dialog can do this):
+	// it must be normalized to group/repo rather than stored as a project path, or sync, branch creation and MRs all break.
 	pasted := requestJSON[domain.Repository](t, h, http.MethodPost, "/api/repositories", map[string]any{
 		"projectId":         "linkproj",
 		"gongfengProjectId": "https://git.example.com/infra/cache",
@@ -771,7 +771,7 @@ func TestRepositoryOneLinkSetup(t *testing.T) {
 		t.Fatalf("urls derived from normalized id are wrong: %+v", pasted)
 	}
 
-	// 链接形态但解析失败（非工蜂域名、缺项目路径等）必须 400，绝不能把 URL 当项目路径落库。
+	// A link-shaped value that fails to parse (not a Gongfeng domain, missing project path, etc.) must return 400, and the URL must never be stored as a project path.
 	for _, bad := range []string{
 		"https://gitlab.invalid/infra/cache",
 		"git@gitlab.invalid:infra/cache.git",
@@ -790,7 +790,7 @@ func TestRepositoryOneLinkSetup(t *testing.T) {
 		}
 	}
 
-	// 普通项目路径与数字 ID 保持兼容。
+	// Plain project paths and numeric IDs stay compatible.
 	for _, good := range []string{"tencent/infra/gateway", "12345", "legacy-project_id"} {
 		stored := requestJSON[domain.Repository](t, h, http.MethodPost, "/api/repositories", map[string]any{
 			"projectId":         "linkproj",
@@ -816,19 +816,19 @@ func TestGlobalRuleWorkflowBinding(t *testing.T) {
 	}
 	if err := s.PutWorkflow(domain.WorkflowDefinition{
 		ID: "alpha-sop", Name: "Alpha LOOP", ProjectID: "alpha", SandboxProfileID: "test-native",
-		Nodes: []domain.WorkflowNode{{ID: "dev", Name: "实现", Type: "agent", AgentID: "developer"}},
+		Nodes: []domain.WorkflowNode{{ID: "dev", Name: "Implement", Type: "agent", AgentID: "developer"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.PutWorkflow(domain.WorkflowDefinition{
 		ID: "beta-private", Name: "Beta private", ProjectID: "beta", SandboxProfileID: "test-native",
-		Nodes: []domain.WorkflowNode{{ID: "dev", Name: "实现", Type: "agent", AgentID: "developer"}},
+		Nodes: []domain.WorkflowNode{{ID: "dev", Name: "Implement", Type: "agent", AgentID: "developer"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	requestJSON[map[string]bool](t, h, http.MethodPut, "/api/rules", domain.RuleDefinition{
-		ID: "alpha-global", Name: "全局约束", ProjectID: "alpha", Content: "所有节点都要遵守", Priority: 50,
+		ID: "alpha-global", Name: "Global constraints", ProjectID: "alpha", Content: "All steps must follow this", Priority: 50,
 		Global: true, WorkflowIDs: []string{" alpha-sop ", "alpha-sop", ""},
 	}, http.StatusOK)
 	saved, ok := s.Rule("alpha-global")
@@ -836,21 +836,21 @@ func TestGlobalRuleWorkflowBinding(t *testing.T) {
 		t.Fatalf("saved rule = %#v", saved)
 	}
 	missing := requestJSON[map[string]string](t, h, http.MethodPut, "/api/rules", domain.RuleDefinition{
-		ID: "alpha-global", Name: "全局约束", ProjectID: "alpha", Content: "所有节点都要遵守",
+		ID: "alpha-global", Name: "Global constraints", ProjectID: "alpha", Content: "All steps must follow this",
 		Global: true, WorkflowIDs: []string{"missing-sop"},
 	}, http.StatusBadRequest)
 	if missing["error"] == "" {
 		t.Fatal("expected missing LOOP error")
 	}
 	foreign := requestJSON[map[string]string](t, h, http.MethodPut, "/api/rules", domain.RuleDefinition{
-		ID: "alpha-global", Name: "全局约束", ProjectID: "alpha", Content: "所有节点都要遵守",
+		ID: "alpha-global", Name: "Global constraints", ProjectID: "alpha", Content: "All steps must follow this",
 		Global: true, WorkflowIDs: []string{"beta-private"},
 	}, http.StatusBadRequest)
 	if foreign["error"] == "" {
 		t.Fatal("expected foreign LOOP error")
 	}
 	requestJSON[map[string]bool](t, h, http.MethodPut, "/api/rules", domain.RuleDefinition{
-		ID: "alpha-global", Name: "全局约束", ProjectID: "alpha", Content: "所有节点都要遵守",
+		ID: "alpha-global", Name: "Global constraints", ProjectID: "alpha", Content: "All steps must follow this",
 		Global: false, WorkflowIDs: []string{"alpha-sop"},
 	}, http.StatusOK)
 	cleared, _ := s.Rule("alpha-global")

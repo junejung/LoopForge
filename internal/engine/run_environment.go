@@ -296,9 +296,9 @@ func (e *Engine) rebindWorkspaceHere(run domain.Run, lost bool) error {
 	if err := e.repo.RebindRunWorkspace(run.ID, e.instanceID, run.Generation, e.workspaceHost, e.sandboxes.Root()); err != nil {
 		return err
 	}
-	message := fmt.Sprintf("工作区原绑定 %s:%s 已离线，改由 %s 重新拉取代码", run.WorkspaceHost, run.WorkspaceRoot, e.workspaceHost)
+	message := fmt.Sprintf("Workspace previously bound to %s:%s is offline; re-fetching the code on %s", run.WorkspaceHost, run.WorkspaceRoot, e.workspaceHost)
 	if lost {
-		message += "；之前节点的代码改动未推送到远端，已随原机器丢失"
+		message += "; code changes from earlier steps were not pushed to the remote and were lost with the original machine"
 	}
 	e.updateRun(run.ID, func(r *domain.Run) {
 		r.WorkspaceHost, r.WorkspaceRoot = e.workspaceHost, e.sandboxes.Root()
@@ -365,14 +365,14 @@ func (e *Engine) detachAllRunEnvironments() {
 // bounded read-only channel maintained by the HTTP layer.
 func (e *Engine) LocalRunWorkspace(run domain.Run) (string, string) {
 	if e.defaultExecutionRunner(run) != "" {
-		return "", "工作区位于远程执行机器，当前版本暂不支持远程浏览"
+		return "", "the workspace is on a remote runner, and this version cannot browse remote workspaces"
 	}
 	if e.foreignWorkspaceBind(run) {
-		return "", "工作区绑定在其他 LoopForge 实例"
+		return "", "the workspace is bound to another LoopForge instance"
 	}
 	workspace := e.sandboxes.RunWorkspace(workspaceRunID(run))
 	if strings.TrimSpace(workspace) == "" {
-		return "", "当前实例未配置工作区目录"
+		return "", "this instance has no workspace directory configured"
 	}
 	return workspace, ""
 }
