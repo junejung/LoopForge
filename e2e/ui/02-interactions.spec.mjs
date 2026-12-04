@@ -144,7 +144,7 @@ test('run detail: tabs render and a waiting approval is approved from the UI', a
   await expect(page.locator('#artifactPreview')).toContainText('UI E2E');
   await page.context().grantPermissions(['clipboard-write']);
   await dialog.getByRole('button', { name: /Copy content|复制内容/ }).click(); // i18n:zh-compat
-  const feedback = dialog.getByRole('status').filter({ hasText: /Artifact content copied to clipboard|产物内容已复制到剪贴板/ });
+  const feedback = dialog.getByRole('status').filter({ hasText: /Artifact content copied to the clipboard|产物内容已复制到剪贴板/ });
   await expect(feedback).toBeVisible();
   await expect.poll(() => feedback.evaluate(el => {
     const rect = el.getBoundingClientRect();

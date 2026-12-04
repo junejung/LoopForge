@@ -41,11 +41,11 @@ test('skills page: SkillHub market tab searches, filters and opens a detail draw
   await expect(tab).toBeVisible();
   await tab.click();
   // i18n:zh-compat — page copy is matched in English and in the Chinese legacy wording.
-  await expect(page.locator('#assetPageDescription')).toHaveText(/从 SkillHub 搜索公开技能|Search public skills (on|from) SkillHub/i);
+  await expect(page.locator('#assetPageDescription')).toHaveText(/从 SkillHub 搜索公开技能|Search SkillHub for public skills/i);
   await expect(page.locator('#newAsset')).toBeHidden();
   await expect(page.locator('#assetSearchBox')).toBeHidden();
   await expect(page.locator('#skillhubGrid .skillhub-card')).toHaveCount(2);
-  await expect(page.locator('#skillhubGrid')).toContainText(/需要 API Key|(requires|needs) an? API key|API key (required|needed)/i); // i18n:zh-compat
+  await expect(page.locator('#skillhubGrid')).toContainText(/需要 API Key|Requires API key/i); // i18n:zh-compat
 
   await page.locator('#skillhubKeyword').fill('pdf');
   await page.locator('#skillhubKeyword').press('Enter');

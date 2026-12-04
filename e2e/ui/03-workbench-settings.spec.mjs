@@ -20,9 +20,11 @@ async function createBot(name, extra = {}) {
 
 test('AI workbench: a saved conversation is listed, opened, searched, renamed, archived and deleted', async ({ page }) => {
   const id = `af-e2e-ui-${stamp()}`;
-  const title = `E2E UI conversation ${stamp()}`;
+  // The server shortens conversation titles beyond 36 characters, so the title
+  // and its renamed form both stay under that limit.
+  const title = `E2E UI chat ${stamp()}`;
   const question = `UI first question ${id}`;
-  const renamed = `${title} renamed`;
+  const renamed = `${title} v2`;
   await put(`/api/assistant/sessions/${id}`, {
     title, projectId: P,
     messages: [{ role: 'user', content: question }, { role: 'assistant', content: 'UI first answer' }],
@@ -315,7 +317,8 @@ test('bot page: a viewer is read-only, a member can add but not manage others\' 
       await row.locator(`[data-bot-edit="${bot.id}"]`).click();
       await expect(page.locator('#botForm input[name="name"]')).toBeDisabled();
       await expect(page.locator('#botForm button[type="submit"]')).toBeDisabled();
-      await expect(page.locator('#botsContent .bot-hint')).toBeVisible();
+      // i18n:zh-compat — the read-only hint is matched in English and in the Chinese legacy wording.
+      await expect(page.locator('#botsContent')).toContainText(/Only the creator or a project admin can change credentials and the target|仅创建者或项目管理员可修改凭据和接收目标/);
       await expect(page.locator('#botDelete')).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {

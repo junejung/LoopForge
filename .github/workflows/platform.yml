@@ -5,6 +5,12 @@ on:
     branches: [main, master]
 permissions:
   contents: read
+# A newer push to a PR makes the older run's result moot, so stop it instead of
+# keeping its runners busy. Pushes to main are never cancelled: main-image.yml
+# publishes from each of them.
+concurrency:
+  group: platform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   core:
     runs-on: ubuntu-latest
@@ -19,7 +25,9 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
-      - run: python3 scripts/test-install.py -v
+          # Reuse downloaded packages across runs instead of refetching them.
+          cache: npm
+          cache-dependency-path: chatbot/package-lock.json
       - name: Build and test the chatbot frontend embedded by the platform binary
         run: bash scripts/build-chatbot.sh
       - name: Let Chromium use its sandbox as an unprivileged user
@@ -57,8 +65,22 @@ jobs:
         env:
           AGENTFLOW_TEST_NATIVE_PROVIDERS: '1'
         run: go test -p=2 ./internal/httpapi ./internal/runtime -run 'TestAssistantNativeProviderGateway|TestNativeProviderCustomGateway|TestFeatureModelsWithoutCodeBuddy' -count=1 -v
-      - run: go vet ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+  # Static checks and scanners run beside `core` instead of after its tests;
+  # none of them needs core's output, so they leave its critical path.
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: chatbot/package-lock.json
+      - run: python3 scripts/test-install.py -v
       - run: python3 scripts/collect-go-notices.py
       - run: python3 scripts/check-public.py
       - name: Secret scanner download regression tests
@@ -66,16 +88,65 @@ jobs:
       - run: bash scripts/scan-secrets.sh
         env:
           LOOPFORGE_GITLEAKS_TOKEN: ${{ github.token }}
+      # vet and govulncheck load the platform package, which embeds
+      # web/native-chat. Only the bundle is needed here; `core` runs the
+      # chatbot tests.
+      - name: Build the chatbot bundle that the Go packages embed
+        run: |
+          npm --prefix chatbot ci --include=dev --no-audit --no-fund
+          npm --prefix chatbot run build
+      - run: go vet ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+  # The suite is CPU-bound (about 15 minutes on one runner), so it runs as
+  # three shards and `webtest-coverage` gates the merged line coverage.
   webtest:
+    name: webtest (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3] # keep `--expect` in webtest-coverage equal to this count
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
-      - name: Browser-free UI tests for the platform console
-        run: npm ci --no-audit --no-fund && npm run coverage
+          cache: npm
+          cache-dependency-path: webtest/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: webtest
+      # Same command line as `npm run coverage`, limited to this shard's files
+      # and writing only the istanbul JSON that the merge step needs.
+      - name: Browser-free UI tests for the platform console (shard)
+        run: npx --no-install c8 --all --reporter=json node --test --test-concurrency=4 --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} 'tests/**/*.test.mjs'
+        working-directory: webtest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: webtest-coverage-${{ matrix.shard }}
+          path: webtest/coverage/coverage-final.json
+          retention-days: 1
+          if-no-files-found: error
+  webtest-coverage:
+    # Runs only when every shard passed; platform-required also fails if it is skipped.
+    needs: webtest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webtest/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: webtest
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: webtest-coverage-*
+          path: webtest/coverage-shards
+      - name: Merge the shard coverage and enforce the line threshold
+        run: node scripts/merge-shard-coverage.mjs coverage-shards --expect 3 && node scripts/check-coverage.mjs
         working-directory: webtest
   browser:
     runs-on: ubuntu-latest
@@ -93,10 +164,18 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
       - run: npm ci
         working-directory: e2e
       - run: npm audit --audit-level=high
         working-directory: e2e
+      # The browser build is fixed by the Playwright version in the lockfile;
+      # install-playwright-deps.sh only downloads it on a cache miss.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - run: bash ../scripts/install-playwright-deps.sh npx playwright
         working-directory: e2e
       # The e2e LOOPs and the runner the suite starts use the native e2e sandbox,
@@ -215,27 +294,54 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
       - run: npm ci
         working-directory: e2e
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - run: bash ../scripts/install-playwright-deps.sh npx playwright
         working-directory: e2e
-      - name: Install the pinned release, or build this checkout when the release cannot run it
+      # The compatibility check needs the pinned release tag. A fork has no such
+      # tag in `origin`, so it is also fetched from the repository that publishes
+      # the pinned image. When the tag cannot be read at all, the pin is not
+      # known to match this checkout's schema scripts, seeds and UI, so build it.
+      - name: Choose the pinned release or this checkout
+        id: install
         run: |
           pinned=$(sed -n 's/^ *image: \${LOOPFORGE_IMAGE:-\(.*\)}$/\1/p' compose.yaml)
           tag="v${pinned##*:}"
+          source_repo="https://github.com/${pinned#ghcr.io/}"
+          source_repo="${source_repo%:*}.git"
           schema=(migrations scripts/install-schema-extensions.sh scripts/install-observability-schema.sh)
+          fetch_tag() {
+            local remote
+            for remote in origin "$source_repo"; do
+              git fetch --quiet --depth=1 "$remote" "refs/tags/$tag:refs/tags/$tag" 2>/dev/null && return 0
+            done
+            return 1
+          }
           if ! docker manifest inspect "$pinned" > /dev/null 2>&1; then
             echo "::notice::$pinned is not published yet; building this checkout"
-            ./start.sh dev
-          elif ! git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"; then
-            echo "::warning::could not fetch $tag to compare schema scripts; installing $pinned"
-            ./start.sh -d
+            mode=source
+          elif ! fetch_tag; then
+            echo "::warning::could not fetch $tag to compare schema scripts; building this checkout"
+            mode=source
           elif ! git diff --quiet "$tag" -- "${schema[@]}"; then
             echo "::notice::schema scripts changed since $tag; building this checkout"
-            ./start.sh dev
+            mode=source
           else
-            ./start.sh -d
+            mode=release
           fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Install the pinned release
+        if: steps.install.outputs.mode == 'release'
+        run: ./start.sh -d
+      - name: Install this checkout built from source
+        if: steps.install.outputs.mode == 'source'
+        run: ./start.sh dev
       - name: Generate test passwords
         run: |
           mkdir -p .local
@@ -261,17 +367,20 @@ jobs:
     # in GitHub; the workflow does not change repository settings.
     name: platform-required
     if: always()
-    needs: [core, webtest, browser, first-run]
+    needs: [core, static, webtest, webtest-coverage, browser, first-run]
     runs-on: ubuntu-latest
     steps:
       - name: Require every platform job to pass
         working-directory: ${{ runner.temp }}
         run: |
           if [[ "${{ needs.core.result }}" != "success" ||
+                "${{ needs.static.result }}" != "success" ||
                 "${{ needs.webtest.result }}" != "success" ||
+                "${{ needs.webtest-coverage.result }}" != "success" ||
                 "${{ needs.browser.result }}" != "success" ||
                 "${{ needs.first-run.result }}" != "success" ]]; then
-            echo "core=${{ needs.core.result }} webtest=${{ needs.webtest.result }}" \
+            echo "core=${{ needs.core.result }} static=${{ needs.static.result }}" \
+                 "webtest=${{ needs.webtest.result }} webtest-coverage=${{ needs.webtest-coverage.result }}" \
                  "browser=${{ needs.browser.result }} first-run=${{ needs.first-run.result }}" >&2
             exit 1
           fi

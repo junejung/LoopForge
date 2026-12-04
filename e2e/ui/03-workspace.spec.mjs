@@ -29,6 +29,6 @@ test('bundled IDE: browse files when startup fails, then retry the editor',async
   await page.getByRole('button',{name:'Browse files read-only'}).click();
   await page.getByRole('button',{name:'note.txt'}).click();
   await expect(page.getByText('workspace fallback acceptance',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Retry IDE'}).click();
+  await page.getByRole('button',{name:'Retry opening IDE'}).click();
   await expect(page.getByText('note.txt',{exact:true}).first()).toBeVisible({timeout:60_000});
 });

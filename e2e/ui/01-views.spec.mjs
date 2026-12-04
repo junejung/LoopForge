@@ -8,11 +8,11 @@ import { test, expect, watchErrors } from './fixtures.mjs';
 // Each title is matched in English (the default language) and in the Chinese
 // legacy wording (i18n:zh-compat).
 const TITLES = {
-  collaboration: /^(AI workspace|AI 工作台)$/, issues: /^(Requirements|需求列表)$/, aiSchedules: /^(Scheduled tasks?|定时任务)$/,
+  collaboration: /^(AI workspace|AI 工作台)$/, issues: /^(Requirements list|需求列表)$/, aiSchedules: /^(Scheduled tasks?|定时任务)$/,
   bots: /^(Channels|通道管理)$/, assistant: /^(AI assistant|AI 助手)$/, runs: /^(Runs|运行记录)$/,
-  approvals: /^(Needs review|待我确认)$/, sops: /^(Templates|流程模板)$/, flow: /^(Designer|流程设计)$/, agents: /^(Roles|角色定义)$/, // i18n:zh-compat
+  approvals: /^(Needs my confirmation|待我确认)$/, sops: /^(Templates|流程模板)$/, flow: /^(Flow designer|流程设计)$/, agents: /^(Role definitions|角色定义)$/, // i18n:zh-compat
   mcp: /^(Capability assets|能力资产)$/, rules: /^(Capability assets|能力资产)$/, skills: /^(Capability assets|能力资产)$/, // i18n:zh-compat
-  knowledge: /^(My knowledge|我的知识库)$/, sandboxes: /^(Sandboxes|沙箱管理)$/, observability: /^(Usage|统计)$/, // i18n:zh-compat
+  knowledge: /^(My knowledge|我的知识库)$/, sandboxes: /^(Manage sandboxes|沙箱管理)$/, observability: /^(Usage|统计)$/, // i18n:zh-compat
   evolution: /^(RSI Workbench|RSI工作台)$/, projects: /^(Project configuration|项目配置)$/, projectCredentials: /^(Credentials|凭据管理)$/, // i18n:zh-compat
   platform: /^(Platform admin|平台管理)$/, runners: /^(Runners|执行机器)$/, settings: /^(Personal settings|个人配置)$/, guide: /^(Access keys|访问密钥)$/, // i18n:zh-compat
 };

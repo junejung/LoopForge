@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the PR replaces this 45-minute multi-arch build.
+concurrency:
+  group: image-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build linux/amd64 and linux/arm64
