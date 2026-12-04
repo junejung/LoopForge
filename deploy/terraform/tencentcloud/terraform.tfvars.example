@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Credentials do not go
+# here: export TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY instead.
+
+region = "ap-bangkok"
+
+# Only these addresses can reach HTTPS and SSH. Use your office or VPN egress
+# IPs; /32 for a single address.
+allowed_cidrs = ["203.0.113.10/32"]
+
+ssh_public_key = "ssh-ed25519 AAAA... you@example"
+
+# The checkout and the image must come from the same commit line.
+repository_url  = "https://github.com/junejung/LoopForge.git"
+git_ref         = "main"
+loopforge_image = "ghcr.io/junejung/loopforge:main"
+
+# Only for a private GHCR package (read:packages token). The token is stored
+# in Terraform state and in the instance's user data; a public image is safer.
+# ghcr_username = "your-github-user"
+# ghcr_token    = "..."

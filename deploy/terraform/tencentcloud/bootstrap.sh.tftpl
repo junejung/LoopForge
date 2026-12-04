@@ -1,0 +1,232 @@
+#!/bin/bash
+# LoopForge test instance bootstrap. Terraform renders this file into the
+# instance's user data and cloud-init runs it once as root on first boot.
+# It can be run again after fixing a failed step:
+#   sudo /usr/local/sbin/loopforge-bootstrap
+# It never prints secrets. The GHCR token, the generated .env secrets and the
+# administrator password stay in root-only files on this machine.
+set -Eeuo pipefail
+umask 022
+
+install -d -m 700 /etc/loopforge
+LOG=/var/log/loopforge-bootstrap.log
+touch "$LOG" && chmod 600 "$LOG"
+exec > >(tee -a "$LOG") 2>&1
+
+step() { echo "[bootstrap] $(date -u +%FT%TZ) $*"; }
+fail() { echo "[bootstrap] FAILED: $*"; touch /etc/loopforge/bootstrap-failed; exit 1; }
+trap 'echo "[bootstrap] FAILED at line $LINENO"; touch /etc/loopforge/bootstrap-failed' ERR
+rm -f /etc/loopforge/bootstrap-failed
+
+# Keep a root-only copy so the bootstrap can be re-run.
+if [ "$0" != /usr/local/sbin/loopforge-bootstrap ]; then
+  install -m 700 "$0" /usr/local/sbin/loopforge-bootstrap
+fi
+
+decode() { printf '%s' "$1" | base64 -d; }
+REPOSITORY_URL=$(decode '${repository_url}')
+GIT_REF=$(decode '${git_ref}')
+LOOPFORGE_IMAGE=$(decode '${loopforge_image}')
+GHCR_USERNAME=$(decode '${ghcr_username}')
+GHCR_TOKEN=$(decode '${ghcr_token}')
+ADMIN_LOGIN=$(decode '${admin_login}')
+CADDY_IMAGE=$(decode '${caddy_image}')
+APP_DIR=/opt/loopforge
+DATA_DIR=/data/loopforge
+export DEBIAN_FRONTEND=noninteractive
+
+step "Hardening SSH: keys only, no root login"
+cat >/etc/ssh/sshd_config.d/00-loopforge.conf <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PermitEmptyPasswords no
+X11Forwarding no
+AllowAgentForwarding no
+MaxAuthTries 3
+LoginGraceTime 30
+EOF
+chmod 644 /etc/ssh/sshd_config.d/00-loopforge.conf
+mkdir -p /run/sshd
+sshd -t
+systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+
+step "Hardening kernel network settings"
+cat >/etc/sysctl.d/90-loopforge.conf <<'EOF'
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.tcp_syncookies = 1
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+EOF
+sysctl -q --system
+
+step "Installing security updates, fail2ban and automatic security upgrades"
+apt-get update -q
+apt-get -q -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+apt-get -q -y install ca-certificates curl git python3 openssl fail2ban unattended-upgrades
+cat >/etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+systemctl enable --now fail2ban
+
+step "Mounting the encrypted data disk at /data"
+if ! mountpoint -q /data; then
+  root_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -n1)
+  data_disk=""
+  for _ in $(seq 1 60); do
+    for disk in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+      [ "$(basename "$disk")" = "$root_disk" ] && continue
+      [ -z "$(lsblk -no MOUNTPOINT "$disk" | tr -d '[:space:]')" ] || continue
+      data_disk=$disk
+      break
+    done
+    [ -n "$data_disk" ] && break
+    sleep 5
+  done
+  [ -n "$data_disk" ] || fail "No data disk found"
+  blkid "$data_disk" >/dev/null 2>&1 || mkfs.ext4 -q -L lfdata "$data_disk"
+  grep -q '^LABEL=lfdata ' /etc/fstab || echo 'LABEL=lfdata /data ext4 defaults,nofail,noatime 0 2' >>/etc/fstab
+  install -d -m 755 /data
+  mount /data
+fi
+
+step "Installing Docker with its data on /data"
+install -d -m 711 /data/docker
+install -d -m 755 /etc/docker
+if [ ! -f /etc/docker/daemon.json ]; then
+  cat >/etc/docker/daemon.json <<'EOF'
+{
+  "data-root": "/data/docker",
+  "log-driver": "local",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "live-restore": true
+}
+EOF
+fi
+if ! command -v docker >/dev/null; then
+  curl --proto '=https' --tlsv1.2 -fsSL https://get.docker.com -o /root/get-docker.sh
+  sh /root/get-docker.sh
+  rm -f /root/get-docker.sh
+fi
+systemctl enable --now docker
+
+step "Blocking containers from the cloud metadata service"
+cat >/etc/systemd/system/loopforge-metadata-block.service <<'EOF'
+[Unit]
+Description=Block Docker containers from the cloud metadata service (169.254.0.0/16)
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.0.0/16 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.0.0/16 -j DROP'
+
+[Install]
+WantedBy=docker.service
+EOF
+systemctl daemon-reload
+systemctl enable --now loopforge-metadata-block.service
+
+if [ -n "$GHCR_TOKEN" ]; then
+  step "Signing in to ghcr.io as $GHCR_USERNAME"
+  printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin >/dev/null
+fi
+unset GHCR_TOKEN
+
+step "Checking out $GIT_REF from $REPOSITORY_URL"
+if [ ! -d "$APP_DIR/.git" ]; then
+  install -d -m 750 "$APP_DIR"
+  git -C "$APP_DIR" init -q
+  git -C "$APP_DIR" remote add origin "$REPOSITORY_URL"
+  git -C "$APP_DIR" fetch -q --depth 1 origin "$GIT_REF"
+  git -C "$APP_DIR" checkout -q --detach FETCH_HEAD
+fi
+step "Checkout at $(git -C "$APP_DIR" rev-parse HEAD)"
+
+step "Reading the public IP from the metadata service"
+public_ip=""
+for _ in $(seq 1 30); do
+  public_ip=$(curl -fsS --max-time 5 http://metadata.tencentyun.com/latest/meta-data/public-ipv4 || true)
+  [ -n "$public_ip" ] && break
+  sleep 5
+done
+[ -n "$public_ip" ] || fail "The metadata service returned no public IP"
+
+cd "$APP_DIR"
+if [ ! -f .env ]; then
+  step "Writing .env: loopback bind, HTTPS address, sign-up off"
+  LOOPFORGE_DATA_DIR="$DATA_DIR" LOOPFORGE_BIND=127.0.0.1 LOOPFORGE_PUBLIC_URL="https://$public_ip" \
+    LOOPFORGE_IMAGE="$LOOPFORGE_IMAGE" bash scripts/configure.sh
+  cat >>.env <<'EOF'
+
+# Added by the Terraform bootstrap. Only Caddy on 443 is reachable, so cookies
+# are HTTPS-only and accounts are created by an administrator.
+AGENTFLOW_ALLOW_SIGNUP=false
+AGENTFLOW_SECURE_COOKIES=true
+EOF
+fi
+chmod 600 .env
+install -d -m 755 "$DATA_DIR"
+
+step "Installing LoopForge with ./start.sh"
+MIRROR=ghcr.io LOOPFORGE_YES=1 bash ./start.sh
+
+if [ ! -s /root/loopforge-admin-password ]; then
+  step "Creating the administrator account $ADMIN_LOGIN"
+  admin_password=$(openssl rand -hex 24)
+  (umask 077 && printf '%s\n' "$admin_password" >/root/loopforge-admin-password.tmp)
+  printf '%s\n' "$admin_password" |
+    docker compose --profile platform exec -T platform /app/bin/loopforge-account -user "$ADMIN_LOGIN" -admin
+  mv /root/loopforge-admin-password.tmp /root/loopforge-admin-password
+  unset admin_password
+fi
+
+step "Starting the HTTPS proxy on 443 (Caddy with its own certificate authority)"
+cat >/etc/loopforge/Caddyfile <<EOF
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	default_sni $public_ip
+}
+
+https://$public_ip {
+	tls internal
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	reverse_proxy 127.0.0.1:8090 {
+		flush_interval -1
+	}
+}
+EOF
+chmod 644 /etc/loopforge/Caddyfile
+docker rm -f loopforge-https >/dev/null 2>&1 || true
+docker run -d --name loopforge-https --restart unless-stopped --network host \
+  --read-only --tmpfs /tmp --cap-drop ALL --cap-add NET_BIND_SERVICE \
+  --security-opt no-new-privileges:true \
+  -v /etc/loopforge/Caddyfile:/etc/caddy/Caddyfile:ro \
+  -v loopforge-caddy-data:/data -v loopforge-caddy-config:/config \
+  "$CADDY_IMAGE" >/dev/null
+
+healthy=""
+for _ in $(seq 1 30); do
+  if curl -fsSk --max-time 5 --resolve "$public_ip:443:127.0.0.1" "https://$public_ip/api/health" >/dev/null; then
+    healthy=yes
+    break
+  fi
+  sleep 2
+done
+[ -n "$healthy" ] || fail "LoopForge did not answer through the HTTPS proxy"
+
+date -u +%FT%TZ >/etc/loopforge/bootstrap-complete
+step "Done: https://$public_ip (login $ADMIN_LOGIN; password in /root/loopforge-admin-password)"
