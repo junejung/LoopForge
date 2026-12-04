@@ -54,7 +54,17 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: "22"
+      # Keep the key in step with the Playwright pin below.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-python-${{ runner.os }}-1.64.1
       - name: Install Playwright
+        env:
+          # The dashboard test checks text and saves screenshots without
+          # comparing pixels, so it needs no apt fonts. That apt step took
+          # 12-15 minutes and ran the job into its timeout.
+          PLAYWRIGHT_SYSTEM_DEPS: skip
         run: |
           # 1.55 has no Chromium build for Ubuntu 26.04. 1.64.1 matches
           # e2e/package.json, which already installs on that image.

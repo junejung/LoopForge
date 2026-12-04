@@ -11,7 +11,11 @@ set -euo pipefail
 
 "$@" install chromium
 
-if getent hosts archive.ubuntu.com >/dev/null || getent hosts azure.archive.ubuntu.com >/dev/null; then
+# PLAYWRIGHT_SYSTEM_DEPS=skip leaves out the apt step for jobs that never
+# compare pixels; the library check below still has to pass.
+if [[ "${PLAYWRIGHT_SYSTEM_DEPS:-}" == skip ]]; then
+  echo "Skipping Playwright's apt packages (PLAYWRIGHT_SYSTEM_DEPS=skip)"
+elif getent hosts archive.ubuntu.com >/dev/null || getent hosts azure.archive.ubuntu.com >/dev/null; then
   "$@" install-deps chromium && exit 0
   echo "::warning::Playwright system dependencies failed to install" >&2
 else
